@@ -177,8 +177,7 @@ export const cutiAdminController = {
     try {
       const filterUnit = (req.query.unit as string) || 'unit-all';
       const filterBulan = (req.query.bulan as string) || 'all';
-      const currentYear = new Date().getFullYear();
-      const filterTahun = (req.query.tahun as string) || String(currentYear);
+      const filterTahun = (req.query.tahun as string) || 'all';
       const filterJenisCuti = (req.query.jenisCuti as string) || 'ALL';
       const search = ((req.query.search as string) || '').trim();
 
