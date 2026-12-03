@@ -120,7 +120,21 @@ export function getDefaultMenuPermissions(): Record<string, string[]> {
   return result;
 }
 
+let cachedMenuPermissions: Record<string, string[]> | null = null;
+let menuPermissionsCacheExpiry = 0;
+const MENU_PERMISSIONS_TTL_MS = 5 * 60 * 1000; // 5 menit
+
+export function invalidateMenuPermissionsCache(): void {
+  cachedMenuPermissions = null;
+  menuPermissionsCacheExpiry = 0;
+}
+
 export async function getMenuPermissions(): Promise<Record<string, string[]>> {
+  const now = Date.now();
+  if (cachedMenuPermissions && now < menuPermissionsCacheExpiry) {
+    return cachedMenuPermissions;
+  }
+
   try {
     const cms = await prisma.cmsConfig.findUnique({
       where: { id: 'cms-main' },
@@ -142,13 +156,18 @@ export async function getMenuPermissions(): Promise<Record<string, string[]>> {
         combined.SUPER_ADMIN.push('users');
       }
 
+      cachedMenuPermissions = combined;
+      menuPermissionsCacheExpiry = now + MENU_PERMISSIONS_TTL_MS;
       return combined;
     }
   } catch (error) {
     console.error('Error reading roleMenuPermissions from DB, falling back to defaults:', error);
   }
 
-  return getDefaultMenuPermissions();
+  const fallback = getDefaultMenuPermissions();
+  cachedMenuPermissions = fallback;
+  menuPermissionsCacheExpiry = now + MENU_PERMISSIONS_TTL_MS;
+  return fallback;
 }
 
 export async function saveMenuPermissions(newPermissions: Record<string, string[]>): Promise<void> {
@@ -168,6 +187,8 @@ export async function saveMenuPermissions(newPermissions: Record<string, string[
       roleMenuPermissions: JSON.stringify(newPermissions)
     }
   });
+
+  invalidateMenuPermissionsCache();
 }
 
 export function canRoleAccessMenu(

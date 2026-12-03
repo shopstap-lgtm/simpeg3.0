@@ -847,8 +847,10 @@
           online: { total: 1, admin: 1, public: 0 },
           initTracker() {
             this.fetchOnline();
-            // Polling setiap 15 detik untuk update real-time
-            setInterval(() => this.fetchOnline(), 15000);
+            // Polling ringan setiap 30 detik hanya saat tab aktif/terlihat
+            setInterval(() => {
+              if (!document.hidden) this.fetchOnline();
+            }, 30000);
           },
           async fetchOnline() {
             try {

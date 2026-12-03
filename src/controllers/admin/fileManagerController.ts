@@ -49,38 +49,83 @@ function getUploadsDirectory(): string {
  */
 async function getAllEnrichedFiles(): Promise<FileItem[]> {
   const uploadsDir = getUploadsDirectory();
-  const rawEntries = fs.readdirSync(uploadsDir);
 
-  // Fetch DB records for metadata correlation
-  const [ekinerjaReports, clarifications] = await Promise.all([
+  // Fetch directory entries and lightweight DB metadata concurrently
+  const [rawEntries, ekinerjaReports, clarifications] = await Promise.all([
+    fs.promises.readdir(uploadsDir),
     prisma.ekinerjaReport.findMany({
-      include: {
+      select: {
+        id: true,
+        bulan: true,
+        tahun: true,
+        fileHarianUrl: true,
+        fileBulananUrl: true,
         employee: {
-          include: { unit: true }
+          select: {
+            nama: true,
+            unit: { select: { namaUnit: true } }
+          }
         }
       }
     }),
     prisma.clarification.findMany({
-      include: {
+      select: {
+        id: true,
+        tanggalAbsen: true,
+        statusPengganti: true,
+        fileUrl: true,
         employee: {
-          include: { unit: true }
+          select: {
+            nama: true,
+            unit: { select: { namaUnit: true } }
+          }
         }
       }
     })
   ]);
 
-  const fileItems: FileItem[] = [];
-
-  for (const entry of rawEntries) {
-    if (entry.startsWith('.') || entry === '.gitkeep') continue;
-    const fullPath = path.join(uploadsDir, entry);
-    let stat: fs.Stats;
-    try {
-      stat = fs.statSync(fullPath);
-      if (stat.isDirectory()) continue;
-    } catch {
-      continue;
+  // Pre-index DB records by basename in O(M) so per-file lookup is O(1) instead of O(N * M)
+  const ekinerjaByBasename = new Map<string, { report: typeof ekinerjaReports[number]; isHarian: boolean }>();
+  for (const r of ekinerjaReports) {
+    if (r.fileHarianUrl && !r.fileHarianUrl.startsWith('data:')) {
+      const base = decodeURIComponent(path.basename(r.fileHarianUrl.split('?')[0]));
+      if (base) ekinerjaByBasename.set(base, { report: r, isHarian: true });
     }
+    if (r.fileBulananUrl && !r.fileBulananUrl.startsWith('data:')) {
+      const base = decodeURIComponent(path.basename(r.fileBulananUrl.split('?')[0]));
+      if (base) ekinerjaByBasename.set(base, { report: r, isHarian: false });
+    }
+  }
+
+  const clarByBasename = new Map<string, typeof clarifications[number]>();
+  for (const c of clarifications) {
+    if (c.fileUrl && !c.fileUrl.startsWith('data:')) {
+      const base = decodeURIComponent(path.basename(c.fileUrl.split('?')[0]));
+      if (base) clarByBasename.set(base, c);
+    }
+  }
+
+  const fileItems: FileItem[] = [];
+  const validEntries = rawEntries.filter(e => !e.startsWith('.') && e !== '.gitkeep');
+
+  // Stat files in non-blocking batches of 100 so event loop stays responsive
+  const BATCH_SIZE = 100;
+  for (let i = 0; i < validEntries.length; i += BATCH_SIZE) {
+    const batch = validEntries.slice(i, i + BATCH_SIZE);
+    const stats = await Promise.all(
+      batch.map(async entry => {
+        try {
+          const st = await fs.promises.stat(path.join(uploadsDir, entry));
+          return st.isDirectory() ? null : { entry, stat: st };
+        } catch {
+          return null;
+        }
+      })
+    );
+
+    for (const item of stats) {
+      if (!item) continue;
+      const { entry, stat } = item;
 
     const ext = path.extname(entry).toLowerCase();
     let kategori: 'ekinerja' | 'klarifikasi' | 'absensi' | 'lainnya' = 'lainnya';
@@ -95,18 +140,16 @@ async function getAllEnrichedFiles(): Promise<FileItem[]> {
     let tahunPengajuan = 0;
     let bulanPengajuanLabel = '-';
 
-    // 1. Check if matching EkinerjaReport
-    const matchedEkinerja = ekinerjaReports.find(
-      r => (r.fileHarianUrl && r.fileHarianUrl.includes(entry)) ||
-           (r.fileBulananUrl && r.fileBulananUrl.includes(entry))
-    );
+    // 1. Check if matching EkinerjaReport (O(1) Map lookup)
+    const matchedEkEntry = ekinerjaByBasename.get(entry);
 
     let standardFilename: string | undefined;
 
-    if (matchedEkinerja) {
+    if (matchedEkEntry) {
+      const matchedEkinerja = matchedEkEntry.report;
+      const isHarian = matchedEkEntry.isHarian;
       kategori = 'ekinerja';
       badgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-      const isHarian = matchedEkinerja.fileHarianUrl?.includes(entry);
       kategoriLabel = isHarian ? 'E-Kinerja (Harian)' : 'E-Kinerja (Bulanan)';
       pegawaiNama = matchedEkinerja.employee?.nama;
       unitNama = matchedEkinerja.employee?.unit?.namaUnit;
@@ -121,8 +164,8 @@ async function getAllEnrichedFiles(): Promise<FileItem[]> {
       const cleanNama = (matchedEkinerja.employee?.nama || 'PEGAWAI').replace(/,/g, '').replace(/\./g, ' ').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
       standardFilename = `${typeStr} ${bName} ${cleanNama}${ext}`;
     } else {
-      // 2. Check if matching Clarification
-      const matchedClar = clarifications.find(c => c.fileUrl && c.fileUrl.includes(entry));
+      // 2. Check if matching Clarification (O(1) Map lookup)
+      const matchedClar = clarByBasename.get(entry);
       if (matchedClar) {
         kategori = 'klarifikasi';
         badgeColor = 'bg-indigo-50 text-indigo-700 border-indigo-200';
@@ -200,6 +243,7 @@ async function getAllEnrichedFiles(): Promise<FileItem[]> {
       relatedId,
       url: `/uploads/${entry}`
     });
+    }
   }
 
   // Sort by newest modified time

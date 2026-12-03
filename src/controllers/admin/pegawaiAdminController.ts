@@ -59,7 +59,7 @@ export const pegawaiAdminController = {
         ];
       }
 
-      const [allUnits, totalFilteredEmployees, employees, totalAll, countPns, countPppk, countPppkPw, countOs, countAktif, countNonAktif] = await Promise.all([
+      const [allUnits, totalFilteredEmployees, employees, groupedStats] = await Promise.all([
         prisma.unit.findMany({ orderBy: { namaUnit: 'asc' } }),
         prisma.employee.count({ where: whereClause }),
         prisma.employee.findMany({
@@ -72,14 +72,31 @@ export const pegawaiAdminController = {
           skip: limit === 999999 ? 0 : (page - 1) * limit,
           take: limit
         }),
-        prisma.employee.count(),
-        prisma.employee.count({ where: { statusKepegawaian: 'PNS' } }),
-        prisma.employee.count({ where: { statusKepegawaian: 'PPPK' } }),
-        prisma.employee.count({ where: { statusKepegawaian: 'PPPK_PW' } }),
-        prisma.employee.count({ where: { statusKepegawaian: 'OUTSOURCING' } }),
-        prisma.employee.count({ where: { aktif: true } }),
-        prisma.employee.count({ where: { aktif: false } })
+        prisma.employee.groupBy({
+          by: ['statusKepegawaian', 'aktif'],
+          _count: { _all: true }
+        })
       ]);
+
+      let totalAll = 0;
+      let countPns = 0;
+      let countPppk = 0;
+      let countPppkPw = 0;
+      let countOs = 0;
+      let countAktif = 0;
+      let countNonAktif = 0;
+
+      for (const row of groupedStats) {
+        const cnt = row._count._all;
+        totalAll += cnt;
+        if (row.aktif) countAktif += cnt;
+        else countNonAktif += cnt;
+
+        if (row.statusKepegawaian === 'PNS') countPns += cnt;
+        else if (row.statusKepegawaian === 'PPPK') countPppk += cnt;
+        else if (row.statusKepegawaian === 'PPPK_PW') countPppkPw += cnt;
+        else if (row.statusKepegawaian === 'OUTSOURCING') countOs += cnt;
+      }
 
       const units = [
         { id: 'unit-all', namaUnit: 'Semua Unit Kerja' },

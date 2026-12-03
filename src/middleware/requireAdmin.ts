@@ -2,6 +2,32 @@ import { Request, Response, NextFunction } from 'express';
 import prisma from '../lib/prisma';
 import { getMenuPermissions, canRoleAccessMenu } from '../services/menuPermissionService';
 
+let sidebarCountsCache: { clarifications: number; ekinerja: number; expiresAt: number } | null = null;
+const SIDEBAR_COUNTS_TTL_MS = 20 * 1000; // 20 detik
+
+export function invalidateAdminSidebarCache(): void {
+  sidebarCountsCache = null;
+}
+
+async function getCachedSidebarCounts(): Promise<{ clarifications: number; ekinerja: number }> {
+  const now = Date.now();
+  if (sidebarCountsCache && now < sidebarCountsCache.expiresAt) {
+    return sidebarCountsCache;
+  }
+
+  const [clarifications, ekinerja] = await Promise.all([
+    prisma.clarification.count({ where: { statusVerifikasi: 'PENDING' } }),
+    prisma.ekinerjaReport.count({ where: { statusReview: 'PENDING' } })
+  ]);
+
+  sidebarCountsCache = {
+    clarifications,
+    ekinerja,
+    expiresAt: now + SIDEBAR_COUNTS_TTL_MS
+  };
+  return sidebarCountsCache;
+}
+
 export async function requireAdmin(req: Request, res: Response, next: NextFunction) {
   const user = (req as any).session?.user;
   if (!user) {
@@ -11,15 +37,27 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
     return res.redirect('/admin/login');
   }
 
+  // Invalidate sidebar badge cache after any state-changing request completes
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.on('finish', () => {
+      sidebarCountsCache = null;
+    });
+    return next();
+  }
+
+  // Skip sidebar DB queries on lightweight JSON/API polling endpoints
+  if (req.path.startsWith('/api/')) {
+    return next();
+  }
+
   // Populate badge notification counters and dynamic menu permissions for admin sidebar
   try {
-    const [pendingClarificationsCount, pendingEkinerjaCount, menuPermissions] = await Promise.all([
-      prisma.clarification.count({ where: { statusVerifikasi: 'PENDING' } }),
-      prisma.ekinerjaReport.count({ where: { statusReview: 'PENDING' } }),
+    const [counts, menuPermissions] = await Promise.all([
+      getCachedSidebarCounts(),
       getMenuPermissions()
     ]);
-    res.locals.pendingClarificationsCount = pendingClarificationsCount;
-    res.locals.pendingEkinerjaCount = pendingEkinerjaCount;
+    res.locals.pendingClarificationsCount = counts.clarifications;
+    res.locals.pendingEkinerjaCount = counts.ekinerja;
     res.locals.menuPermissions = menuPermissions;
     res.locals.canAccessMenu = (menuId: string) => canRoleAccessMenu(menuPermissions, user.role, menuId);
   } catch (err) {
@@ -106,8 +144,12 @@ export function requireMenuAccess(menuId: string) {
       return res.redirect('/admin/login');
     }
 
+    if (user.role === 'SUPER_ADMIN') {
+      return next();
+    }
+
     try {
-      const menuPermissions = await getMenuPermissions();
+      const menuPermissions = res.locals.menuPermissions || await getMenuPermissions();
       if (!canRoleAccessMenu(menuPermissions, user.role, menuId)) {
         if ((req as any).session) {
           (req as any).session.toast = {

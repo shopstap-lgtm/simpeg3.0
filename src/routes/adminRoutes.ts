@@ -273,8 +273,8 @@ router.post('/cuti/:id/update', requireMenuAccess('cuti'), cutiUpload.single('su
 router.post('/cuti/:id/upload', requireMenuAccess('cuti'), cutiUpload.single('suratCuti'), cutiAdminController.uploadSurat);
 router.post('/cuti/:id/delete', requireMenuAccess('cuti'), cutiAdminController.delete);
 
-// 12. Real-time Online Users Stats (Admin Only)
-router.get('/api/online-users', requireAdmin, (_req, res) => {
+// 12. Real-time Online Users Stats (Admin Only - already protected by router.use(requireAdmin))
+router.get('/api/online-users', (_req, res) => {
   res.json({
     success: true,
     ...presenceService.getOnlineStats()

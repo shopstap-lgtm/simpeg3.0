@@ -48,19 +48,21 @@ export const formatTanggalCutiRapi = (tglMulai: string, tglSelesai: string): str
   return `${sD} ${MONTHS_SHORT[sM]} ${sY} - ${eD} ${MONTHS_SHORT[eM]} ${eY}`;
 };
 
+const WIB_FORMATTER = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Jakarta',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false
+});
+
 const formatWIB = (date: Date | string | null | undefined): string => {
   if (!date) return '-';
   const d = typeof date === 'string' ? new Date(date) : date;
   if (isNaN(d.getTime())) return '-';
-  return new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
-  }).format(d);
+  return WIB_FORMATTER.format(d);
 };
 
 const safeDeleteLocalFile = (fileUrl: string | null | undefined) => {

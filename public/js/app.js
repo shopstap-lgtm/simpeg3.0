@@ -2,29 +2,91 @@
  * SIMPEG Korwil Cibitung 2.0 - Client Utilities
  */
 
-// Global Auto-Renderer for Lucide Icons
-// Ensures dynamically created DOM nodes (e.g., Alpine.js templates, modals, x-for loops)
-// immediately have their lucide icons rendered without needing any user click!
+// Global Auto-Renderer for Lucide Icons (Optimized: Zero Infinite Loop & Incremental Root Render)
 (function initLucideAutoObserver() {
   let debounceFrame = null;
+  let isRenderingLucide = false;
+
+  function patchLucideIfNeeded() {
+    if (!window.lucide || typeof window.lucide.createIcons !== 'function' || window.lucide.__simpegPatched) {
+      return;
+    }
+    const origCreateIcons = window.lucide.createIcons.bind(window.lucide);
+
+    window.lucide.createIcons = function smartCreateIcons(opts) {
+      // Pass through explicit options (e.g., custom root/attrs)
+      if (opts && Object.keys(opts).length > 0) {
+        isRenderingLucide = true;
+        try {
+          return origCreateIcons(opts);
+        } finally {
+          isRenderingLucide = false;
+        }
+      }
+
+      // Only render unrendered placeholders (<i data-lucide>) or SVGs whose icon name dynamically changed
+      const pendingEls = [];
+      const candidates = document.querySelectorAll('[data-lucide]');
+      for (let i = 0; i < candidates.length; i++) {
+        const el = candidates[i];
+        const tag = el.tagName ? el.tagName.toLowerCase() : '';
+        if (tag !== 'svg') {
+          pendingEls.push(el);
+        } else {
+          const iconName = el.getAttribute('data-lucide');
+          if (iconName && !el.classList.contains('lucide-' + iconName)) {
+            pendingEls.push(el);
+          }
+        }
+      }
+
+      if (pendingEls.length === 0) return;
+
+      isRenderingLucide = true;
+      try {
+        if (pendingEls.length > 25) {
+          origCreateIcons();
+        } else {
+          const roots = new Set();
+          for (let i = 0; i < pendingEls.length; i++) {
+            if (pendingEls[i].parentElement) {
+              roots.add(pendingEls[i].parentElement);
+            }
+          }
+          roots.forEach((rootEl) => {
+            origCreateIcons({ root: rootEl });
+          });
+        }
+      } finally {
+        isRenderingLucide = false;
+      }
+    };
+
+    window.lucide.__simpegPatched = true;
+  }
+
   function triggerLucideIcons() {
+    patchLucideIfNeeded();
     if (!window.lucide || typeof window.lucide.createIcons !== 'function') return;
     if (debounceFrame) cancelAnimationFrame(debounceFrame);
     debounceFrame = requestAnimationFrame(() => {
+      debounceFrame = null;
       window.lucide.createIcons();
     });
   }
 
   // Initial rendering
+  patchLucideIfNeeded();
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', triggerLucideIcons);
   } else {
     triggerLucideIcons();
   }
 
-  // Observe DOM additions and attribute changes for [data-lucide]
+  // Observe DOM additions and attribute changes ONLY for unrendered [data-lucide] elements
   if (typeof MutationObserver !== 'undefined') {
     const observer = new MutationObserver((mutations) => {
+      if (isRenderingLucide) return;
       let needsRefresh = false;
       for (let i = 0; i < mutations.length; i++) {
         const m = mutations[i];
@@ -32,14 +94,24 @@
           for (let j = 0; j < m.addedNodes.length; j++) {
             const node = m.addedNodes[j];
             if (node.nodeType === 1) { // ELEMENT_NODE
-              if (node.hasAttribute('data-lucide') || (node.querySelector && node.querySelector('[data-lucide]'))) {
+              const tag = node.tagName ? node.tagName.toLowerCase() : '';
+              if (tag !== 'svg' && node.hasAttribute && node.hasAttribute('data-lucide')) {
+                needsRefresh = true;
+                break;
+              }
+              if (tag !== 'svg' && node.querySelector && node.querySelector(':not(svg)[data-lucide]')) {
                 needsRefresh = true;
                 break;
               }
             }
           }
         } else if (m.type === 'attributes' && m.attributeName === 'data-lucide') {
-          needsRefresh = true;
+          const target = m.target;
+          const tag = target && target.tagName ? target.tagName.toLowerCase() : '';
+          const iconName = target && target.getAttribute ? target.getAttribute('data-lucide') : '';
+          if (tag !== 'svg' || (iconName && !target.classList.contains('lucide-' + iconName))) {
+            needsRefresh = true;
+          }
         }
         if (needsRefresh) break;
       }
@@ -101,8 +173,10 @@ document.addEventListener('DOMContentLoaded', () => {
       // Initial ping on page load
       sendPing();
 
-      // Recurring ping every 45 seconds while tab is open
-      setInterval(sendPing, 45000);
+      // Recurring ping every 45 seconds while tab is visible
+      setInterval(() => {
+        if (!document.hidden) sendPing();
+      }, 45000);
 
       // Best-effort cleanup when user closes or leaves tab
       window.addEventListener('pagehide', sendLeave, { capture: true });
