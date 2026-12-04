@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import prisma from '../../lib/prisma';
 import * as XLSX from 'xlsx';
 import { deleteFileFromStorage } from '../../lib/supabase';
+import { getCachedUnits } from '../../services/cacheService';
 
 const BULAN_NAMES = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -80,7 +81,7 @@ export const ekinerjaReviewController = {
 
       // Step 1: Run units and status counters via groupBy in parallel
       const [allUnits, statusCounts] = await Promise.all([
-        prisma.unit.findMany({ orderBy: { namaUnit: 'asc' } }),
+        getCachedUnits(),
         prisma.ekinerjaReport.groupBy({
           by: ['statusReview'],
           where: whereBase,

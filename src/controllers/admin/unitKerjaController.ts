@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../../lib/prisma';
+import { invalidateUnitsCache } from '../../services/cacheService';
 
 export const unitKerjaController = {
   show: async (req: Request, res: Response) => {
@@ -127,6 +128,7 @@ export const unitKerjaController = {
           kontakOperator: kontakOperator?.trim() || null
         }
       });
+      invalidateUnitsCache();
 
       if ((req as any).session) {
         (req as any).session.toast = {
@@ -188,6 +190,7 @@ export const unitKerjaController = {
           kontakOperator: kontakOperator?.trim() || null
         }
       });
+      invalidateUnitsCache();
 
       if ((req as any).session) {
         (req as any).session.toast = {
@@ -235,6 +238,7 @@ export const unitKerjaController = {
       }
 
       await prisma.unit.delete({ where: { id } });
+      invalidateUnitsCache();
 
       if ((req as any).session) {
         (req as any).session.toast = {
@@ -288,6 +292,7 @@ export const unitKerjaController = {
           where: { id: { in: allowedIds } }
         });
         deletedCount = delResult.count;
+        invalidateUnitsCache();
       }
 
       if ((req as any).session) {
@@ -341,6 +346,7 @@ export const unitKerjaController = {
         where: { id: { in: targetIds } },
         data: { kategori: validKategori }
       });
+      invalidateUnitsCache();
 
       if ((req as any).session) {
         (req as any).session.toast = {

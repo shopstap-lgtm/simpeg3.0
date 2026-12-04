@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
 import { formatTanggalCutiRapi } from './admin/cutiAdminController';
+import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
 
 const BULAN_NAMES = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -15,25 +16,27 @@ const JENIS_CUTI_LIST = [
   'Cuti Lainnya'
 ];
 
+const WIB_FORMATTER = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Asia/Jakarta',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false
+});
+
 const formatWIB = (date: Date | string | null | undefined): string => {
   if (!date) return '-';
   const d = typeof date === 'string' ? new Date(date) : date;
   if (isNaN(d.getTime())) return '-';
-  return new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
-  }).format(d);
+  return WIB_FORMATTER.format(d);
 };
 
 export const cutiPublicController = {
   show: async (req: Request, res: Response) => {
     try {
-      const cms = await prisma.cmsConfig.findUnique({ where: { id: 'cms-main' } });
+      const cms = await getCachedCmsConfig();
       const currentYear = new Date().getFullYear();
 
       const sessionUser = (req as any).session?.user || (res.locals as any)?.user || null;
@@ -188,10 +191,7 @@ export const cutiPublicController = {
         }
 
         const [allUnits, rawCutiList] = await Promise.all([
-          prisma.unit.findMany({
-            orderBy: { namaUnit: 'asc' },
-            select: { id: true, namaUnit: true }
-          }),
+          getCachedUnits(),
           prisma.cuti.findMany({
             where: whereClause,
             include: {

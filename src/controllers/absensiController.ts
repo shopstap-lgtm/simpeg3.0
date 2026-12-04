@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import * as XLSX from 'xlsx';
 import prisma from '../lib/prisma';
 import { holidayService } from '../services/holidayService';
+import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
+import { invalidateDashboardStatsCache } from '../services/statsService';
 
 const BULAN_NAMES = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
@@ -51,7 +53,7 @@ const parseDateRange = (str: string): { start: string; end: string } => {
 export const absensiController = {
   show: async (req: Request, res: Response) => {
     try {
-      const cms = await prisma.cmsConfig.findUnique({ where: { id: 'cms-main' } });
+      const cms = await getCachedCmsConfig();
       const activeDefaultMonth = cms?.selectedMonth || 7;
       const activeDefaultYear = cms?.selectedYear || 2026;
 
@@ -116,19 +118,11 @@ export const absensiController = {
       let totalFilteredEmployees = 0;
       let checkedEmployee: any = null;
       let nipNotFound = false;
+      const allActiveEmployees: any[] = [];
 
-      const [allUnits, allActiveEmployees, period] = await Promise.all([
-        prisma.unit.findMany({ orderBy: { namaUnit: 'asc' } }),
-        prisma.employee.findMany({
-          where: { aktif: true },
-          include: { unit: true },
-          orderBy: { nama: 'asc' }
-        }),
-        prisma.attendancePeriod.findUnique({
-          where: { bulan_tahun: { bulan, tahun } },
-          include: { attendanceDays: true }
-        })
-      ]);
+      const allUnits = await getCachedUnits();
+      let periodDays: any[] = [];
+      let clarifications: any[] = [];
 
       // JIKA NIP DIISI (Opsi 1: Cek Mandiri Pegawai - berlaku baik untuk publik maupun admin yang sedang mencoba)
       const isCekPresensiClosed = !isAdmin && !!(cms as any)?.maintenanceCekPresensi;
@@ -142,22 +136,46 @@ export const absensiController = {
           checkedEmployee = foundEmp;
           employees = [foundEmp];
           totalFilteredEmployees = 1;
+
+          const [period, empClars] = await Promise.all([
+            prisma.attendancePeriod.findUnique({
+              where: { bulan_tahun: { bulan, tahun } },
+              select: {
+                id: true,
+                attendanceDays: {
+                  where: { employeeId: foundEmp.id }
+                }
+              }
+            }),
+            prisma.clarification.findMany({
+              where: { employeeId: foundEmp.id },
+              include: { employee: { include: { unit: true } } },
+              orderBy: { createdAt: 'desc' }
+            })
+          ]);
+          periodDays = period?.attendanceDays || [];
+          clarifications = empClars;
         } else {
           nipNotFound = true;
           employees = [];
           totalFilteredEmployees = 0;
         }
       } else if (!isAdmin || isCekMandiri) {
-        // PUBLIK atau ADMIN MODE TRIAL: Belum memasukkan NIP -> tabel kosong demi privasi pegawai lain
+        // PUBLIK atau ADMIN MODE TRIAL: Belum memasukkan NIP -> tabel kosong, lewati query berat attendanceDays & clarifications
         employees = [];
         totalFilteredEmployees = 0;
       } else {
         // ADMIN / SUPER ADMIN tanpa filter NIP khusus: Tampilkan seluruh pegawai dengan paginasi
+        const periodOnly = await prisma.attendancePeriod.findUnique({
+          where: { bulan_tahun: { bulan, tahun } },
+          select: { id: true }
+        });
+
         if (selectedStatuses.length > 0) {
-          if (period) {
+          if (periodOnly) {
             const matchingEmpDays = await prisma.attendanceDay.findMany({
               where: {
-                periodId: period.id,
+                periodId: periodOnly.id,
                 status: { in: selectedStatuses }
               },
               distinct: ['employeeId'],
@@ -170,7 +188,7 @@ export const absensiController = {
           }
         }
 
-        const [empCount, empList] = await Promise.all([
+        const [empCount, empList, adminClars] = await Promise.all([
           prisma.employee.count({ where: whereEmp }),
           prisma.employee.findMany({
             where: whereEmp,
@@ -181,32 +199,37 @@ export const absensiController = {
             ],
             skip: limit === 999999 ? 0 : (page - 1) * limit,
             take: limit
+          }),
+          prisma.clarification.findMany({
+            include: { employee: { include: { unit: true } } },
+            orderBy: { createdAt: 'desc' }
           })
         ]);
         totalFilteredEmployees = empCount;
         employees = empList;
-      }
+        clarifications = adminClars;
 
-      // Ambil klarifikasi (hanya untuk pegawai bersangkutan jika ada pengecekan NIP)
-      const clarifications = await prisma.clarification.findMany({
-        where: checkedEmployee ? { employeeId: checkedEmployee.id } : (isAdmin ? undefined : { id: 'no-match' }),
-        include: { employee: { include: { unit: true } } },
-        orderBy: { createdAt: 'desc' }
-      });
+        if (periodOnly && empList.length > 0) {
+          periodDays = await prisma.attendanceDay.findMany({
+            where: {
+              periodId: periodOnly.id,
+              employeeId: { in: empList.map(e => e.id) }
+            }
+          });
+        }
+      }
 
       const daysInMonth = new Date(tahun, bulan, 0).getDate();
 
       // OPTIMASI: Pre-group attendance days ke Map<employeeId, Map<tanggal, day>>
       const attendanceByEmp = new Map<string, Map<number, any>>();
-      if (period) {
-        for (const d of period.attendanceDays) {
-          let m = attendanceByEmp.get(d.employeeId);
-          if (!m) {
-            m = new Map();
-            attendanceByEmp.set(d.employeeId, m);
-          }
-          m.set(d.tanggal, d);
+      for (const d of periodDays) {
+        let m = attendanceByEmp.get(d.employeeId);
+        if (!m) {
+          m = new Map();
+          attendanceByEmp.set(d.employeeId, m);
         }
+        m.set(d.tanggal, d);
       }
 
       // Deduplikasi & penimpaan klarifikasi usang per pegawai:
@@ -576,6 +599,7 @@ export const absensiController = {
         }
       }
 
+      invalidateDashboardStatsCache();
       const redirectUrl = buildAbsensiRedirectUrl(req, b, t);
 
       if ((req as any).session) {
@@ -666,6 +690,7 @@ export const absensiController = {
         await prisma.$transaction(updates);
       }
 
+      invalidateDashboardStatsCache();
       const redirectUrl = buildAbsensiRedirectUrl(req, b, t);
 
       if ((req as any).session) {

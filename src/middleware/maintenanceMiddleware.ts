@@ -1,14 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
-import prisma from '../lib/prisma';
+import { getCachedCmsConfig } from '../services/cacheService';
 
 export type MaintenanceTarget = 'dashboard' | 'absensi' | 'ekinerja' | 'klarifikasi' | 'cek-presensi' | 'ncr';
 
 export function checkMaintenance(target: MaintenanceTarget, pageName: string) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const cms = await prisma.cmsConfig.findUnique({
-        where: { id: 'cms-main' }
-      });
+      const cms = await getCachedCmsConfig();
 
       if (!cms) {
         return next();

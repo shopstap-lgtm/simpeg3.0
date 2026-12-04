@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
+import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
 const buildEkinerjaRedirectUrl = (req: Request, fallbackBulan?: number, fallbackTahun?: number) => {
   const unit = (req.body?.filterUnit || req.query?.unit || '') as string;
   const bulan = req.body?.bulan || req.body?.filterBulan || req.query?.bulan || fallbackBulan || '';
@@ -23,7 +24,7 @@ const buildEkinerjaRedirectUrl = (req: Request, fallbackBulan?: number, fallback
 export const ekinerjaController = {
   show: async (req: Request, res: Response) => {
     try {
-      const cms = await prisma.cmsConfig.findUnique({ where: { id: 'cms-main' } });
+      const cms = await getCachedCmsConfig();
       const activeDefaultMonth = cms?.selectedMonthEkinerja || cms?.selectedMonth || 7;
       const activeDefaultYear = cms?.selectedYear || 2026;
 
@@ -105,19 +106,10 @@ export const ekinerjaController = {
       }
       const tableWhereEmp: any = { AND: tableAndClauses };
 
-      const [allUnits, totalScopeEmployees, totalFilteredEmployees, allActiveEmployees, scopedEmployeeIds, employees, reports] = await Promise.all([
-        prisma.unit.findMany({ orderBy: { namaUnit: 'asc' } }),
+      const [allUnits, totalScopeEmployees, totalFilteredEmployees, employees, reportStatusGroups] = await Promise.all([
+        getCachedUnits(),
         prisma.employee.count({ where: baseWhereEmp }),
         prisma.employee.count({ where: tableWhereEmp }),
-        prisma.employee.findMany({
-          where: { aktif: true },
-          include: { unit: true },
-          orderBy: { nama: 'asc' }
-        }),
-        prisma.employee.findMany({
-          where: baseWhereEmp,
-          select: { id: true }
-        }),
         prisma.employee.findMany({
           where: tableWhereEmp,
           include: { unit: true },
@@ -128,23 +120,31 @@ export const ekinerjaController = {
           skip: limit === 999999 ? 0 : (page - 1) * limit,
           take: limit
         }),
-        prisma.ekinerjaReport.findMany({
-          where: { bulan, tahun }
+        prisma.ekinerjaReport.groupBy({
+          by: ['statusReview'],
+          where: { bulan, tahun, employee: baseWhereEmp },
+          _count: { _all: true }
         })
       ]);
 
-      const scopedIdSet = new Set(scopedEmployeeIds.map(e => e.id));
+      const pageReports = employees.length > 0
+        ? await prisma.ekinerjaReport.findMany({
+            where: {
+              bulan,
+              tahun,
+              employeeId: { in: employees.map(e => e.id) }
+            }
+          })
+        : [];
 
       // Calculate global stats across ALL employees in scope (not just current page pagination):
       let countApproved = 0;
       let countPending = 0;
 
-      reports.forEach(r => {
-        if (scopedIdSet.has(r.employeeId)) {
-          if (r.statusReview === 'APPROVED') countApproved++;
-          else if (r.statusReview === 'PENDING') countPending++;
-        }
-      });
+      for (const row of reportStatusGroups) {
+        if (row.statusReview === 'APPROVED') countApproved += row._count._all;
+        else if (row.statusReview === 'PENDING') countPending += row._count._all;
+      }
 
       const countBelumKirim = Math.max(0, totalScopeEmployees - countApproved - countPending);
 
@@ -156,7 +156,7 @@ export const ekinerjaController = {
       };
 
       const reportsMap = new Map<string, any>();
-      reports.forEach(r => reportsMap.set(r.employeeId, r));
+      pageReports.forEach(r => reportsMap.set(r.employeeId, r));
 
       const list = employees.map(emp => {
         const report = reportsMap.get(emp.id);
@@ -220,14 +220,7 @@ export const ekinerjaController = {
         list,
         stats,
         units,
-        employees: allActiveEmployees.map(e => ({
-          id: e.id,
-          nip: e.nip,
-          nama: e.nama,
-          statusKepegawaian: e.statusKepegawaian,
-          unitId: e.unitId,
-          unitNama: e.unit.namaUnit
-        })),
+        employees: [],
         bulan,
         tahun,
         activeDefaultMonth,

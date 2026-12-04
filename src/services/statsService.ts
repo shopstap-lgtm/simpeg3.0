@@ -25,18 +25,39 @@ export interface DashboardStats {
   }[];
 }
 
+const statsCache = new Map<string, { data: DashboardStats; expiresAt: number }>();
+const STATS_CACHE_TTL_MS = 30 * 1000; // 30 detik
+
+export function invalidateDashboardStatsCache(): void {
+  statsCache.clear();
+}
+
 export async function getDashboardStatsFromDB(unitId?: string, bulan: number = 7, tahun: number = 2026): Promise<DashboardStats> {
+  const todayDay = new Date().getDate();
+  const cacheKey = `${unitId || 'unit-all'}:${bulan}:${tahun}:${todayDay}`;
+  const now = Date.now();
+  const cached = statsCache.get(cacheKey);
+  if (cached && now < cached.expiresAt) {
+    return cached.data;
+  }
+
   const whereEmp: any = { aktif: true };
   if (unitId && unitId !== 'unit-all') {
     whereEmp.unitId = unitId;
   }
 
-  const employees = await prisma.employee.findMany({
-    where: whereEmp,
-    include: { unit: true }
-  });
-
-  const totalPegawai = employees.length;
+  // Jalankan agregasi status kepegawaian & pencarian periode absensi secara paralel (tanpa menarik ribuan baris mentah)
+  const [empGroups, period] = await Promise.all([
+    prisma.employee.groupBy({
+      by: ['statusKepegawaian'],
+      where: whereEmp,
+      _count: { _all: true }
+    }),
+    prisma.attendancePeriod.findUnique({
+      where: { bulan_tahun: { bulan, tahun } },
+      select: { id: true }
+    })
+  ]);
 
   const counts: Record<string, number> = {
     PNS: 0,
@@ -45,11 +66,14 @@ export async function getDashboardStatsFromDB(unitId?: string, bulan: number = 7
     OUTSOURCING: 0
   };
 
-  employees.forEach(e => {
-    if (counts[e.statusKepegawaian] !== undefined) {
-      counts[e.statusKepegawaian]++;
+  let totalPegawai = 0;
+  for (const row of empGroups) {
+    const c = row._count._all;
+    totalPegawai += c;
+    if (counts[row.statusKepegawaian] !== undefined) {
+      counts[row.statusKepegawaian] += c;
     }
-  });
+  }
 
   const statusBreakdown = [
     {
@@ -86,11 +110,6 @@ export async function getDashboardStatsFromDB(unitId?: string, bulan: number = 7
     }
   ];
 
-  // Attendance stats
-  const period = await prisma.attendancePeriod.findUnique({
-    where: { bulan_tahun: { bulan, tahun } }
-  });
-
   let hadirHariIni = 0;
   let dlHariIni = 0;
   let dlKuningHariIni = 0;
@@ -99,36 +118,52 @@ export async function getDashboardStatsFromDB(unitId?: string, bulan: number = 7
   let tkHariIni = 0;
   let avgKehadiran = 0;
 
-  if (period && employees.length > 0) {
-    const empIds = employees.map(e => e.id);
-    const todayDay = new Date().getDate();
+  if (period && totalPegawai > 0) {
+    const baseDayWhere: any = {
+      periodId: period.id,
+      employee: whereEmp
+    };
 
-    const days = await prisma.attendanceDay.findMany({
-      where: {
-        periodId: period.id,
-        employeeId: { in: empIds }
+    const [todayGroups, monthGroups] = await Promise.all([
+      prisma.attendanceDay.groupBy({
+        by: ['status'],
+        where: { ...baseDayWhere, tanggal: todayDay },
+        _count: { _all: true }
+      }),
+      prisma.attendanceDay.groupBy({
+        by: ['status'],
+        where: baseDayWhere,
+        _count: { _all: true }
+      })
+    ]);
+
+    for (const row of todayGroups) {
+      const c = row._count._all;
+      if (row.status === 'HADIR') hadirHariIni += c;
+      else if (row.status === 'DL') dlHariIni += c;
+      else if (row.status === 'DL_KUNING') dlKuningHariIni += c;
+      else if (row.status === 'TL' || row.status === 'PC') terlambatHariIni += c;
+      else if (row.status === 'ST' || row.status === 'CT') sakitCutiHariIni += c;
+      else if (row.status === 'TK') tkHariIni += c;
+    }
+
+    let effectiveCount = 0;
+    let presentCount = 0;
+    for (const row of monthGroups) {
+      if (row.status !== 'LIBUR' && row.status !== 'EMPTY') {
+        effectiveCount += row._count._all;
+        if (row.status !== 'TK') {
+          presentCount += row._count._all;
+        }
       }
-    });
+    }
 
-    const todayDays = days.filter(d => d.tanggal === todayDay);
-    todayDays.forEach(d => {
-      if (d.status === 'HADIR') hadirHariIni++;
-      else if (d.status === 'DL') dlHariIni++;
-      else if (d.status === 'DL_KUNING') dlKuningHariIni++;
-      else if (d.status === 'TL' || d.status === 'PC') terlambatHariIni++;
-      else if (d.status === 'ST' || d.status === 'CT') sakitCutiHariIni++;
-      else if (d.status === 'TK') tkHariIni++;
-    });
-
-    // Compute average attendance rate: (H + DL + DL_KUNING + TL + PC + ST + CT) / Total Effective Days
-    const effectiveDays = days.filter(d => d.status !== 'LIBUR' && d.status !== 'EMPTY');
-    const presentDays = effectiveDays.filter(d => d.status !== 'TK');
-    if (effectiveDays.length > 0) {
-      avgKehadiran = Math.round((presentDays.length / effectiveDays.length) * 100);
+    if (effectiveCount > 0) {
+      avgKehadiran = Math.round((presentCount / effectiveCount) * 100);
     }
   }
 
-  return {
+  const result: DashboardStats = {
     totalPegawai,
     persenKehadiran: avgKehadiran,
     hadirHariIni,
@@ -140,4 +175,11 @@ export async function getDashboardStatsFromDB(unitId?: string, bulan: number = 7
     statusBreakdown,
     unitStats: []
   };
+
+  statsCache.set(cacheKey, {
+    data: result,
+    expiresAt: now + STATS_CACHE_TTL_MS
+  });
+
+  return result;
 }

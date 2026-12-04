@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import path from 'path';
 import fs from 'fs';
 import { holidayService } from '../../services/holidayService';
+import { getCachedUnits } from '../../services/cacheService';
 
 const BULAN_NAMES = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -213,19 +214,29 @@ export const cutiAdminController = {
 
       // Ambil data unit, cuti, dan pegawai aktif
       const [allUnits, allActiveEmployees, cutiRecords] = await Promise.all([
-        prisma.unit.findMany({
-          orderBy: { namaUnit: 'asc' },
-          select: { id: true, namaUnit: true }
-        }),
+        getCachedUnits(),
         prisma.employee.findMany({
           where: { aktif: true },
-          include: { unit: true },
+          select: {
+            id: true,
+            nip: true,
+            nama: true,
+            unitId: true,
+            unit: { select: { id: true, namaUnit: true } }
+          },
           orderBy: { nama: 'asc' }
         }),
         prisma.cuti.findMany({
           where: whereClause,
           include: {
-            employee: { include: { unit: true } }
+            employee: {
+              select: {
+                id: true,
+                nip: true,
+                nama: true,
+                unit: { select: { namaUnit: true } }
+              }
+            }
           },
           orderBy: [
             { tahun: 'desc' },

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import prisma from '../../lib/prisma';
 import { deleteFileFromStorage } from '../../lib/supabase';
+import { getCachedUnits } from '../../services/cacheService';
 
 export const pegawaiAdminController = {
   show: async (req: Request, res: Response) => {
@@ -60,7 +61,7 @@ export const pegawaiAdminController = {
       }
 
       const [allUnits, totalFilteredEmployees, employees, groupedStats] = await Promise.all([
-        prisma.unit.findMany({ orderBy: { namaUnit: 'asc' } }),
+        getCachedUnits(),
         prisma.employee.count({ where: whereClause }),
         prisma.employee.findMany({
           where: whereClause,

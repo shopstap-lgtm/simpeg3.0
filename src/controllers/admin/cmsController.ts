@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../../lib/prisma';
+import { invalidateCmsCache } from '../../services/cacheService';
 
 export const cmsController = {
   show: async (req: Request, res: Response) => {
@@ -93,6 +94,7 @@ export const cmsController = {
           ekinerjaFilterKepegawaian: updateData.ekinerjaFilterKepegawaian || 'PNS,PPPK,PPPK_PW'
         }
       });
+      invalidateCmsCache();
 
       let message = 'Pengaturan tampilan CMS berhasil diperbarui.';
       if (formType === 'filter') {
@@ -155,6 +157,7 @@ export const cmsController = {
           maintenanceMessage: maintenanceMessage || 'Halaman ini sedang dalam proses pemeliharaan dan pembaruan data berkala oleh tim admin Korwil Cibitung. Mohon kembali beberapa saat lagi.'
         }
       });
+      invalidateCmsCache();
 
       if ((req as any).session) {
         (req as any).session.toast = {
@@ -278,6 +281,7 @@ export const cmsController = {
           klarifikasiPolicies: policiesJson
         }
       });
+      invalidateCmsCache();
 
       const months = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
       const monthName = months[parsedMonth] || `Bulan ${parsedMonth}`;

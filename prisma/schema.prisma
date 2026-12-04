@@ -53,6 +53,7 @@ model Employee {
   @@index([unitId])
   @@index([statusKepegawaian])
   @@index([aktif])
+  @@index([aktif, unitId])
   @@index([nik])
 }
 
@@ -85,6 +86,7 @@ model AttendanceDay {
 
   @@unique([employeeId, periodId, tanggal])
   @@index([periodId, tanggal])
+  @@index([periodId, status])
   @@index([employeeId, periodId])
 }
 
@@ -109,6 +111,7 @@ model Clarification {
 
   @@index([employeeId])
   @@index([statusVerifikasi])
+  @@index([statusVerifikasi, createdAt])
 }
 
 model Cuti {
@@ -163,6 +166,7 @@ model EkinerjaReport {
   @@unique([employeeId, bulan, tahun])
   @@index([bulan, tahun])
   @@index([statusReview])
+  @@index([statusReview, updatedAt])
 }
 
 model CmsConfig {

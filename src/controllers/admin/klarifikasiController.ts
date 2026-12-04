@@ -3,6 +3,7 @@ import prisma from '../../lib/prisma';
 import * as XLSX from 'xlsx';
 import { deleteFileFromStorage } from '../../lib/supabase';
 import { holidayService } from '../../services/holidayService';
+import { getCachedUnits } from '../../services/cacheService';
 
 const BULAN_NAMES = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -212,11 +213,18 @@ export const klarifikasiController = {
       }
 
       const [allUnits, allClarifications] = await Promise.all([
-        prisma.unit.findMany({ orderBy: { namaUnit: 'asc' } }),
+        getCachedUnits(),
         prisma.clarification.findMany({
           where: whereClause,
           include: {
-            employee: { include: { unit: true } }
+            employee: {
+              select: {
+                id: true,
+                nama: true,
+                nip: true,
+                unit: { select: { namaUnit: true } }
+              }
+            }
           },
           orderBy: { createdAt: 'asc' }
         })
