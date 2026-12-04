@@ -730,7 +730,7 @@
                        :checked="isAllSelected(allPendingItems)"
                        class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer w-4 h-4">
               </th>
-              <th class="px-2.5 py-3 w-[18%] cursor-pointer select-none hover:bg-slate-200/70 transition-colors group" @click="sortColumn('pending', 'nama')">
+              <th class="px-2.5 py-3 w-[20%] cursor-pointer select-none hover:bg-slate-200/70 transition-colors group" @click="sortColumn('pending', 'nama')">
                 <div class="flex items-center gap-1 min-w-0 leading-tight">
                   <span class="truncate">Pegawai & NIP</span>
                   <span class="inline-flex shrink-0 text-slate-400 group-hover:text-indigo-600 transition-colors">
@@ -746,7 +746,7 @@
                   </span>
                 </div>
               </th>
-              <th class="px-2 py-3 w-[13%] cursor-pointer select-none hover:bg-slate-200/70 transition-colors group" @click="sortColumn('pending', 'unit')">
+              <th class="px-2 py-3 w-[15%] cursor-pointer select-none hover:bg-slate-200/70 transition-colors group" @click="sortColumn('pending', 'unit')">
                 <div class="flex items-center gap-1 min-w-0 leading-tight">
                   <span class="truncate">Unit Kerja</span>
                   <span class="inline-flex shrink-0 text-slate-400 group-hover:text-indigo-600 transition-colors">
@@ -762,7 +762,7 @@
                   </span>
                 </div>
               </th>
-              <th class="px-1.5 py-3 text-center w-[10%] cursor-pointer select-none hover:bg-slate-200/70 transition-colors group" @click="sortColumn('pending', 'tanggal')">
+              <th class="px-1.5 py-3 text-center w-[11%] cursor-pointer select-none hover:bg-slate-200/70 transition-colors group" @click="sortColumn('pending', 'tanggal')">
                 <div class="flex items-center justify-center gap-1 min-w-0 leading-tight">
                   <span class="truncate">Tgl Absen</span>
                   <span class="inline-flex shrink-0 text-slate-400 group-hover:text-indigo-600 transition-colors">
@@ -778,33 +778,17 @@
                   </span>
                 </div>
               </th>
-              <th class="px-1.5 py-3 text-center w-[9%] cursor-pointer select-none hover:bg-slate-200/70 transition-colors group" @click="sortColumn('pending', 'waktu')">
+              <th class="px-1.5 py-3 text-center w-[12%] cursor-pointer select-none hover:bg-slate-200/70 transition-colors group" @click="sortColumn('pending', 'waktu')">
                 <div class="flex items-center justify-center gap-1 min-w-0 leading-tight">
-                  <span class="truncate">Kirim</span>
+                  <span class="truncate">Status & Kirim</span>
                   <span class="inline-flex shrink-0 text-slate-400 group-hover:text-indigo-600 transition-colors">
-                    <template x-if="pendingSortCol === 'waktu'">
+                    <template x-if="pendingSortCol === 'waktu' || pendingSortCol === 'perubahan'">
                       <span>
                         <i x-show="pendingSortDir === 'asc'" data-lucide="arrow-up" class="w-3.5 h-3.5 text-indigo-600"></i>
                         <i x-show="pendingSortDir === 'desc'" data-lucide="arrow-down" class="w-3.5 h-3.5 text-indigo-600"></i>
                       </span>
                     </template>
-                    <template x-if="pendingSortCol !== 'waktu'">
-                      <i data-lucide="arrow-up-down" class="w-3 h-3 opacity-40 group-hover:opacity-100"></i>
-                    </template>
-                  </span>
-                </div>
-              </th>
-              <th class="px-1.5 py-3 text-center w-[9%] cursor-pointer select-none hover:bg-slate-200/70 transition-colors group" @click="sortColumn('pending', 'perubahan')">
-                <div class="flex items-center justify-center gap-1 min-w-0 leading-tight">
-                  <span class="truncate">Status</span>
-                  <span class="inline-flex shrink-0 text-slate-400 group-hover:text-indigo-600 transition-colors">
-                    <template x-if="pendingSortCol === 'perubahan'">
-                      <span>
-                        <i x-show="pendingSortDir === 'asc'" data-lucide="arrow-up" class="w-3.5 h-3.5 text-indigo-600"></i>
-                        <i x-show="pendingSortDir === 'desc'" data-lucide="arrow-down" class="w-3.5 h-3.5 text-indigo-600"></i>
-                      </span>
-                    </template>
-                    <template x-if="pendingSortCol !== 'perubahan'">
+                    <template x-if="pendingSortCol !== 'waktu' && pendingSortCol !== 'perubahan'">
                       <i data-lucide="arrow-up-down" class="w-3 h-3 opacity-40 group-hover:opacity-100"></i>
                     </template>
                   </span>
@@ -827,13 +811,13 @@
                 </div>
               </th>
               <th class="px-1.5 py-3 text-center w-[6%]">Bukti</th>
-              <th class="px-2 py-3 text-right w-[15%]">Aksi</th>
+              <th class="px-2 py-3 text-right w-[16%]">Aksi</th>
             </tr>
           </thead>
           <tbody id="table-pending-body" class="divide-y divide-slate-100">
             <% if (pendingList.length === 0) { %>
               <tr>
-                <td colspan="9" class="py-12 text-center text-slate-500">
+                <td colspan="8" class="py-12 text-center text-slate-500">
                   <i data-lucide="check-check" class="w-8 h-8 mx-auto text-emerald-500 mb-2"></i>
                   <p class="font-bold text-sm text-slate-700">Semua antrean klarifikasi telah diproses!</p>
                 </td>
@@ -869,16 +853,13 @@
                   <%= item.tanggalAbsen %>
                 </td>
 
-                <td class="px-1.5 py-3 text-center text-slate-500 font-medium text-[10px] leading-tight align-middle break-words">
-                  <%= item.createdAt || '-' %>
-                </td>
-
-                <td class="px-1.5 py-3 text-center align-middle leading-tight">
-                  <span class="inline-flex flex-wrap items-center justify-center gap-0.5">
+                <td class="px-1.5 py-3 text-center align-middle leading-tight break-words">
+                  <div class="inline-flex flex-wrap items-center justify-center gap-0.5">
                     <span class="text-rose-600 font-bold text-[11px]"><%= item.statusAwal %></span>
                     <span class="text-slate-400">&rarr;</span>
                     <span class="text-emerald-600 font-bold text-[11px]"><%= item.statusPengganti %></span>
-                  </span>
+                  </div>
+                  <div class="text-slate-400 font-medium text-[9px] mt-0.5 leading-tight"><%= item.createdAt || '-' %></div>
                 </td>
 
                 <td class="px-2 py-3 text-slate-600 text-[11px] align-middle leading-snug min-w-0 break-words">
