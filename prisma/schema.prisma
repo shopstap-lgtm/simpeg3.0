@@ -374,7 +374,8 @@ model SmartSheet {
   title               String
   description         String?
   status              String         @default("ACTIVE")   // "ACTIVE" | "CLOSED"
-  columns             Json           // Array of { id: string, name: string, type: string, width: number, isLocked: boolean }
+  columns             Json           // Array of { id: string, name: string, type: string, width: number, groupName?: string, isLocked: boolean }
+  mergedCells         Json?          // Array of { id: string, anchorRowId: string, anchorColId: string, rowSpan: number, colSpan: number }
   allowPublicExport   Boolean        @default(true)
   createdBy           String?
 

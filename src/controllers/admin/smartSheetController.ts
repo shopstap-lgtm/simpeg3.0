@@ -504,7 +504,7 @@ export const smartSheetController = {
   saveGrid: async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
-      const { title, description, columns, rows, isFullSync } = req.body;
+      const { title, description, columns, mergedCells, rows, isFullSync } = req.body;
       const user = (req as any).session?.user;
       const isSuperAdmin = user?.role === 'SUPER_ADMIN';
 
@@ -523,8 +523,8 @@ export const smartSheetController = {
         });
       }
 
-      // HANYA SUPER ADMIN yang diizinkan mengubah metadata & struktur kolom (hanya update jika benar-benar berubah)
-      if (isSuperAdmin && (isFullSync || title !== undefined || description !== undefined || columns !== undefined)) {
+      // HANYA SUPER ADMIN yang diizinkan mengubah metadata, struktur kolom & merge sel
+      if (isSuperAdmin && (isFullSync || title !== undefined || description !== undefined || columns !== undefined || mergedCells !== undefined)) {
         const updateSheetData: any = {};
         if (title !== undefined && typeof title === 'string' && title.trim() && title.trim() !== existingSheet.title) {
           updateSheetData.title = title.trim();
@@ -538,6 +538,20 @@ export const smartSheetController = {
         if (columns && Array.isArray(columns)) {
           if (JSON.stringify(columns) !== JSON.stringify(existingSheet.columns)) {
             updateSheetData.columns = columns;
+          }
+        }
+        if (mergedCells !== undefined && Array.isArray(mergedCells)) {
+          const cleanMerges = mergedCells
+            .filter((m: any) => m && m.anchorRowId && m.anchorColId && (Number(m.rowSpan) > 1 || Number(m.colSpan) > 1))
+            .map((m: any) => ({
+              id: String(m.id || `m_${m.anchorRowId}_${m.anchorColId}`),
+              anchorRowId: String(m.anchorRowId),
+              anchorColId: String(m.anchorColId),
+              rowSpan: Math.max(1, parseInt(m.rowSpan, 10) || 1),
+              colSpan: Math.max(1, parseInt(m.colSpan, 10) || 1)
+            }));
+          if (JSON.stringify(cleanMerges) !== JSON.stringify(existingSheet.mergedCells || [])) {
+            updateSheetData.mergedCells = cleanMerges;
           }
         }
 
@@ -1065,8 +1079,46 @@ export const smartSheetController = {
         });
       }
 
-      // Baris Header: No, [Nama Kolom...]
-      const headerRow = ['No', ...columns.map(c => c.name || 'Kolom')];
+      // Baris Header (dukung header grup / sub-kolom 2 tingkat jika ada groupName)
+      const hasHeaderGroups = columns.some(c => c.groupName && String(c.groupName).trim() !== '');
+      const merges: XLSX.Range[] = [];
+      let headerRows: any[][];
+
+      if (hasHeaderGroups) {
+        const row0: any[] = ['No'];
+        const row1: any[] = [''];
+        merges.push({ s: { r: 0, c: 0 }, e: { r: 1, c: 0 } });
+
+        let idx = 0;
+        while (idx < columns.length) {
+          const grp = columns[idx].groupName ? String(columns[idx].groupName).trim() : '';
+          if (grp) {
+            let span = 1;
+            while (
+              idx + span < columns.length &&
+              (columns[idx + span].groupName ? String(columns[idx + span].groupName).trim() : '') === grp
+            ) {
+              span++;
+            }
+            for (let k = 0; k < span; k++) {
+              row0.push(k === 0 ? grp : '');
+              row1.push(columns[idx + k].name || 'Kolom');
+            }
+            if (span > 1) {
+              merges.push({ s: { r: 0, c: 1 + idx }, e: { r: 0, c: 1 + idx + span - 1 } });
+            }
+            idx += span;
+          } else {
+            row0.push(columns[idx].name || 'Kolom');
+            row1.push('');
+            merges.push({ s: { r: 0, c: 1 + idx }, e: { r: 1, c: 1 + idx } });
+            idx++;
+          }
+        }
+        headerRows = [row0, row1];
+      } else {
+        headerRows = [['No', ...columns.map(c => c.name || 'Kolom')]];
+      }
 
       // Data Baris
       const rowsData = sheet.rows.map((row, idx) => {
@@ -1081,8 +1133,37 @@ export const smartSheetController = {
         ];
       });
 
-      const aoa = [headerRow, ...rowsData];
+      // Merge sel di badan tabel (ws['!merges'])
+      const rowOffset = headerRows.length;
+      const bodyMerges = Array.isArray((sheet as any).mergedCells) ? (sheet as any).mergedCells : [];
+      if (bodyMerges.length > 0) {
+        const rowIdxMap = new Map<string, number>();
+        sheet.rows.forEach((r, i) => rowIdxMap.set(r.id, i));
+        const colIdxMap = new Map<string, number>();
+        columns.forEach((c, i) => colIdxMap.set(c.id, i));
+
+        for (const m of bodyMerges) {
+          const r0 = rowIdxMap.get(m.anchorRowId);
+          const c0 = colIdxMap.get(m.anchorColId);
+          if (r0 === undefined || c0 === undefined) continue;
+          const rSpan = Math.max(1, parseInt(m.rowSpan, 10) || 1);
+          const cSpan = Math.max(1, parseInt(m.colSpan, 10) || 1);
+          if (rSpan > 1 || cSpan > 1) {
+            const maxR = Math.min(sheet.rows.length - 1, r0 + rSpan - 1);
+            const maxC = Math.min(columns.length - 1, c0 + cSpan - 1);
+            merges.push({
+              s: { r: rowOffset + r0, c: 1 + c0 },
+              e: { r: rowOffset + maxR, c: 1 + maxC }
+            });
+          }
+        }
+      }
+
+      const aoa = [...headerRows, ...rowsData];
       const ws = XLSX.utils.aoa_to_sheet(aoa);
+      if (merges.length > 0) {
+        ws['!merges'] = merges;
+      }
 
       // Otomatis hitung lebar kolom
       const colWidths = [

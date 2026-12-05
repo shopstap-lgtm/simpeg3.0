@@ -155,6 +155,29 @@ export function initSmartSheetSocket(io: SocketIOServer) {
       });
     });
 
+    // 3c. Realtime Merges Sync
+    socket.on('sheet:sync-merges', async (payload: {
+      sheetId: string;
+      mergedCells: any[];
+      updatedBy?: string;
+    }) => {
+      if (!payload || !payload.sheetId || !Array.isArray(payload.mergedCells)) return;
+      const { sheetId, mergedCells, updatedBy } = payload;
+      const roomName = 'sheet_' + sheetId;
+
+      const status = await getSheetStatus(sheetId);
+      if (status === 'CLOSED') {
+        socket.emit('sheet:error', { message: 'Spreadsheet ini telah DITUTUP oleh admin.' });
+        return;
+      }
+
+      socket.to(roomName).emit('sheet:merges-synced', {
+        mergedCells,
+        updatedBy: updatedBy || 'Admin',
+        socketId: socket.id
+      });
+    });
+
     // 4. Leave / Disconnect
     const handleLeave = () => {
       if (currentSheetId && activeViewers.has(currentSheetId)) {

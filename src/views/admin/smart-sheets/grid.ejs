@@ -188,27 +188,35 @@
       opacity: 1 !important;
     }
 
-    /* Always Freeze Table Header (Sticky Top 0 for Thead & All TH) */
+    /* Always Freeze Table Header (Sticky Top 0 for Thead supporting 1 or 2 rows) */
     .grid-scroller thead {
       position: sticky !important;
       top: 0 !important;
       z-index: 35 !important;
     }
     .grid-scroller thead tr th {
-      position: sticky !important;
-      top: 0 !important;
       background-color: #e5ebf3;
       opacity: 1 !important;
       background-clip: padding-box !important;
       border-color: #94a3b8 !important;
+      box-shadow: inset 0 -1px 0 0 #94a3b8 !important;
+    }
+    .grid-scroller thead tr:last-child th {
       box-shadow: inset 0 -2px 0 0 #94a3b8 !important;
+    }
+    .grid-scroller thead tr th.th-group-parent {
+      background-color: #dbeafe !important;
+      color: #1e3a8a !important;
+      box-shadow: inset 0 -1px 0 0 #64748b !important;
+    }
+    .grid-scroller thead tr th.th-group-parent:hover {
+      background-color: #bfdbfe !important;
     }
     .grid-scroller thead tr th:hover {
       background-color: #dbe3ee;
     }
     .grid-scroller thead th.col-index-corner {
       position: sticky !important;
-      top: 0 !important;
       left: 0 !important;
       z-index: 50 !important;
       background-color: #d5dfec !important;
@@ -216,15 +224,11 @@
     }
     .grid-scroller thead th.frozen-column-header {
       position: sticky !important;
-      top: 0 !important;
       z-index: 45 !important;
       background-color: #e0e7f1 !important;
       opacity: 1 !important;
     }
     .grid-scroller thead th.col-add {
-      position: sticky !important;
-      top: 0 !important;
-      z-index: 35 !important;
       background-color: #e5ebf3 !important;
       opacity: 1 !important;
     }
@@ -602,6 +606,21 @@
             <span x-show="hasCredentialLock" class="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
           </button>
 
+          <!-- Toolbar Quick Merge Control (Sel & Header Sub-Kolom) -->
+          <template x-if="!isClosed">
+            <div class="inline-flex items-center gap-1">
+              <button type="button"
+                      @click="handleToolbarMergeAction()"
+                      :disabled="!canToolbarMergeAction"
+                      :class="canToolbarMergeAction ? (hasMergeInCurrentSelection() && cellSelectionCount === 1 ? 'bg-rose-50 border-rose-300 text-rose-800 hover:bg-rose-100 font-bold' : 'bg-indigo-50 border-indigo-300 text-indigo-800 hover:bg-indigo-100 font-bold') : 'bg-white border-slate-300 text-slate-400 opacity-60 cursor-not-allowed'"
+                      class="h-8 px-2.5 rounded-lg border text-xs inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                      title="Gabung/Pisah sel terblok atau gabung header kolom menjadi sub-kolom">
+                <i data-lucide="combine" class="w-3.5 h-3.5"></i>
+                <span x-text="toolbarMergeLabel"></span>
+              </button>
+            </div>
+          </template>
+
           <template x-if="hasHiddenColumns">
             <button type="button" 
                     @click="unhideAllColumns()" 
@@ -670,11 +689,24 @@
                (isFitWindow && !isMobile && !hasFrozenColumns) ? 'w-full min-w-full fit-window-table' : 'w-max',
                (isDraggingCells || isDraggingRows || isDraggingCols) ? 'is-dragging-cells' : ''
              ]">
-        <!-- Table Headers -->
+        <!-- Exact Column Width Lock (menjaga lebar sub-kolom saat header di-merge 2 tingkat) -->
+        <colgroup>
+          <col :style="isMobile ? 'width: 36px; min-width: 36px; max-width: 36px;' : 'width: 44px; min-width: 44px; max-width: 44px;'">
+          <template x-for="(col, colIdx) in visibleColumns" :key="'cg_' + col.id">
+            <col :style="getColWidthOnlyStyle(col)">
+          </template>
+          <template x-if="isSuperAdmin">
+            <col style="width: 42px; min-width: 40px; max-width: 44px;">
+          </template>
+        </colgroup>
+
+        <!-- Table Headers (1 baris normal, atau 2 baris jika ada Header Induk + Sub-Kolom) -->
         <thead class="sticky top-0 z-35 bg-slate-200 select-none">
+          <!-- BARIS HEADER 1 -->
           <tr>
             <!-- Row Index Corner Header -->
-            <th class="col-index col-index-corner border-b border-r border-slate-300 text-center font-mono text-[10px] select-none text-slate-700"
+            <th :rowspan="hasHeaderGroups ? 2 : 1"
+                class="col-index col-index-corner border-b border-r border-slate-300 text-center font-mono text-[10px] select-none text-slate-700"
                 :class="[
                   isSuperAdmin ? (isAllDisplayedSelected ? '!bg-indigo-600 !text-white font-bold cursor-pointer' : (selectedRowCount > 0 ? '!bg-indigo-200 !text-indigo-950 font-bold cursor-pointer' : 'hover:bg-slate-300/80 hover:text-slate-900 cursor-pointer')) : 'cursor-default'
                 ]"
@@ -699,65 +731,125 @@
               </div>
             </th>
 
-            <!-- Dynamic Column Headers -->
-            <template x-for="(col, colIdx) in visibleColumns" :key="col.id">
-              <th :data-col-id="col.id" 
-                  :data-col-idx="colIdx"
-                  class="group/th border-b border-r transition-colors select-none text-center cursor-pointer"
-                  :class="{
-                    'frozen-column-header': isColFrozen(colIdx),
-                    'frozen-column-divider': isLastFrozenCol(colIdx),
-                    'z-25': !isColFrozen(colIdx),
-                    'is-col-selected text-indigo-950 font-extrabold ring-1 ring-inset ring-indigo-500': isColSelected(col),
-                    'border-slate-300 text-slate-800': !isColSelected(col)
-                  }"
-                  :style="getColHeaderStyle(col, colIdx)"
-                  @mousedown="onColHeaderMouseDown(col, colIdx, $event)"
-                  @contextmenu="openHeaderContextMenu('col', col, colIdx, $event)"
-                  :title="isSuperAdmin ? ('Klik/seret untuk blok kolom ' + col.name + ' (Klik nama kolom untuk pengaturan)') : ('Klik/seret untuk blok kolom ' + col.name)">
-                <div class="py-1.5 px-1.5 sm:px-2 grid grid-cols-[18px_1fr_20px] sm:grid-cols-[20px_1fr_22px] items-center min-h-[34px] sm:min-h-[38px] w-full">
-                  <!-- Left Indicator Slot (Lock / Freeze / Hidden subtle cue) -->
-                  <div class="flex items-center justify-start">
-                    <template x-if="col.isFrozen">
-                      <i data-lucide="snowflake" class="w-3 h-3 text-sky-600 shrink-0" title="Kolom Dibekukan"></i>
-                    </template>
-                    <template x-if="!col.isFrozen && isSuperAdmin && col.isHidden">
-                      <i data-lucide="eye-off" class="w-3 h-3 text-amber-600 shrink-0" title="Kolom Privat (Disembunyikan dari publik)"></i>
-                    </template>
-                    <template x-if="!col.isFrozen && !(isSuperAdmin && col.isHidden) && col.isLocked">
-                      <i data-lucide="lock" class="w-3 h-3 text-slate-500 shrink-0" title="Kolom Terkunci (Read-Only Publik)"></i>
-                    </template>
+            <!-- Jika TIDAK ada grup header: tampilkan header kolom standar 1 baris -->
+            <template x-if="!hasHeaderGroups">
+              <template x-for="(col, colIdx) in visibleColumns" :key="col.id">
+                <th :data-col-id="col.id" 
+                    :data-col-idx="colIdx"
+                    class="group/th border-b border-r transition-colors select-none text-center cursor-pointer"
+                    :class="{
+                      'frozen-column-header': isColFrozen(colIdx),
+                      'frozen-column-divider': isLastFrozenCol(colIdx),
+                      'z-25': !isColFrozen(colIdx),
+                      'is-col-selected text-indigo-950 font-extrabold ring-1 ring-inset ring-indigo-500': isColSelected(col),
+                      'border-slate-300 text-slate-800': !isColSelected(col)
+                    }"
+                    :style="getColHeaderStyle(col, colIdx)"
+                    @mousedown="onColHeaderMouseDown(col, colIdx, $event)"
+                    @contextmenu="openHeaderContextMenu('col', col, colIdx, $event)"
+                    :title="isSuperAdmin ? ('Klik/seret untuk blok kolom ' + col.name + ' (Klik nama kolom untuk pengaturan)') : ('Klik/seret untuk blok kolom ' + col.name)">
+                  <div class="py-1.5 px-1.5 sm:px-2 grid grid-cols-[18px_1fr_20px] sm:grid-cols-[20px_1fr_22px] items-center min-h-[34px] sm:min-h-[38px] w-full">
+                    <div class="flex items-center justify-start">
+                      <template x-if="col.isFrozen">
+                        <i data-lucide="snowflake" class="w-3 h-3 text-sky-600 shrink-0" title="Kolom Dibekukan"></i>
+                      </template>
+                      <template x-if="!col.isFrozen && isSuperAdmin && col.isHidden">
+                        <i data-lucide="eye-off" class="w-3 h-3 text-amber-600 shrink-0" title="Kolom Privat (Disembunyikan dari publik)"></i>
+                      </template>
+                      <template x-if="!col.isFrozen && !(isSuperAdmin && col.isHidden) && col.isLocked">
+                        <i data-lucide="lock" class="w-3 h-3 text-slate-500 shrink-0" title="Kolom Terkunci (Read-Only Publik)"></i>
+                      </template>
+                    </div>
+                    <div data-col-title="1"
+                         class="flex items-center justify-center gap-1 min-w-0 truncate text-center px-0.5"
+                         :title="isSuperAdmin ? ('Pengaturan Kolom: ' + col.name + ' (atau seret untuk blok)') : col.name">
+                      <span class="text-[11px] sm:text-xs font-extrabold tracking-tight truncate text-center transition" 
+                            :class="isSuperAdmin ? (isColSelected(col) ? 'text-indigo-950' : 'text-slate-800 hover:text-indigo-700 cursor-pointer') : (isColSelected(col) ? 'text-indigo-950' : 'text-slate-800')"
+                            x-text="col.name"></span>
+                    </div>
+                    <button type="button" 
+                            @click.stop="openHeaderMenu(colIdx, $event)" 
+                            aria-label="Menu filter dan urutkan kolom"
+                            class="w-5 h-5 rounded-md flex items-center justify-center transition shrink-0 cursor-pointer justify-self-end"
+                            :class="isColFiltered(col.id) 
+                              ? 'bg-indigo-600 text-white shadow-2xs ring-2 ring-indigo-300' 
+                              : 'text-slate-500 hover:text-indigo-700 hover:bg-slate-300/70 opacity-85 group-hover/th:opacity-100'"
+                            :title="isColFiltered(col.id) ? 'Filter Aktif (Klik untuk ubah)' : 'Urutkan & Filter Kolom'">
+                      <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.25">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                      </svg>
+                    </button>
                   </div>
+                </th>
+              </template>
+            </template>
 
-                  <!-- Centered Column Title -->
-                  <div data-col-title="1"
-                       class="flex items-center justify-center gap-1 min-w-0 truncate text-center px-0.5"
-                       :title="isSuperAdmin ? ('Pengaturan Kolom: ' + col.name + ' (atau seret untuk blok)') : col.name">
-                    <span class="text-[11px] sm:text-xs font-extrabold tracking-tight truncate text-center transition" 
-                          :class="isSuperAdmin ? (isColSelected(col) ? 'text-indigo-950' : 'text-slate-800 hover:text-indigo-700 cursor-pointer') : (isColSelected(col) ? 'text-indigo-950' : 'text-slate-800')"
-                          x-text="col.name"></span>
-                  </div>
-
-                  <!-- Right Filter / Sort Menu Trigger -->
-                  <button type="button" 
-                          @click.stop="openHeaderMenu(colIdx, $event)" 
-                          aria-label="Menu filter dan urutkan kolom"
-                          class="w-5 h-5 rounded-md flex items-center justify-center transition shrink-0 cursor-pointer justify-self-end"
-                          :class="isColFiltered(col.id) 
-                            ? 'bg-indigo-600 text-white shadow-2xs ring-2 ring-indigo-300' 
-                            : 'text-slate-500 hover:text-indigo-700 hover:bg-slate-300/70 opacity-85 group-hover/th:opacity-100'"
-                          :title="isColFiltered(col.id) ? 'Filter Aktif (Klik untuk ubah)' : 'Urutkan & Filter Kolom'">
-                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.25">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
-                    </svg>
-                  </button>
-                </div>
-              </th>
+            <!-- Jika ADA grup header: Baris 1 merender Header Induk (colspan) & kolom tunggal (rowspan=2) -->
+            <template x-if="hasHeaderGroups">
+              <template x-for="seg in headerGroupSegments" :key="seg.key">
+                <th :colspan="seg.isGroup ? seg.span : 1"
+                    :rowspan="seg.isGroup ? 1 : 2"
+                    :data-col-id="seg.isGroup ? '' : seg.col.id"
+                    :data-col-idx="seg.isGroup ? '' : seg.colIdx"
+                    class="group/th border-b border-r transition-colors select-none text-center"
+                    :class="seg.isGroup
+                      ? 'th-group-parent border-slate-400 cursor-pointer'
+                      : {
+                          'cursor-pointer': true,
+                          'frozen-column-header': isColFrozen(seg.colIdx),
+                          'frozen-column-divider': isLastFrozenCol(seg.colIdx),
+                          'z-25': !isColFrozen(seg.colIdx),
+                          'is-col-selected text-indigo-950 font-extrabold ring-1 ring-inset ring-indigo-500': isColSelected(seg.col),
+                          'border-slate-300 text-slate-800': !isColSelected(seg.col)
+                        }"
+                    :style="seg.isGroup ? (isColFrozen(seg.startColIdx) ? `left: ${getFrozenLeft(seg.startColIdx)};` : '') : getColHeaderStyle(seg.col, seg.colIdx)"
+                    @mousedown="seg.isGroup ? selectGroupSegmentCols(seg, $event) : onColHeaderMouseDown(seg.col, seg.colIdx, $event)"
+                    @dblclick="seg.isGroup && isSuperAdmin && editParentHeaderGroup(seg)"
+                    @contextmenu="seg.isGroup ? openGroupParentContextMenu(seg, $event) : openHeaderContextMenu('col', seg.col, seg.colIdx, $event)"
+                    :title="seg.isGroup ? (isSuperAdmin ? 'Klik untuk blok semua sub-kolom, double-click untuk ubah nama grup' : seg.groupName) : (isSuperAdmin ? ('Pengaturan Kolom: ' + seg.col.name) : seg.col.name)">
+                  <template x-if="seg.isGroup">
+                    <div class="py-1.5 px-2 flex items-center justify-center gap-1.5 min-h-[30px]">
+                      <span class="text-[11px] sm:text-xs font-extrabold tracking-wide uppercase truncate" x-text="seg.groupName"></span>
+                      <span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded-full bg-white/80 text-indigo-800 border border-indigo-200/80 tabular-nums" x-text="seg.span"></span>
+                    </div>
+                  </template>
+                  <template x-if="!seg.isGroup">
+                    <div class="py-1.5 px-1.5 sm:px-2 grid grid-cols-[18px_1fr_20px] sm:grid-cols-[20px_1fr_22px] items-center min-h-[38px] w-full">
+                      <div class="flex items-center justify-start">
+                        <template x-if="seg.col.isFrozen">
+                          <i data-lucide="snowflake" class="w-3 h-3 text-sky-600 shrink-0" title="Kolom Dibekukan"></i>
+                        </template>
+                        <template x-if="!seg.col.isFrozen && isSuperAdmin && seg.col.isHidden">
+                          <i data-lucide="eye-off" class="w-3 h-3 text-amber-600 shrink-0" title="Kolom Privat"></i>
+                        </template>
+                        <template x-if="!seg.col.isFrozen && !(isSuperAdmin && seg.col.isHidden) && seg.col.isLocked">
+                          <i data-lucide="lock" class="w-3 h-3 text-slate-500 shrink-0" title="Kolom Terkunci"></i>
+                        </template>
+                      </div>
+                      <div data-col-title="1" class="flex items-center justify-center gap-1 min-w-0 truncate text-center px-0.5">
+                        <span class="text-[11px] sm:text-xs font-extrabold tracking-tight truncate text-center transition"
+                              :class="isSuperAdmin ? (isColSelected(seg.col) ? 'text-indigo-950' : 'text-slate-800 hover:text-indigo-700 cursor-pointer') : 'text-slate-800'"
+                              x-text="seg.col.name"></span>
+                      </div>
+                      <button type="button"
+                              @click.stop="openHeaderMenu(seg.colIdx, $event)"
+                              aria-label="Menu filter dan urutkan kolom"
+                              class="w-5 h-5 rounded-md flex items-center justify-center transition shrink-0 cursor-pointer justify-self-end"
+                              :class="isColFiltered(seg.col.id) ? 'bg-indigo-600 text-white shadow-2xs ring-2 ring-indigo-300' : 'text-slate-500 hover:text-indigo-700 hover:bg-slate-300/70 opacity-85 group-hover/th:opacity-100'">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.25">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                        </svg>
+                      </button>
+                    </div>
+                  </template>
+                </th>
+              </template>
             </template>
             
             <!-- Super Admin: Add Column Header Cell -->
             <template x-if="isSuperAdmin">
-              <th class="col-add w-10 sm:w-11 border-b border-r border-slate-300 bg-slate-200 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700 transition-colors cursor-pointer"
+              <th :rowspan="hasHeaderGroups ? 2 : 1"
+                  class="col-add w-10 sm:w-11 border-b border-r border-slate-300 bg-slate-200 hover:bg-indigo-100 text-slate-600 hover:text-indigo-700 transition-colors cursor-pointer"
                   style="width: 42px; min-width: 40px;"
                   @click="addColumn()" 
                   title="Tambah Kolom Baru">
@@ -767,6 +859,56 @@
               </th>
             </template>
           </tr>
+
+          <!-- BARIS HEADER 2 (Sub-Kolom di bawah Header Induk) -->
+          <template x-if="hasHeaderGroups">
+            <tr>
+              <template x-for="sub in headerSubColumns" :key="'sub_' + sub.col.id">
+                <th :data-col-id="sub.col.id"
+                    :data-col-idx="sub.colIdx"
+                    class="group/th border-b border-r transition-colors select-none text-center cursor-pointer"
+                    :class="{
+                      'frozen-column-header': isColFrozen(sub.colIdx),
+                      'frozen-column-divider': isLastFrozenCol(sub.colIdx),
+                      'z-25': !isColFrozen(sub.colIdx),
+                      'is-col-selected text-indigo-950 font-extrabold ring-1 ring-inset ring-indigo-500': isColSelected(sub.col),
+                      'border-slate-300 text-slate-800': !isColSelected(sub.col)
+                    }"
+                    :style="getColHeaderStyle(sub.col, sub.colIdx)"
+                    @mousedown="onColHeaderMouseDown(sub.col, sub.colIdx, $event)"
+                    @contextmenu="openHeaderContextMenu('col', sub.col, sub.colIdx, $event)"
+                    :title="isSuperAdmin ? ('Klik/seret untuk blok sub-kolom ' + sub.col.name) : sub.col.name">
+                  <div class="py-1 px-1.5 sm:px-2 grid grid-cols-[16px_1fr_20px] items-center min-h-[30px] w-full">
+                    <div class="flex items-center justify-start">
+                      <template x-if="sub.col.isFrozen">
+                        <i data-lucide="snowflake" class="w-3 h-3 text-sky-600 shrink-0"></i>
+                      </template>
+                      <template x-if="!sub.col.isFrozen && isSuperAdmin && sub.col.isHidden">
+                        <i data-lucide="eye-off" class="w-3 h-3 text-amber-600 shrink-0"></i>
+                      </template>
+                      <template x-if="!sub.col.isFrozen && !(isSuperAdmin && sub.col.isHidden) && sub.col.isLocked">
+                        <i data-lucide="lock" class="w-3 h-3 text-slate-500 shrink-0"></i>
+                      </template>
+                    </div>
+                    <div data-col-title="1" class="flex items-center justify-center gap-1 min-w-0 truncate text-center px-0.5">
+                      <span class="text-[11px] font-bold tracking-tight truncate text-center transition"
+                            :class="isSuperAdmin ? (isColSelected(sub.col) ? 'text-indigo-950' : 'text-slate-800 hover:text-indigo-700 cursor-pointer') : 'text-slate-800'"
+                            x-text="sub.col.name"></span>
+                    </div>
+                    <button type="button"
+                            @click.stop="openHeaderMenu(sub.colIdx, $event)"
+                            aria-label="Menu filter dan urutkan kolom"
+                            class="w-5 h-5 rounded-md flex items-center justify-center transition shrink-0 cursor-pointer justify-self-end"
+                            :class="isColFiltered(sub.col.id) ? 'bg-indigo-600 text-white shadow-2xs ring-2 ring-indigo-300' : 'text-slate-500 hover:text-indigo-700 hover:bg-slate-300/70 opacity-85 group-hover/th:opacity-100'">
+                      <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.25">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                      </svg>
+                    </button>
+                  </div>
+                </th>
+              </template>
+            </tr>
+          </template>
         </thead>
         
         <!-- Table Body -->
@@ -823,32 +965,36 @@
                 </div>
               </td>
 
-              <!-- Dynamic Data Cells -->
+              <!-- Dynamic Data Cells (Mendukung Merge Sel Rowspan / Colspan) -->
               <template x-for="(col, colIdx) in visibleColumns" :key="col.id">
-                <td :data-cell-id="`${row.id}_${col.id}`"
-                    :data-rc="`${rowIdx}_${colIdx}`"
-                    @mousedown="onCellMouseDown(rowIdx, colIdx, $event)"
-                    @mouseenter="onCellMouseEnter(rowIdx, colIdx)"
-                    @dblclick="enterCellEdit(rowIdx, colIdx, true)"
-                    @contextmenu="openCellContextMenu(rowIdx, colIdx, $event)"
-                    class="grid-cell-td border-b border-r border-slate-300 p-0 transition-colors" 
-                    :class="[
-                      {
-                        'frozen-column-cell': isColFrozen(colIdx),
-                        'is-zebra': isColFrozen(colIdx) && rowIdx % 2 === 1 && canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col),
-                        'is-readonly': isColFrozen(colIdx) && !canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col),
-                        'is-selected': isColFrozen(colIdx) && (isRowSelected(row) || isColSelected(col)),
-                        'frozen-column-divider': isLastFrozenCol(colIdx),
-                        'relative z-1': !isColFrozen(colIdx),
-                        'bg-indigo-100/75': !isColFrozen(colIdx) && (isColSelected(col) || isRowSelected(row)),
-                        'bg-slate-100/90': !isColFrozen(colIdx) && !canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col),
-                        'bg-slate-50/90 group-hover/row:bg-indigo-50/40': !isColFrozen(colIdx) && rowIdx % 2 === 1 && canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col),
-                        'bg-white group-hover/row:bg-indigo-50/40': !isColFrozen(colIdx) && rowIdx % 2 === 0 && canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col)
-                      },
-                      getCellSelectionClass(rowIdx, colIdx)
-                    ]"
-                    :style="isColFrozen(colIdx) ? `left: ${getFrozenLeft(colIdx)};` : ''">
-                  <div class="cell-wrap flex items-center">
+                <template x-if="!isCellCoveredByMerge(rowIdx, colIdx)">
+                  <td :data-cell-id="`${row.id}_${col.id}`"
+                      :data-rc="`${rowIdx}_${colIdx}`"
+                      :rowspan="getCellRowSpan(rowIdx, colIdx)"
+                      :colspan="getCellColSpan(rowIdx, colIdx)"
+                      @mousedown="onCellMouseDown(rowIdx, colIdx, $event)"
+                      @mouseenter="onCellMouseEnter(rowIdx, colIdx)"
+                      @dblclick="enterCellEdit(rowIdx, colIdx, true)"
+                      @contextmenu="openCellContextMenu(rowIdx, colIdx, $event)"
+                      class="grid-cell-td border-b border-r border-slate-300 p-0 transition-colors align-middle" 
+                      :class="[
+                        {
+                          'frozen-column-cell': isColFrozen(colIdx),
+                          'is-zebra': isColFrozen(colIdx) && rowIdx % 2 === 1 && canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col),
+                          'is-readonly': isColFrozen(colIdx) && !canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col),
+                          'is-selected': isColFrozen(colIdx) && (isRowSelected(row) || isColSelected(col)),
+                          'frozen-column-divider': isLastFrozenCol(colIdx),
+                          'relative z-1': !isColFrozen(colIdx),
+                          'bg-indigo-100/75': !isColFrozen(colIdx) && (isColSelected(col) || isRowSelected(row)),
+                          'bg-slate-100/90': !isColFrozen(colIdx) && !canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col),
+                          'bg-slate-50/90 group-hover/row:bg-indigo-50/40': !isColFrozen(colIdx) && rowIdx % 2 === 1 && canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col),
+                          'bg-white group-hover/row:bg-indigo-50/40': !isColFrozen(colIdx) && rowIdx % 2 === 0 && canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col)
+                        },
+                        getCellSelectionClass(rowIdx, colIdx)
+                      ]"
+                      :style="isColFrozen(colIdx) ? `left: ${getFrozenLeft(colIdx)};` : ''">
+                    <div class="cell-wrap flex items-center"
+                         :style="getCellRowSpan(rowIdx, colIdx) > 1 ? `min-height: ${getCellRowSpan(rowIdx, colIdx) * (isMobile ? 28 : 36)}px;` : ''">
                     
                     <!-- KONDISI 1: CELL DISAMARKAN (MASKED) -->
                     <template x-if="isCellMasked(row, col)">
@@ -985,8 +1131,9 @@
                       </div>
                     </template>
 
-                  </div>
-                </td>
+                    </div>
+                  </td>
+                </template>
               </template>
               
               <!-- Extra Cell matching SuperAdmin Add Column Header -->
@@ -1092,7 +1239,7 @@
        x-cloak
        @click.outside="cellContextMenu.open = false"
        @contextmenu.prevent
-       class="fixed z-[60] bg-white rounded-xl shadow-2xl border border-slate-200/90 w-52 py-1.5 text-xs select-none"
+       class="fixed z-[60] bg-white rounded-xl shadow-2xl border border-slate-200/90 w-56 py-1.5 text-xs select-none"
        :style="`top: ${cellContextMenu.y}px; left: ${cellContextMenu.x}px;`">
     <div class="px-3 py-1 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
       <span class="truncate" x-text="cellSelectionLabel || 'Aksi Sel'"></span>
@@ -1140,6 +1287,48 @@
           <span>Kosongkan Sel</span>
         </span>
         <span class="text-[10px] font-mono text-slate-400">Del</span>
+      </button>
+    </template>
+
+    <!-- Aksi Merge / Unmerge (Khusus Super Admin) -->
+    <template x-if="isSuperAdmin && !isClosed && (cellSelectionCount > 1 || hasMergeInCurrentSelection())">
+      <div class="my-1 border-t border-slate-100"></div>
+    </template>
+    <template x-if="isSuperAdmin && !isClosed && cellSelectionCount > 1">
+      <button type="button"
+              @click="cellContextMenu.open = false; mergeSelectedCells()"
+              class="w-full px-3 py-2 text-left hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 flex items-center gap-2 font-semibold transition cursor-pointer">
+        <i data-lucide="combine" class="w-3.5 h-3.5 text-indigo-600"></i>
+        <span>Gabung Sel (Merge)</span>
+      </button>
+    </template>
+    <template x-if="isSuperAdmin && !isClosed && hasMergeInCurrentSelection()">
+      <button type="button"
+              @click="cellContextMenu.open = false; unmergeSelectedCells()"
+              class="w-full px-3 py-2 text-left hover:bg-amber-50 hover:text-amber-800 text-slate-700 flex items-center gap-2 font-semibold transition cursor-pointer">
+        <i data-lucide="split" class="w-3.5 h-3.5 text-amber-600"></i>
+        <span>Pisah Gabungan Sel</span>
+      </button>
+    </template>
+
+    <!-- Aksi Gabung / Pisah Header Kolom (Sub-Kolom) -->
+    <template x-if="isSuperAdmin && !isClosed && selectedColCount > 0">
+      <div class="my-1 border-t border-slate-100"></div>
+    </template>
+    <template x-if="isSuperAdmin && !isClosed && selectedColCount > 0">
+      <button type="button"
+              @click="cellContextMenu.open = false; openHeaderGroupModal()"
+              class="w-full px-3 py-2 text-left hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 flex items-center gap-2 font-semibold transition cursor-pointer">
+        <i data-lucide="columns-3" class="w-3.5 h-3.5 text-indigo-600"></i>
+        <span>Gabung Header (Sub-Kolom)</span>
+      </button>
+    </template>
+    <template x-if="isSuperAdmin && !isClosed && selectedColsHaveGroup()">
+      <button type="button"
+              @click="cellContextMenu.open = false; ungroupSelectedHeaders()"
+              class="w-full px-3 py-2 text-left hover:bg-rose-50 hover:text-rose-700 text-slate-700 flex items-center gap-2 font-semibold transition cursor-pointer">
+        <i data-lucide="ungroup" class="w-3.5 h-3.5 text-rose-500"></i>
+        <span>Pisah Header Induk</span>
       </button>
     </template>
   </div>
@@ -1488,6 +1677,14 @@
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Nama Kolom</label>
           <input type="text" x-model="activeCol.name" @input="triggerAutoSave(true)" class="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs focus:border-indigo-500 outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Header Induk / Grup (Opsional)</label>
+          <input type="text"
+                 x-model="activeCol.groupName"
+                 @input="triggerAutoSave(true)"
+                 placeholder="Contoh: Identitas Pegawai (kolom bersebelahan dengan grup sama otomatis digabung)"
+                 class="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs focus:border-indigo-500 outline-none bg-slate-50/70 focus:bg-white">
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Tipe Data</label>
@@ -2100,6 +2297,26 @@
     <!-- Actions for Selected Columns -->
     <template x-if="selectedColCount > 0 && selectedRowCount === 0">
       <div class="flex items-center gap-2 shrink-0">
+        <!-- Merge Header Sub-Kolom -->
+        <template x-if="isSuperAdmin && !isClosed">
+          <button type="button"
+                  @click="openHeaderGroupModal()"
+                  class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-xs whitespace-nowrap"
+                  title="Kelompokkan kolom terpilih di bawah 1 header induk (sub-kolom)">
+            <i data-lucide="combine" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Gabung Header</span>
+          </button>
+        </template>
+
+        <template x-if="isSuperAdmin && !isClosed && selectedColsHaveGroup()">
+          <button type="button"
+                  @click="ungroupSelectedHeaders()"
+                  class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                  title="Pisahkan header induk dari kolom terpilih">
+            <span>Pisah Header</span>
+          </button>
+        </template>
+
         <!-- Bulk Clear Columns -->
         <button type="button" 
                 @click="bulkClearSelectedCols()" 
@@ -2191,6 +2408,57 @@
           <span>Terapkan</span>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- ==========================================
+       12b. MODAL GABUNG HEADER KOLOM (SUB-KOLOM)
+       ========================================== -->
+  <div x-show="showHeaderGroupModal"
+       x-cloak
+       class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+    <div @click.outside="showHeaderGroupModal = false"
+         class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xs sm:max-w-sm w-full overflow-hidden">
+      <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <i data-lucide="columns-3" class="w-3.5 h-3.5"></i>
+          </div>
+          <h3 class="text-xs font-bold text-slate-900">Gabung Header (Sub-Kolom)</h3>
+        </div>
+        <button type="button" @click="showHeaderGroupModal = false" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <form @submit.prevent="applyHeaderGroup()" class="p-4 space-y-3">
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          Masukkan nama header induk untuk menaungi <b class="text-slate-800" x-text="headerGroupForm.targetColIds.length"></b> sub-kolom terpilih (<span class="font-medium text-indigo-700" x-text="headerGroupForm.colNamesPreview"></span>).
+        </p>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Nama Header Induk:</label>
+          <input type="text"
+                 x-ref="headerGroupInput"
+                 x-model="headerGroupForm.name"
+                 placeholder="Contoh: Identitas Pegawai, Triwulan 1, dsb."
+                 class="w-full text-xs px-3 py-2 bg-white border border-slate-300 rounded-xl outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/20">
+        </div>
+        <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+          <button type="button"
+                  @click="clearTargetHeaderGroup()"
+                  class="text-xs font-bold text-rose-600 hover:underline cursor-pointer">
+            Pisah Header
+          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" @click="showHeaderGroupModal = false" class="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-semibold cursor-pointer">
+              Batal
+            </button>
+            <button type="submit" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer">
+              Terapkan
+            </button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -2615,13 +2883,15 @@
             displayStyle: c.displayStyle || 'chip',
             allowedExtensions: c.allowedExtensions || '',
             fileNamingPattern: c.fileNamingPattern || c.renamePattern || '',
+            groupName: c.groupName || '',
             isLocked: !!c.isLocked,
             isCredential: !!c.isCredential,
             requiresAuth: !!c.requiresAuth || !!c.isMasked,
             isMasked: !!c.isMasked || !!c.requiresAuth,
             isHidden: !!c.isHidden,
             isFrozen: !!c.isFrozen
-          }))
+          })),
+          mergedCells: Array.isArray(raw.mergedCells) ? raw.mergedCells : []
         },
         rows: parsedRows,
         isSuperAdmin: !!raw.isSuperAdmin,
@@ -2714,17 +2984,21 @@
         getCellSelectionClass(rowIdx, colIdx) {
           const rng = this.cellSelectionRange;
           if (!rng) return '';
-          if (rowIdx < rng.minRow || rowIdx > rng.maxRow || colIdx < rng.minCol || colIdx > rng.maxCol) {
+          const rSpan = this.getCellRowSpan(rowIdx, colIdx);
+          const cSpan = this.getCellColSpan(rowIdx, colIdx);
+          const maxR = rowIdx + rSpan - 1;
+          const maxC = colIdx + cSpan - 1;
+          if (maxR < rng.minRow || rowIdx > rng.maxRow || maxC < rng.minCol || colIdx > rng.maxCol) {
             return '';
           }
           let cls = 'cell-sel-range';
-          if (this.cellSelAnchor && this.cellSelAnchor.rowIdx === rowIdx && this.cellSelAnchor.colIdx === colIdx) {
+          if (this.cellSelAnchor && this.cellSelAnchor.rowIdx >= rowIdx && this.cellSelAnchor.rowIdx <= maxR && this.cellSelAnchor.colIdx >= colIdx && this.cellSelAnchor.colIdx <= maxC) {
             cls += ' cell-sel-anchor';
           }
-          if (rowIdx === rng.minRow) cls += ' cell-sel-top';
-          if (rowIdx === rng.maxRow) cls += ' cell-sel-bottom';
-          if (colIdx === rng.minCol) cls += ' cell-sel-left';
-          if (colIdx === rng.maxCol) cls += ' cell-sel-right';
+          if (rowIdx <= rng.minRow) cls += ' cell-sel-top';
+          if (maxR >= rng.maxRow) cls += ' cell-sel-bottom';
+          if (colIdx <= rng.minCol) cls += ' cell-sel-left';
+          if (maxC >= rng.maxCol) cls += ' cell-sel-right';
           return cls;
         },
 
@@ -2842,8 +3116,8 @@
             this.cellSelFocus = { rowIdx, colIdx };
           }
 
-          const menuW = 216;
-          const menuH = this.isClosed ? 96 : 196;
+          const menuW = 228;
+          const menuH = this.isClosed ? 96 : 272;
           const x = Math.min(Math.max(8, event.clientX), Math.max(8, window.innerWidth - menuW - 8));
           const y = Math.min(Math.max(8, event.clientY), Math.max(8, window.innerHeight - menuH - 8));
 
@@ -3141,8 +3415,8 @@
             }
           }
 
-          const menuW = 216;
-          const menuH = this.isClosed ? 96 : 196;
+          const menuW = 228;
+          const menuH = this.isClosed ? 96 : 272;
           const x = Math.min(Math.max(8, event.clientX), Math.max(8, window.innerWidth - menuW - 8));
           const y = Math.min(Math.max(8, event.clientY), Math.max(8, window.innerHeight - menuH - 8));
           this.cellContextMenu = { open: true, x, y };
@@ -3441,7 +3715,7 @@
 
         isGridControlContext(e) {
           if (this.editingCellId) return false;
-          if (this.showBulkEditModal || this.showShareModal || this.showImportModal || this.showVersionHistory || this.showAuthModal || this.showRenameModal || this.showDescModal || this.showRowLockSettings || this.showValidationSidebar || this.showHeaderMenu || this.showColMenu) {
+          if (this.showBulkEditModal || this.showHeaderGroupModal || this.showShareModal || this.showImportModal || this.showVersionHistory || this.showAuthModal || this.showRenameModal || this.showDescModal || this.showRowLockSettings || this.showValidationSidebar || this.showHeaderMenu || this.showColMenu) {
             return false;
           }
           const target = (e && e.target) || document.activeElement;
@@ -3451,11 +3725,402 @@
           return true;
         },
 
-        // Bulk Edit Modal State
+        // Bulk Edit & Header Group Modal State
         showBulkEditModal: false,
         showFreezeDropdown: false,
         bulkEditColId: '',
         bulkEditValue: '',
+        showHeaderGroupModal: false,
+        headerGroupForm: {
+          targetColIds: [],
+          colNamesPreview: '',
+          name: ''
+        },
+
+        // ==========================================
+        // MERGE HEADER (SUB-KOLOM) & MERGE SEL BADAN TABEL
+        // ==========================================
+        get hasHeaderGroups() {
+          return (this.visibleColumns || []).some(c => c.groupName && String(c.groupName).trim() !== '');
+        },
+
+        get headerGroupSegments() {
+          const cols = this.visibleColumns || [];
+          const segments = [];
+          let idx = 0;
+          while (idx < cols.length) {
+            const grp = cols[idx].groupName ? String(cols[idx].groupName).trim() : '';
+            if (grp) {
+              let span = 1;
+              while (
+                idx + span < cols.length &&
+                (cols[idx + span].groupName ? String(cols[idx + span].groupName).trim() : '') === grp
+              ) {
+                span++;
+              }
+              segments.push({
+                key: `grp_${idx}_${cols[idx].id}`,
+                isGroup: true,
+                groupName: grp,
+                startColIdx: idx,
+                span,
+                cols: cols.slice(idx, idx + span)
+              });
+              idx += span;
+            } else {
+              segments.push({
+                key: `col_${cols[idx].id}`,
+                isGroup: false,
+                col: cols[idx],
+                colIdx: idx
+              });
+              idx++;
+            }
+          }
+          return segments;
+        },
+
+        get headerSubColumns() {
+          const list = [];
+          (this.visibleColumns || []).forEach((col, colIdx) => {
+            if (col.groupName && String(col.groupName).trim() !== '') {
+              list.push({ col, colIdx });
+            }
+          });
+          return list;
+        },
+
+        getColWidthOnlyStyle(col) {
+          if (!col) return '';
+          const effectiveWidth = this.getEffectiveColWidth(col);
+          if (this.isMobile) {
+            return `width: ${effectiveWidth}px; min-width: ${effectiveWidth}px;`;
+          }
+          const totalWeights = this.visibleColumns.reduce((sum, c) => sum + this.getEffectiveColWidth(c), 0) || 1;
+          const pct = ((effectiveWidth / totalWeights) * 100).toFixed(2);
+          return `width: ${pct}%; min-width: ${effectiveWidth}px;`;
+        },
+
+        get mergeCellLookup() {
+          const anchors = new Map();
+          const covered = new Map();
+          const merges = Array.isArray(this.sheetData.mergedCells) ? this.sheetData.mergedCells : [];
+          if (!merges.length) return { anchors, covered };
+
+          const pRows = this.paginatedRows || [];
+          const vCols = this.visibleColumns || [];
+          if (!pRows.length || !vCols.length) return { anchors, covered };
+
+          const rowIdxMap = new Map();
+          pRows.forEach((r, i) => rowIdxMap.set(r.id, i));
+          const colIdxMap = new Map();
+          vCols.forEach((c, i) => colIdxMap.set(c.id, i));
+
+          for (const m of merges) {
+            const r0 = rowIdxMap.get(m.anchorRowId);
+            const c0 = colIdxMap.get(m.anchorColId);
+            if (r0 === undefined || c0 === undefined) continue;
+
+            const rSpan = Math.min(Math.max(1, parseInt(m.rowSpan, 10) || 1), pRows.length - r0);
+            const cSpan = Math.min(Math.max(1, parseInt(m.colSpan, 10) || 1), vCols.length - c0);
+            if (rSpan <= 1 && cSpan <= 1) continue;
+
+            anchors.set(`${r0}_${c0}`, { merge: m, rowSpan: rSpan, colSpan: cSpan });
+            for (let dr = 0; dr < rSpan; dr++) {
+              for (let dc = 0; dc < cSpan; dc++) {
+                if (dr === 0 && dc === 0) continue;
+                covered.set(`${r0 + dr}_${c0 + dc}`, { anchorR: r0, anchorC: c0, merge: m });
+              }
+            }
+          }
+          return { anchors, covered };
+        },
+
+        isCellCoveredByMerge(rowIdx, colIdx) {
+          return this.mergeCellLookup.covered.has(`${rowIdx}_${colIdx}`);
+        },
+
+        getCellRowSpan(rowIdx, colIdx) {
+          const info = this.mergeCellLookup.anchors.get(`${rowIdx}_${colIdx}`);
+          return info ? info.rowSpan : 1;
+        },
+
+        getCellColSpan(rowIdx, colIdx) {
+          const info = this.mergeCellLookup.anchors.get(`${rowIdx}_${colIdx}`);
+          return info ? info.colSpan : 1;
+        },
+
+        hasMergeInCurrentSelection() {
+          const rng = this.cellSelectionRange;
+          if (!rng) return false;
+          const { anchors, covered } = this.mergeCellLookup;
+          if (anchors.size === 0 && covered.size === 0) return false;
+
+          for (let r = rng.minRow; r <= rng.maxRow; r++) {
+            for (let c = rng.minCol; c <= rng.maxCol; c++) {
+              const key = `${r}_${c}`;
+              if (anchors.has(key) || covered.has(key)) return true;
+            }
+          }
+          // Cek juga jika sel tunggal yang dipilih adalah anchor merge yang melebar
+          const singleKey = `${rng.minRow}_${rng.minCol}`;
+          if (anchors.has(singleKey)) return true;
+          return false;
+        },
+
+        get canToolbarMergeAction() {
+          if (!this.isSuperAdmin || this.isClosed) return false;
+          if (this.cellSelectionCount > 1) return true;
+          if (this.hasMergeInCurrentSelection()) return true;
+          if (this.selectedColCount >= 1) return true;
+          return false;
+        },
+
+        get toolbarMergeLabel() {
+          if (this.selectedColCount >= 1) return 'Gabung Header';
+          if (this.hasMergeInCurrentSelection() && this.cellSelectionCount === 1) return 'Pisah Sel';
+          return 'Gabung Sel';
+        },
+
+        handleToolbarMergeAction() {
+          if (!this.isSuperAdmin || this.isClosed) return;
+          if (this.selectedColCount >= 1) {
+            this.openHeaderGroupModal();
+            return;
+          }
+          if (this.hasMergeInCurrentSelection() && this.cellSelectionCount === 1) {
+            this.unmergeSelectedCells();
+            return;
+          }
+          if (this.cellSelectionCount > 1) {
+            this.mergeSelectedCells();
+          }
+        },
+
+        mergeSelectedCells() {
+          if (!this.isSuperAdmin || this.isClosed) return;
+          const rng = this.cellSelectionRange;
+          if (!rng) return;
+
+          const pRows = this.paginatedRows;
+          const vCols = this.visibleColumns;
+          const rSpan = rng.maxRow - rng.minRow + 1;
+          const cSpan = rng.maxCol - rng.minCol + 1;
+          if (rSpan <= 1 && cSpan <= 1) return;
+
+          // Periksa jika ada lebih dari 1 sel non-kosong di dalam rentang blok
+          const nonEmptyValues = [];
+          let firstNonEmpty = null;
+          for (let r = rng.minRow; r <= rng.maxRow; r++) {
+            for (let c = rng.minCol; c <= rng.maxCol; c++) {
+              const rowObj = pRows[r];
+              const colObj = vCols[c];
+              const val = rowObj?.data?.[colObj.id];
+              if (val !== undefined && val !== null && String(val).trim() !== '') {
+                nonEmptyValues.push(String(val).trim());
+                if (firstNonEmpty === null) firstNonEmpty = String(val);
+              }
+            }
+          }
+
+          const uniqueNonEmpty = Array.from(new Set(nonEmptyValues));
+          if (uniqueNonEmpty.length > 1) {
+            if (!confirm(`Gabungkan ${rSpan * cSpan} sel terpilih?\n\nNilai dari sel kiri-atas akan dipertahankan dan isi sel lain di dalam gabungan akan dibersihkan.`)) {
+              return;
+            }
+          }
+
+          // Hapus merge lama yang bertumpuk dengan rentang baru
+          const rowIdxMap = new Map();
+          pRows.forEach((r, i) => rowIdxMap.set(r.id, i));
+          const colIdxMap = new Map();
+          vCols.forEach((c, i) => colIdxMap.set(c.id, i));
+
+          const existingMerges = Array.isArray(this.sheetData.mergedCells) ? this.sheetData.mergedCells : [];
+          const filteredMerges = existingMerges.filter(m => {
+            const mr0 = rowIdxMap.get(m.anchorRowId);
+            const mc0 = colIdxMap.get(m.anchorColId);
+            if (mr0 === undefined || mc0 === undefined) return true;
+            const mr1 = mr0 + Math.max(1, parseInt(m.rowSpan, 10) || 1) - 1;
+            const mc1 = mc0 + Math.max(1, parseInt(m.colSpan, 10) || 1) - 1;
+            const overlaps = mr0 <= rng.maxRow && mr1 >= rng.minRow && mc0 <= rng.maxCol && mc1 >= rng.minCol;
+            return !overlaps;
+          });
+
+          const anchorRow = pRows[rng.minRow];
+          const anchorCol = vCols[rng.minCol];
+          if (!anchorRow || !anchorCol) return;
+
+          // Pertahankan nilai kiri-atas (atau nilai pertama yang terisi jika kiri-atas kosong), bersihkan sel tertutup
+          if (!anchorRow.data) anchorRow.data = {};
+          const anchorCur = anchorRow.data[anchorCol.id];
+          if ((anchorCur === undefined || anchorCur === null || String(anchorCur).trim() === '') && firstNonEmpty !== null) {
+            anchorRow.data[anchorCol.id] = firstNonEmpty;
+          }
+
+          for (let r = rng.minRow; r <= rng.maxRow; r++) {
+            const rowObj = pRows[r];
+            for (let c = rng.minCol; c <= rng.maxCol; c++) {
+              if (r === rng.minRow && c === rng.minCol) continue;
+              const colObj = vCols[c];
+              if (colObj && colObj.type !== 'file' && rowObj.data && rowObj.data[colObj.id] !== '') {
+                rowObj.data[colObj.id] = '';
+              }
+            }
+          }
+
+          filteredMerges.push({
+            id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            anchorRowId: anchorRow.id,
+            anchorColId: anchorCol.id,
+            rowSpan: rSpan,
+            colSpan: cSpan
+          });
+
+          this.sheetData.mergedCells = filteredMerges;
+          this.cellSelAnchor = { rowIdx: rng.minRow, colIdx: rng.minCol };
+          this.cellSelFocus = { rowIdx: rng.minRow, colIdx: rng.minCol };
+          this.saveImmediately({ fullSync: true });
+          this.emitMergesSync();
+          this.emitRowsSync();
+          this.showClipboardToast(`Digabung (${rSpan}×${cSpan} sel)`);
+        },
+
+        unmergeSelectedCells() {
+          if (!this.isSuperAdmin || this.isClosed) return;
+          const rng = this.cellSelectionRange;
+          if (!rng) return;
+
+          const pRows = this.paginatedRows;
+          const vCols = this.visibleColumns;
+          const rowIdxMap = new Map();
+          pRows.forEach((r, i) => rowIdxMap.set(r.id, i));
+          const colIdxMap = new Map();
+          vCols.forEach((c, i) => colIdxMap.set(c.id, i));
+
+          const existingMerges = Array.isArray(this.sheetData.mergedCells) ? this.sheetData.mergedCells : [];
+          let removedCount = 0;
+          const nextMerges = existingMerges.filter(m => {
+            const mr0 = rowIdxMap.get(m.anchorRowId);
+            const mc0 = colIdxMap.get(m.anchorColId);
+            if (mr0 === undefined || mc0 === undefined) return true;
+            const mr1 = mr0 + Math.max(1, parseInt(m.rowSpan, 10) || 1) - 1;
+            const mc1 = mc0 + Math.max(1, parseInt(m.colSpan, 10) || 1) - 1;
+            const overlaps = mr0 <= rng.maxRow && mr1 >= rng.minRow && mc0 <= rng.maxCol && mc1 >= rng.minCol;
+            if (overlaps) removedCount++;
+            return !overlaps;
+          });
+
+          if (removedCount > 0) {
+            this.sheetData.mergedCells = nextMerges;
+            this.saveImmediately({ fullSync: true });
+            this.emitMergesSync();
+            this.showClipboardToast(`Dipisah (${removedCount} gabungan sel)`);
+          }
+        },
+
+        selectedColsHaveGroup() {
+          return this.visibleColumns.some(c => this.selectedColMap[c.id] && c.groupName && String(c.groupName).trim() !== '');
+        },
+
+        selectGroupSegmentCols(seg, event) {
+          if (!seg || !Array.isArray(seg.cols)) return;
+          if (event && event.button !== 0) return;
+          this.cellContextMenu.open = false;
+          this.clearCellSelection();
+          if (this.selectedRowCount > 0) this.clearRowSelection();
+          const nextMap = {};
+          seg.cols.forEach(c => { nextMap[c.id] = true; });
+          this.selectedColMap = nextMap;
+          this.lastClickedColIdx = seg.startColIdx;
+        },
+
+        openGroupParentContextMenu(seg, event) {
+          if (!seg || !event) return;
+          event.preventDefault();
+          this.selectGroupSegmentCols(seg, { button: 0 });
+          const menuW = 228;
+          const menuH = 272;
+          const x = Math.min(Math.max(8, event.clientX), Math.max(8, window.innerWidth - menuW - 8));
+          const y = Math.min(Math.max(8, event.clientY), Math.max(8, window.innerHeight - menuH - 8));
+          this.cellContextMenu = { open: true, x, y };
+          this.$nextTick(() => { if (window.lucide) window.lucide.createIcons(); });
+        },
+
+        editParentHeaderGroup(seg) {
+          if (!this.isSuperAdmin || this.isClosed || !seg) return;
+          this.selectGroupSegmentCols(seg, { button: 0 });
+          this.openHeaderGroupModal(seg.groupName);
+        },
+
+        openHeaderGroupModal(prefillName = '') {
+          if (!this.isSuperAdmin || this.isClosed) return;
+          const selectedCols = this.visibleColumns.filter(c => this.selectedColMap[c.id]);
+          if (selectedCols.length === 0) return;
+          const existingGroup = prefillName || (selectedCols.find(c => c.groupName)?.groupName || '');
+          this.headerGroupForm = {
+            targetColIds: selectedCols.map(c => c.id),
+            colNamesPreview: selectedCols.map(c => c.name).join(', '),
+            name: existingGroup
+          };
+          this.showHeaderGroupModal = true;
+          this.$nextTick(() => {
+            if (this.$refs.headerGroupInput) {
+              this.$refs.headerGroupInput.focus();
+              this.$refs.headerGroupInput.select();
+            }
+            if (window.lucide) window.lucide.createIcons();
+          });
+        },
+
+        applyHeaderGroup() {
+          if (!this.isSuperAdmin || this.isClosed) return;
+          const ids = new Set(this.headerGroupForm.targetColIds || []);
+          const grpName = (this.headerGroupForm.name || '').trim();
+          this.sheetData.columns.forEach(c => {
+            if (ids.has(c.id)) {
+              c.groupName = grpName;
+            }
+          });
+          this.showHeaderGroupModal = false;
+          this.saveImmediately({ fullSync: true });
+          this.emitColumnsSync();
+          this.showClipboardToast(grpName ? `Header induk "${grpName}" diterapkan` : 'Header induk dipisah');
+          this.$nextTick(() => { if (window.lucide) window.lucide.createIcons(); });
+        },
+
+        clearTargetHeaderGroup() {
+          this.headerGroupForm.name = '';
+          this.applyHeaderGroup();
+        },
+
+        ungroupSelectedHeaders() {
+          if (!this.isSuperAdmin || this.isClosed) return;
+          const selectedIds = new Set(Object.keys(this.selectedColMap));
+          let changed = 0;
+          this.sheetData.columns.forEach(c => {
+            if (selectedIds.has(c.id) && c.groupName) {
+              c.groupName = '';
+              changed++;
+            }
+          });
+          if (changed > 0) {
+            this.saveImmediately({ fullSync: true });
+            this.emitColumnsSync();
+            this.showClipboardToast(`Header induk dipisah (${changed} kolom)`);
+            this.$nextTick(() => { if (window.lucide) window.lucide.createIcons(); });
+          }
+        },
+
+        emitMergesSync() {
+          if (this.socket && this.socketConnected) {
+            this.socket.emit('sheet:sync-merges', {
+              sheetId: this.sheetData.id,
+              mergedCells: this.sheetData.mergedCells || [],
+              updatedBy: this.isSuperAdmin ? 'Admin' : 'Pengunjung'
+            });
+          }
+        },
 
         get selectedRowCount() {
           return Object.keys(this.selectedRowMap).length;
@@ -4830,6 +5495,10 @@
                 this.showBulkEditModal = false;
                 return;
               }
+              if (this.showHeaderGroupModal) {
+                this.showHeaderGroupModal = false;
+                return;
+              }
               if (this.editingCellId) {
                 if (this.cellSelAnchor) {
                   this.exitCellEdit(this.cellSelAnchor.rowIdx, this.cellSelAnchor.colIdx);
@@ -4979,6 +5648,14 @@
               });
             });
 
+            this.socket.on('sheet:merges-synced', (payload) => {
+              if (!payload || !Array.isArray(payload.mergedCells)) return;
+              this.sheetData.mergedCells = payload.mergedCells;
+              this.$nextTick(() => {
+                if (window.lucide) window.lucide.createIcons();
+              });
+            });
+
             this.socket.on('sheet:status-changed', (payload) => {
               if (payload && payload.sheetId === this.sheetData.id) {
                 this.sheetData.status = payload.status;
@@ -5094,6 +5771,7 @@
               payload.title = this.sheetData.title;
               payload.description = this.sheetData.description || '';
               payload.columns = this.sheetData.columns;
+              payload.mergedCells = this.sheetData.mergedCells || [];
             }
 
             const endpoint = this.isSuperAdmin 
