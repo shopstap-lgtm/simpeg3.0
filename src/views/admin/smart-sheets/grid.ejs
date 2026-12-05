@@ -588,6 +588,17 @@
         </div>
       </template>
 
+      <!-- Tambah Baris untuk Pengunjung Publik (jika diizinkan Admin) -->
+      <template x-if="!isSuperAdmin && !isClosed && sheetData.allowPublicAddRow">
+        <button type="button"
+                @click="openAddRowModal(1)"
+                class="h-8 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-indigo-50 hover:border-indigo-400 text-slate-800 hover:text-indigo-800 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer shadow-2xs"
+                title="Tambah Baris Baru">
+          <i data-lucide="plus" class="w-3.5 h-3.5 text-indigo-600"></i>
+          <span>Baris</span>
+        </button>
+      </template>
+
       <!-- GROUP B: Struktur & Pengaturan Tabel (Khusus SuperAdmin) -->
       <template x-if="isSuperAdmin">
         <div class="flex items-center gap-1.5 flex-wrap">
@@ -7051,7 +7062,7 @@
         },
 
         openAddRowModal(defaultCount = 1) {
-          if (this.isClosed || !this.isSuperAdmin) return;
+          if (this.isClosed || (!this.isSuperAdmin && !this.sheetData.allowPublicAddRow)) return;
           const prefill = {};
           (this.sheetData.columns || []).forEach(c => {
             prefill[c.id] = '';
