@@ -647,7 +647,7 @@
       <table class="border-collapse table-fixed bg-white transition-all duration-150"
              :class="[
                (isFitWindow && !isMobile && !hasFrozenColumns) ? 'w-full min-w-full fit-window-table' : 'w-max',
-               isDraggingCells ? 'is-dragging-cells' : ''
+               (isDraggingCells || isDraggingRows || isDraggingCols) ? 'is-dragging-cells' : ''
              ]">
         <!-- Table Headers -->
         <thead class="sticky top-0 z-35 bg-slate-50 select-none">
@@ -681,20 +681,20 @@
             <!-- Dynamic Column Headers -->
             <template x-for="(col, colIdx) in visibleColumns" :key="col.id">
               <th :data-col-id="col.id" 
-                  class="group/th border-b border-r transition-colors select-none text-center"
+                  :data-col-idx="colIdx"
+                  class="group/th border-b border-r transition-colors select-none text-center cursor-pointer"
                   :class="{
-                    'cursor-pointer': isSuperAdmin,
-                    'cursor-default': !isSuperAdmin,
                     'frozen-column-header': isColFrozen(colIdx),
                     'frozen-column-divider': isLastFrozenCol(colIdx),
                     'z-25': !isColFrozen(colIdx),
-                    'bg-indigo-100/90 border-indigo-300 text-indigo-950 font-extrabold ring-1 ring-inset ring-indigo-400': isSuperAdmin && isColSelected(col),
-                    'bg-slate-50 border-slate-200/90 text-slate-700': !isSuperAdmin || !isColSelected(col),
-                    'hover:bg-slate-100/90': isSuperAdmin && !isColSelected(col)
+                    'bg-indigo-100/90 border-indigo-300 text-indigo-950 font-extrabold ring-1 ring-inset ring-indigo-400': isColSelected(col),
+                    'bg-slate-50 border-slate-200/90 text-slate-700': !isColSelected(col),
+                    'hover:bg-slate-100/90': !isColSelected(col)
                   }"
                   :style="getColHeaderStyle(col, colIdx)"
-                  @click="isSuperAdmin && toggleSelectCol(col, $event)"
-                  :title="isSuperAdmin ? ('Klik untuk blok kolom ' + col.name + ' (Shift+Klik untuk blok rentang)') : ''">
+                  @mousedown="onColHeaderMouseDown(col, colIdx, $event)"
+                  @contextmenu="openHeaderContextMenu('col', col, colIdx, $event)"
+                  :title="isSuperAdmin ? ('Klik/seret untuk blok kolom ' + col.name + ' (Klik nama kolom untuk pengaturan)') : ('Klik/seret untuk blok kolom ' + col.name)">
                 <div class="py-1.5 px-1.5 sm:px-2 grid grid-cols-[18px_1fr_20px] sm:grid-cols-[20px_1fr_22px] items-center min-h-[32px] sm:min-h-[36px] w-full">
                   <!-- Left Indicator Slot (Lock / Freeze / Hidden subtle cue) -->
                   <div class="flex items-center justify-start">
@@ -710,11 +710,11 @@
                   </div>
 
                   <!-- Centered Column Title -->
-                  <div class="flex items-center justify-center gap-1 min-w-0 truncate text-center px-0.5"
-                       @click.stop="isSuperAdmin ? openColMenuByColId(col.id) : null"
-                       :title="isSuperAdmin ? ('Pengaturan Kolom: ' + col.name) : col.name">
+                  <div data-col-title="1"
+                       class="flex items-center justify-center gap-1 min-w-0 truncate text-center px-0.5"
+                       :title="isSuperAdmin ? ('Pengaturan Kolom: ' + col.name + ' (atau seret untuk blok)') : col.name">
                     <span class="text-[11px] sm:text-xs font-bold tracking-tight truncate text-center transition" 
-                          :class="isSuperAdmin ? (isColSelected(col) ? 'text-indigo-950 font-extrabold' : 'text-slate-700 hover:text-indigo-600 cursor-pointer') : 'text-slate-700 cursor-default'"
+                          :class="isSuperAdmin ? (isColSelected(col) ? 'text-indigo-950 font-extrabold' : 'text-slate-700 hover:text-indigo-600 cursor-pointer') : (isColSelected(col) ? 'text-indigo-950 font-extrabold' : 'text-slate-700')"
                           x-text="col.name"></span>
                   </div>
 
@@ -779,22 +779,25 @@
           </template>
 
           <template x-for="(row, rowIdx) in paginatedRows" :key="row.id || row._localId">
-            <tr class="group/row transition-colors"
+            <tr :data-row-idx="rowIdx"
+                class="group/row transition-colors"
                 :class="{
                   'bg-indigo-50/70 ring-1 ring-inset ring-indigo-300': isRowSelected(row),
                   'hover:bg-indigo-50/20': !isRowSelected(row)
                 }">
               <!-- Row Index Sticky Column -->
-              <td class="col-index col-index-body border-b border-r border-slate-200/90 text-center font-mono tabular-nums text-[10.5px] select-none text-slate-400"
+              <td :data-row-header="rowIdx"
+                  class="col-index col-index-body border-b border-r border-slate-200/90 text-center font-mono tabular-nums text-[10.5px] select-none text-slate-400 cursor-pointer"
                   :class="[
-                    isSuperAdmin ? (isRowSelected(row) ? '!bg-indigo-600 !text-white font-bold cursor-pointer' : 'group-hover/row:text-slate-600 hover:!bg-indigo-50 hover:!text-indigo-700 cursor-pointer') : 'cursor-default'
+                    isRowSelected(row) ? '!bg-indigo-600 !text-white font-bold' : 'group-hover/row:text-slate-600 hover:!bg-indigo-50 hover:!text-indigo-700'
                   ]"
                   :style="isMobile ? 'width: 36px; min-width: 36px; max-width: 36px;' : 'width: 44px; min-width: 44px; max-width: 44px;'"
-                  @click="isSuperAdmin && handleRowHeaderClick(row, $event)"
-                  :title="isSuperAdmin ? ('Klik untuk blok baris ' + getRowNumber(row, rowIdx)) : ''">
+                  @mousedown="onRowHeaderMouseDown(row, rowIdx, $event)"
+                  @contextmenu="openHeaderContextMenu('row', row, rowIdx, $event)"
+                  :title="'Klik / seret untuk blok baris ' + getRowNumber(row, rowIdx)">
                 <div class="flex items-center justify-center">
-                  <span x-show="!isSuperAdmin || !isRowSelected(row)" x-text="getRowNumber(row, rowIdx)"></span>
-                  <svg x-show="isSuperAdmin && isRowSelected(row)" class="w-3.5 h-3.5 text-white shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                  <span x-show="!isRowSelected(row)" x-text="getRowNumber(row, rowIdx)"></span>
+                  <svg x-show="isRowSelected(row)" class="w-3.5 h-3.5 text-white shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
                   </svg>
                 </div>
@@ -2572,6 +2575,18 @@
         lastClickedRowId: null,
         selectedColMap: {},
         lastClickedColIdx: null,
+        isDraggingRows: false,
+        _rowDragStartIdx: null,
+        _rowDragMoved: false,
+        _rowDragPrevSingleSelected: false,
+        _rowDragStartPos: { x: 0, y: 0 },
+        isDraggingCols: false,
+        _colDragStartIdx: null,
+        _colDragMoved: false,
+        _colDragClickedTitle: false,
+        _colDragPrevSingleSelected: false,
+        _colDragStartPos: { x: 0, y: 0 },
+        _colDragStartEvent: null,
 
         // Cell Range Selection & Clipboard (Excel / Google Sheets Style)
         isTouchDevice: (typeof window !== 'undefined' && window.matchMedia)
@@ -2619,14 +2634,18 @@
 
         get cellSelectionLabel() {
           const rng = this.cellSelectionRange;
-          if (!rng) return '';
-          const rCount = rng.maxRow - rng.minRow + 1;
-          const cCount = rng.maxCol - rng.minCol + 1;
-          if (rCount === 1 && cCount === 1) {
-            const colName = this.visibleColumns[rng.minCol]?.name || 'Sel';
-            return `1 sel (${colName})`;
+          if (rng) {
+            const rCount = rng.maxRow - rng.minRow + 1;
+            const cCount = rng.maxCol - rng.minCol + 1;
+            if (rCount === 1 && cCount === 1) {
+              const colName = this.visibleColumns[rng.minCol]?.name || 'Sel';
+              return `1 sel (${colName})`;
+            }
+            return `Blok: ${rCount} baris × ${cCount} kolom (${rCount * cCount} sel)`;
           }
-          return `Blok: ${rCount} baris × ${cCount} kolom (${rCount * cCount} sel)`;
+          if (this.selectedRowCount > 0) return `${this.selectedRowCount} Baris Terblok`;
+          if (this.selectedColCount > 0) return `${this.selectedColCount} Kolom Terblok`;
+          return '';
         },
 
         getCellSelectionClass(rowIdx, colIdx) {
@@ -3040,40 +3059,174 @@
           }
         },
 
+        openHeaderContextMenu(kind, item, idx, event) {
+          if (!item || !event) return;
+          event.preventDefault();
+          this.clearCellSelection();
+
+          if (kind === 'row') {
+            if (this.selectedColCount > 0) this.clearColSelection();
+            if (!this.selectedRowMap[item.id]) {
+              this.selectedRowMap = { [item.id]: true };
+              this.lastClickedRowId = item.id;
+            }
+          } else if (kind === 'col') {
+            if (this.selectedRowCount > 0) this.clearRowSelection();
+            if (!this.selectedColMap[item.id]) {
+              this.selectedColMap = { [item.id]: true };
+              this.lastClickedColIdx = idx;
+            }
+          }
+
+          const menuW = 216;
+          const menuH = this.isClosed ? 96 : 196;
+          const x = Math.min(Math.max(8, event.clientX), Math.max(8, window.innerWidth - menuW - 8));
+          const y = Math.min(Math.max(8, event.clientY), Math.max(8, window.innerHeight - menuH - 8));
+          this.cellContextMenu = { open: true, x, y };
+          this.$nextTick(() => {
+            if (window.lucide) window.lucide.createIcons();
+          });
+        },
+
+        onRowHeaderMouseDown(row, rowIdx, event) {
+          if (!event || event.button !== 0 || !row) return;
+          this.cellContextMenu.open = false;
+          this.clearCellSelection();
+          if (this.selectedColCount > 0) this.clearColSelection();
+
+          if (this.editingCellId && document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+          }
+
+          if (event.shiftKey || event.ctrlKey || event.metaKey) {
+            event.preventDefault();
+            this.handleRowHeaderClick(row, event);
+            return;
+          }
+
+          const wasSole = !!(this.selectedRowMap[row.id] && this.selectedRowCount === 1);
+          this.isDraggingRows = true;
+          this._rowDragStartIdx = rowIdx;
+          this._rowDragMoved = false;
+          this._rowDragPrevSingleSelected = wasSole;
+          this._rowDragStartPos = { x: event.clientX || 0, y: event.clientY || 0 };
+
+          this.selectedRowMap = { [row.id]: true };
+          this.lastClickedRowId = row.id;
+
+          event.preventDefault();
+          if (this.$refs.gridScroller && typeof this.$refs.gridScroller.focus === 'function') {
+            this.$refs.gridScroller.focus({ preventScroll: true });
+          }
+        },
+
+        onColHeaderMouseDown(col, colIdx, event) {
+          if (!event || event.button !== 0 || !col) return;
+          if (event.target && event.target.closest('button')) {
+            return;
+          }
+          this.cellContextMenu.open = false;
+          this.clearCellSelection();
+          if (this.selectedRowCount > 0) this.clearRowSelection();
+
+          if (this.editingCellId && document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+          }
+
+          const clickedTitle = !!(event.target && event.target.closest('[data-col-title]'));
+
+          if (event.shiftKey || event.ctrlKey || event.metaKey) {
+            event.preventDefault();
+            this.toggleSelectCol(col, event);
+            return;
+          }
+
+          const wasSole = !!(this.selectedColMap[col.id] && this.selectedColCount === 1);
+          this.isDraggingCols = true;
+          this._colDragStartIdx = colIdx;
+          this._colDragMoved = false;
+          this._colDragClickedTitle = clickedTitle;
+          this._colDragPrevSingleSelected = wasSole;
+          this._colDragStartPos = { x: event.clientX || 0, y: event.clientY || 0 };
+
+          event.preventDefault();
+          if (this.$refs.gridScroller && typeof this.$refs.gridScroller.focus === 'function') {
+            this.$refs.gridScroller.focus({ preventScroll: true });
+          }
+        },
+
         clearSelectedCells(silent = false) {
           if (this.isClosed) return 0;
           const rng = this.cellSelectionRange;
-          if (!rng) return 0;
           let cleared = 0;
           let skippedFile = 0;
 
-          for (let r = rng.minRow; r <= rng.maxRow; r++) {
-            const rowObj = this.paginatedRows[r];
-            if (!rowObj) continue;
-            for (let c = rng.minCol; c <= rng.maxCol; c++) {
-              const colObj = this.visibleColumns[c];
-              if (!colObj) continue;
-              if (colObj.type === 'file') {
-                if (rowObj.data?.[colObj.id]) skippedFile++;
-                continue;
-              }
-              if (!this.canEditCell(rowObj, colObj)) continue;
-              if (!rowObj.data) rowObj.data = {};
-              if ((rowObj.data[colObj.id] || '') !== '') {
-                rowObj.data[colObj.id] = '';
-                this.dirtyRowIds.add(rowObj.id);
-                if (this.socket && this.socketConnected) {
-                  this.socket.emit('sheet:cell-update', {
-                    sheetId: this.sheetData.id,
-                    rowId: rowObj.id,
-                    colId: colObj.id,
-                    value: '',
-                    updatedBy: this.isSuperAdmin ? 'Admin' : 'Pengunjung'
-                  });
+          if (rng) {
+            for (let r = rng.minRow; r <= rng.maxRow; r++) {
+              const rowObj = this.paginatedRows[r];
+              if (!rowObj) continue;
+              for (let c = rng.minCol; c <= rng.maxCol; c++) {
+                const colObj = this.visibleColumns[c];
+                if (!colObj) continue;
+                if (colObj.type === 'file') {
+                  if (rowObj.data?.[colObj.id]) skippedFile++;
+                  continue;
                 }
-                cleared++;
+                if (!this.canEditCell(rowObj, colObj)) continue;
+                if (!rowObj.data) rowObj.data = {};
+                if ((rowObj.data[colObj.id] || '') !== '') {
+                  rowObj.data[colObj.id] = '';
+                  this.dirtyRowIds.add(rowObj.id);
+                  if (this.socket && this.socketConnected) {
+                    this.socket.emit('sheet:cell-update', {
+                      sheetId: this.sheetData.id,
+                      rowId: rowObj.id,
+                      colId: colObj.id,
+                      value: '',
+                      updatedBy: this.isSuperAdmin ? 'Admin' : 'Pengunjung'
+                    });
+                  }
+                  cleared++;
+                }
               }
             }
+          } else if (this.selectedRowCount > 0) {
+            const selSet = new Set(Object.keys(this.selectedRowMap));
+            this.displayedRows.forEach(rowObj => {
+              if (!selSet.has(rowObj.id)) return;
+              this.visibleColumns.forEach(colObj => {
+                if (colObj.type === 'file') {
+                  if (rowObj.data?.[colObj.id]) skippedFile++;
+                  return;
+                }
+                if (!this.canEditCell(rowObj, colObj)) return;
+                if (!rowObj.data) rowObj.data = {};
+                if ((rowObj.data[colObj.id] || '') !== '') {
+                  rowObj.data[colObj.id] = '';
+                  this.dirtyRowIds.add(rowObj.id);
+                  cleared++;
+                }
+              });
+            });
+          } else if (this.selectedColCount > 0) {
+            const selCols = this.visibleColumns.filter(c => this.selectedColMap[c.id]);
+            this.displayedRows.forEach(rowObj => {
+              selCols.forEach(colObj => {
+                if (colObj.type === 'file') {
+                  if (rowObj.data?.[colObj.id]) skippedFile++;
+                  return;
+                }
+                if (!this.canEditCell(rowObj, colObj)) return;
+                if (!rowObj.data) rowObj.data = {};
+                if ((rowObj.data[colObj.id] || '') !== '') {
+                  rowObj.data[colObj.id] = '';
+                  this.dirtyRowIds.add(rowObj.id);
+                  cleared++;
+                }
+              });
+            });
+          } else {
+            return 0;
           }
 
           if (cleared > 0) {
@@ -3087,13 +3240,43 @@
 
         applyPastedText(text) {
           if (this.isClosed) return false;
-          const rng = this.cellSelectionRange;
+          const pRows = this.paginatedRows;
+          const vCols = this.visibleColumns;
+          let rng = this.cellSelectionRange;
+
+          // Fallback target rentang jika user memblok melalui header baris / header kolom
+          if (!rng && this.selectedRowCount > 0) {
+            const selectedIndices = [];
+            pRows.forEach((r, idx) => {
+              if (this.selectedRowMap[r.id]) selectedIndices.push(idx);
+            });
+            if (selectedIndices.length > 0 && vCols.length > 0) {
+              rng = {
+                minRow: selectedIndices[0],
+                maxRow: selectedIndices[selectedIndices.length - 1],
+                minCol: 0,
+                maxCol: vCols.length - 1
+              };
+            }
+          } else if (!rng && this.selectedColCount > 0) {
+            const selectedColIndices = [];
+            vCols.forEach((c, idx) => {
+              if (this.selectedColMap[c.id]) selectedColIndices.push(idx);
+            });
+            if (selectedColIndices.length > 0 && pRows.length > 0) {
+              rng = {
+                minRow: 0,
+                maxRow: pRows.length - 1,
+                minCol: selectedColIndices[0],
+                maxCol: selectedColIndices[selectedColIndices.length - 1]
+              };
+            }
+          }
+
           if (!rng) return false;
           const matrix = this.parseClipboardMatrix(text);
           if (!matrix.length) return false;
 
-          const pRows = this.paginatedRows;
-          const vCols = this.visibleColumns;
           const isSingleClip = matrix.length === 1 && matrix[0].length === 1;
           const selHeight = rng.maxRow - rng.minRow + 1;
           const selWidth = rng.maxCol - rng.minCol + 1;
@@ -3153,8 +3336,10 @@
           }
 
           if (updatedCount > 0) {
-            this.cellSelAnchor = { rowIdx: rng.minRow, colIdx: rng.minCol };
-            this.cellSelFocus = { rowIdx: maxAffectedRow, colIdx: maxAffectedCol };
+            if (this.cellSelectionRange) {
+              this.cellSelAnchor = { rowIdx: rng.minRow, colIdx: rng.minCol };
+              this.cellSelFocus = { rowIdx: maxAffectedRow, colIdx: maxAffectedCol };
+            }
             this.saveImmediately();
             this.showClipboardToast(
               skippedCount > 0
@@ -3168,7 +3353,7 @@
         },
 
         async pasteFromClipboardButton() {
-          if (this.isClosed || !this.cellSelectionRange) return;
+          if (this.isClosed || (!this.cellSelectionRange && this.selectedRowCount === 0 && this.selectedColCount === 0)) return;
           try {
             if (navigator.clipboard && navigator.clipboard.readText) {
               const txt = await navigator.clipboard.readText();
@@ -3202,12 +3387,10 @@
         bulkEditValue: '',
 
         get selectedRowCount() {
-          if (!this.isSuperAdmin) return 0;
           return Object.keys(this.selectedRowMap).length;
         },
 
         get selectedColCount() {
-          if (!this.isSuperAdmin) return 0;
           return Object.keys(this.selectedColMap).length;
         },
 
@@ -3219,17 +3402,14 @@
         },
 
         isRowSelected(row) {
-          if (!this.isSuperAdmin) return false;
           return !!this.selectedRowMap[row.id];
         },
 
         isColSelected(col) {
-          if (!this.isSuperAdmin) return false;
           return !!this.selectedColMap[col.id];
         },
 
         handleRowHeaderClick(row, event) {
-          if (!this.isSuperAdmin) return;
           const rowId = row.id;
           const isShift = event && event.shiftKey;
           const isCtrl = event && (event.ctrlKey || event.metaKey);
@@ -3327,7 +3507,6 @@
         },
 
         toggleSelectCol(col, event) {
-          if (!this.isSuperAdmin) return;
           const isShift = event && event.shiftKey;
           const isCtrl = event && (event.ctrlKey || event.metaKey);
           const colIdx = this.visibleColumns.findIndex(c => c.id === col.id);
@@ -4314,15 +4493,98 @@
             if (this.saveState === 'dirty') e.returnValue = 'Menyimpan perubahan...';
           });
 
-          // Track drag rentang Excel secara halus di seluruh grid (termasuk auto-scroll tepi)
+          // Track drag rentang Excel secara halus di seluruh grid (sel, header baris, header kolom + auto-scroll tepi)
           window.addEventListener('mousemove', (e) => {
-            if (!this.isDraggingCells || !this.cellSelAnchor) return;
             if (typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
               this.isDraggingCells = false;
+              this.isDraggingRows = false;
+              this.isDraggingCols = false;
               this._clickWasSoleAnchor = false;
               this._dragStartedMoved = false;
               return;
             }
+
+            // 1. Drag Blok Header Baris
+            if (this.isDraggingRows && this._rowDragStartIdx !== null) {
+              if (!this._rowDragMoved) {
+                const dist = Math.hypot((e.clientX || 0) - this._rowDragStartPos.x, (e.clientY || 0) - this._rowDragStartPos.y);
+                if (dist > 4) {
+                  this._rowDragMoved = true;
+                  this._rowDragPrevSingleSelected = false;
+                }
+              }
+              const el = document.elementFromPoint(e.clientX, e.clientY);
+              const rowEl = el && el.closest ? el.closest('td[data-row-header], tr[data-row-idx]') : null;
+              if (rowEl) {
+                const idxAttr = rowEl.dataset.rowHeader !== undefined ? rowEl.dataset.rowHeader : rowEl.dataset.rowIdx;
+                const targetIdx = parseInt(idxAttr, 10);
+                if (!isNaN(targetIdx) && this.paginatedRows[targetIdx]) {
+                  if (targetIdx !== this._rowDragStartIdx) {
+                    this._rowDragMoved = true;
+                    this._rowDragPrevSingleSelected = false;
+                  }
+                  const start = Math.min(this._rowDragStartIdx, targetIdx);
+                  const end = Math.max(this._rowDragStartIdx, targetIdx);
+                  const newMap = {};
+                  for (let i = start; i <= end; i++) {
+                    if (this.paginatedRows[i]) newMap[this.paginatedRows[i].id] = true;
+                  }
+                  this.selectedRowMap = newMap;
+                  this.lastClickedRowId = this.paginatedRows[targetIdx].id;
+                }
+              }
+              const scroller = this.$refs.gridScroller;
+              if (scroller && this._rowDragMoved) {
+                const rect = scroller.getBoundingClientRect();
+                const pad = 26;
+                if (e.clientY < rect.top + pad) scroller.scrollTop -= 14;
+                else if (e.clientY > rect.bottom - pad) scroller.scrollTop += 14;
+              }
+              return;
+            }
+
+            // 2. Drag Blok Header Kolom
+            if (this.isDraggingCols && this._colDragStartIdx !== null) {
+              if (!this._colDragMoved) {
+                const dist = Math.hypot((e.clientX || 0) - this._colDragStartPos.x, (e.clientY || 0) - this._colDragStartPos.y);
+                if (dist > 4) {
+                  this._colDragMoved = true;
+                  this._colDragPrevSingleSelected = false;
+                }
+              }
+              if (this._colDragMoved) {
+                const el = document.elementFromPoint(e.clientX, e.clientY);
+                const thEl = el && el.closest ? el.closest('th[data-col-idx]') : null;
+                let targetIdx = thEl ? parseInt(thEl.dataset.colIdx, 10) : NaN;
+                if (isNaN(targetIdx)) {
+                  const tdEl = el && el.closest ? el.closest('td[data-rc]') : null;
+                  if (tdEl && tdEl.dataset.rc) {
+                    targetIdx = parseInt(tdEl.dataset.rc.split('_')[1], 10);
+                  }
+                }
+                if (!isNaN(targetIdx) && this.visibleColumns[targetIdx]) {
+                  const start = Math.min(this._colDragStartIdx, targetIdx);
+                  const end = Math.max(this._colDragStartIdx, targetIdx);
+                  const newMap = {};
+                  for (let i = start; i <= end; i++) {
+                    if (this.visibleColumns[i]) newMap[this.visibleColumns[i].id] = true;
+                  }
+                  this.selectedColMap = newMap;
+                  this.lastClickedColIdx = targetIdx;
+                }
+                const scroller = this.$refs.gridScroller;
+                if (scroller) {
+                  const rect = scroller.getBoundingClientRect();
+                  const pad = 26;
+                  if (e.clientX < rect.left + pad) scroller.scrollLeft -= 18;
+                  else if (e.clientX > rect.right - pad) scroller.scrollLeft += 18;
+                }
+              }
+              return;
+            }
+
+            // 3. Drag Blok Sel Data
+            if (!this.isDraggingCells || !this.cellSelAnchor) return;
 
             if (!this._dragStartedMoved) {
               const dist = Math.hypot((e.clientX || 0) - this._dragStartPos.x, (e.clientY || 0) - this._dragStartPos.y);
@@ -4362,6 +4624,39 @@
 
           // Akhiri drag selection saat mouse dilepas di mana saja
           window.addEventListener('mouseup', (e) => {
+            if (this.isDraggingRows) {
+              const toggleOffSingle = !this._rowDragMoved && this._rowDragPrevSingleSelected;
+              this.isDraggingRows = false;
+              this._rowDragStartIdx = null;
+              this._rowDragMoved = false;
+              this._rowDragPrevSingleSelected = false;
+              if (toggleOffSingle) {
+                this.clearRowSelection();
+              }
+            }
+
+            if (this.isDraggingCols) {
+              const didMove = this._colDragMoved;
+              const startIdx = this._colDragStartIdx;
+              const clickedTitle = this._colDragClickedTitle;
+              this.isDraggingCols = false;
+              this._colDragStartIdx = null;
+              this._colDragMoved = false;
+              this._colDragClickedTitle = false;
+              this._colDragPrevSingleSelected = false;
+
+              if (!didMove && e.button === 0 && startIdx !== null) {
+                const colObj = this.visibleColumns[startIdx];
+                if (colObj) {
+                  if (clickedTitle && this.isSuperAdmin) {
+                    this.openColMenuByColId(colObj.id);
+                  } else {
+                    this.toggleSelectCol(colObj, e);
+                  }
+                }
+              }
+            }
+
             if (this.isDraggingCells) {
               const wasSole = this._clickWasSoleAnchor;
               const didDrag = this._dragStartedMoved;
@@ -4402,8 +4697,12 @@
 
           window.addEventListener('blur', () => {
             this.isDraggingCells = false;
+            this.isDraggingRows = false;
+            this.isDraggingCols = false;
             this._clickWasSoleAnchor = false;
             this._dragStartedMoved = false;
+            this._rowDragMoved = false;
+            this._colDragMoved = false;
             this.cellContextMenu.open = false;
           });
 
@@ -4437,7 +4736,7 @@
 
           window.addEventListener('paste', (e) => {
             if (!this.isGridControlContext(e)) return;
-            if (!this.cellSelectionRange || this.isClosed) return;
+            if ((!this.cellSelectionRange && this.selectedRowCount === 0 && this.selectedColCount === 0) || this.isClosed) return;
             const text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
             if (text !== undefined && text !== null && text !== '') {
               e.preventDefault();
@@ -4473,6 +4772,11 @@
             }
 
             if (!this.isGridControlContext(e)) return;
+            if ((e.key === 'Delete' || e.key === 'Backspace') && !this.isClosed && !this.cellSelectionRange && (this.selectedRowCount > 0 || this.selectedColCount > 0)) {
+              e.preventDefault();
+              this.clearSelectedCells();
+              return;
+            }
             if (!this.cellSelectionRange) return;
 
             const target = e.target;
