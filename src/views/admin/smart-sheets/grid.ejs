@@ -2,10 +2,14 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><%= sheet.title %> - Smart Sheets</title>
-  <link rel="stylesheet" href="/css/styles.css?v=20261007_grid">
-  <script src="/js/lucide.min.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title><%= sheet.title %> - Smart Sheets SIMPEG</title>
+  <link rel="icon" type="image/png" href="/img/logo-emblem.png?v=4">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/styles.css?v=20261204_smartsheet">
+  <script defer src="/js/lucide.min.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script>
     if (typeof io === 'undefined') {
@@ -13,37 +17,48 @@
     }
   </script>
   <script defer src="/js/alpine.min.js"></script>
-  <script defer src="/js/app.js?v=20261020"></script>
+  <script defer src="/js/app.js?v=20261203_perf"></script>
   <style>
     /* Spreadsheet Grid Scroller */
     .grid-scroller {
       -webkit-overflow-scrolling: touch;
-      overscroll-behavior-x: contain;
+      overscroll-behavior: contain;
+      scroll-padding-top: 38px;
+      scroll-padding-bottom: 48px;
     }
-    .grid-scroller::-webkit-scrollbar { width: 8px; height: 8px; }
+    .grid-scroller::-webkit-scrollbar { width: 9px; height: 9px; }
     .grid-scroller::-webkit-scrollbar-track { background: #f8fafc; }
-    .grid-scroller::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    .grid-scroller::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; border: 2px solid #f8fafc; }
     .grid-scroller::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    .toolbar-scroller::-webkit-scrollbar { display: none; }
+    .toolbar-scroller { -ms-overflow-style: none; scrollbar-width: none; }
     
     /* Spreadsheet Cell Styles */
     .cell-input {
       width: 100%; height: 100%;
       background: transparent;
       outline: none;
-      padding: 0.375rem 0.625rem;
+      padding: 0.4rem 0.65rem;
       font-size: 0.8125rem;
-      border: 1.5px solid transparent;
-      transition: background-color 0.15s, border-color 0.15s;
+      line-height: 1.35;
+      color: #1e293b;
+      border: 0;
+      transition: background-color 0.12s, box-shadow 0.12s;
     }
     .cell-input:focus {
-      border-color: #4f46e5; 
       background: #ffffff;
-      box-shadow: inset 0 0 0 1px #4f46e5;
+      box-shadow: inset 0 0 0 2px #4f46e5;
+      position: relative;
+      z-index: 2;
+    }
+    .cell-input::placeholder {
+      color: #cbd5e1;
     }
     .cell-input-nip {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
       font-variant-numeric: tabular-nums !important;
-      letter-spacing: 0.04em !important;
+      letter-spacing: 0.03em !important;
     }
     .cell-readonly {
       background-color: #f8fafc;
@@ -53,16 +68,16 @@
     .cell-wrap {
       position: relative;
       height: 100%;
-      min-height: 34px;
+      min-height: 36px;
     }
     /* Fit Window Table Compact Styling */
     .fit-window-table .cell-input {
       font-size: 0.75rem;
-      padding: 0.25rem 0.375rem;
+      padding: 0.3rem 0.45rem;
     }
     .fit-window-table select.cell-input {
       font-size: 0.75rem;
-      padding: 0.25rem 0.25rem;
+      padding: 0.25rem 0.3rem;
     }
     .fit-window-table th {
       padding-left: 0.25rem !important;
@@ -204,140 +219,147 @@
   <input type="file" x-ref="cellFileInput" @change="onCellFileSelected($event)" class="hidden">
 
   <!-- ==========================================
-       1. Top Navigation Bar (Header)
+       1. Top Application Header (Structured & Clean)
        ========================================== -->
-  <header class="bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 flex items-center justify-between shrink-0 shadow-2xs z-30">
-    <div class="flex items-center gap-3 min-w-0">
-      <a href="/admin/smart-sheets" class="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors shrink-0" title="Kembali ke Dashboard">
-        <i data-lucide="arrow-left" class="w-4 h-4"></i>
-      </a>
+  <header class="bg-white border-b border-slate-200/90 px-3 sm:px-4 h-14 flex items-center justify-between gap-3 shrink-0 z-30">
+    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+      <!-- Back Button (Admin Only - agar pengunjung publik tidak terlempar ke halaman login admin) -->
+      <template x-if="isSuperAdmin">
+        <a href="/admin/smart-sheets"
+           aria-label="Kembali ke daftar Smart Sheets"
+           class="w-8 h-8 rounded-xl border border-slate-200/80 bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 flex items-center justify-center transition-colors shrink-0"
+           title="Kembali ke Daftar Smart Sheets">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+        </a>
+      </template>
 
-      <div class="min-w-0">
-        <!-- Title & Description Container -->
-        <div class="flex items-center gap-2">
-          <!-- Title: Editable for SuperAdmin, Static for others -->
+      <!-- Sheet Emblem Icon -->
+      <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-2xs shrink-0">
+        <i data-lucide="table-2" class="w-4 h-4"></i>
+      </div>
+
+      <!-- Title + Status + Sync Indicator -->
+      <div class="min-w-0 flex flex-col justify-center">
+        <div class="flex items-center gap-2 min-w-0">
+          <!-- Title: Editable for SuperAdmin, Heading for Public -->
           <template x-if="isSuperAdmin">
             <input type="text" 
                    x-model="sheetData.title" 
                    @input="triggerAutoSave()" 
-                   class="font-extrabold text-base text-slate-900 border-b border-transparent hover:border-slate-300 focus:border-indigo-600 outline-none px-1 py-0.5 bg-transparent transition-colors truncate max-w-xs sm:max-w-md" 
+                   aria-label="Judul Spreadsheet"
+                   class="font-extrabold text-sm sm:text-[15px] text-slate-900 rounded-lg border border-transparent hover:border-slate-200 hover:bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none px-1.5 py-0.5 bg-transparent transition-all truncate max-w-[180px] sm:max-w-sm md:max-w-md" 
                    placeholder="Nama Lembar Kerja">
           </template>
           <template x-if="!isSuperAdmin">
-            <h1 class="font-extrabold text-base text-slate-900 px-1 py-0.5 truncate max-w-xs sm:max-w-md" x-text="sheetData.title"></h1>
+            <h1 class="font-extrabold text-sm sm:text-[15px] text-slate-900 px-1 truncate max-w-[200px] sm:max-w-md" x-text="sheetData.title"></h1>
           </template>
 
-          <!-- Status Badge Ditutup -->
+          <!-- Status Pill -->
           <template x-if="isClosed">
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-extrabold text-[10.5px] border border-rose-200 shrink-0 shadow-2xs">
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold text-[10px] border border-rose-200 shrink-0">
               <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
               <span>Ditutup</span>
             </span>
           </template>
-
-          <!-- Tombol Buka Modal Deskripsi & Petunjuk -->
-          <button type="button" 
-                  @click="showDescModal = true" 
-                  :class="sheetData.description ? 'text-indigo-600 hover:text-indigo-700 bg-indigo-50 border-indigo-200' : 'text-slate-400 hover:text-slate-600 bg-slate-50 border-slate-200'"
-                  class="p-1 rounded-lg border transition-colors shrink-0 shadow-2xs cursor-pointer flex items-center gap-1 text-[11px] font-semibold px-2"
-                  :title="isSuperAdmin ? 'Edit Deskripsi & Petunjuk Spreadsheet' : 'Lihat Deskripsi & Petunjuk Spreadsheet'">
-            <i data-lucide="info" class="w-3.5 h-3.5"></i>
-            <span class="hidden sm:inline" x-text="sheetData.description ? 'Deskripsi' : (isSuperAdmin ? '+ Deskripsi' : '')"></span>
-          </button>
+          <template x-if="!isClosed">
+            <span class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200 shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              <span>Aktif</span>
+            </span>
+          </template>
         </div>
 
-        <!-- Realtime Cloud Sync Status & Description Snippet -->
-        <div class="flex items-center gap-2 text-[11px] text-slate-400 px-1 mt-0.5">
+        <!-- Subtitle Row: Auto-save status + Quick description trigger -->
+        <div class="flex items-center gap-2 text-[11px] text-slate-400 px-1 leading-tight">
           <template x-if="saveState === 'saving'">
-            <span class="text-indigo-600 flex items-center gap-1 font-medium">
+            <span class="text-indigo-600 inline-flex items-center gap-1 font-semibold">
               <i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i> Menyimpan...
             </span>
           </template>
           <template x-if="saveState === 'saved'">
-            <span class="text-emerald-600 flex items-center gap-1 font-medium">
-              <i data-lucide="cloud-check" class="w-3 h-3"></i> Tersimpan otomatis
+            <span class="text-emerald-600 inline-flex items-center gap-1 font-medium">
+              <i data-lucide="check" class="w-3 h-3"></i> Tersimpan otomatis
             </span>
           </template>
           <template x-if="saveState === 'dirty'">
-            <span class="text-amber-600 flex items-center gap-1 font-medium">
-              <i data-lucide="circle-dot" class="w-2.5 h-2.5"></i> Menyimpan perubahan...
+            <span class="text-amber-600 inline-flex items-center gap-1 font-medium">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Menyimpan perubahan...
             </span>
           </template>
           <template x-if="saveState === 'error'">
-            <span class="text-rose-600 flex items-center gap-1 font-medium">
-              <i data-lucide="alert-circle" class="w-3 h-3"></i> Gagal menyimpan otomatis
+            <span class="text-rose-600 inline-flex items-center gap-1 font-semibold">
+              <i data-lucide="alert-circle" class="w-3 h-3"></i> Gagal menyimpan
             </span>
           </template>
 
-          <!-- Inline Description Snippet (Jika ada) -->
-          <template x-if="sheetData.description">
-            <span class="text-slate-500 truncate max-w-xs sm:max-w-sm hidden md:inline-flex items-center gap-1 cursor-pointer hover:text-indigo-600 transition"
-                  @click="showDescModal = true"
-                  :title="sheetData.description">
+          <template x-if="sheetData.description || isSuperAdmin">
+            <button type="button"
+                    @click="showDescModal = true"
+                    class="inline-flex items-center gap-1 text-[11px] font-medium hover:text-indigo-600 transition cursor-pointer truncate max-w-[160px] sm:max-w-xs"
+                    :class="sheetData.description ? 'text-slate-500' : 'text-indigo-600'"
+                    :title="isSuperAdmin ? 'Lihat / Edit Petunjuk Spreadsheet' : 'Lihat Petunjuk Spreadsheet'">
               <span>•</span>
-              <span class="truncate" x-text="sheetData.description"></span>
-            </span>
+              <i data-lucide="info" class="w-3 h-3 shrink-0 text-indigo-500"></i>
+              <span class="truncate" x-text="sheetData.description ? sheetData.description : '+ Tambah Petunjuk'"></span>
+            </button>
           </template>
         </div>
       </div>
     </div>
 
-    <!-- Right Header Actions -->
-    <div class="flex items-center gap-2 shrink-0">
-      <!-- Live WebSocket Presence Badge -->
-      <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border shadow-2xs transition-colors"
-           :class="socketConnected ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'"
-           :title="socketConnected ? 'Terhubung Live Real-time (WebSocket)' : 'Menghubungkan real-time...'">
-        <span class="relative flex h-2 w-2">
-          <span x-show="socketConnected" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-          <span class="relative inline-flex rounded-full h-2 w-2" :class="socketConnected ? 'bg-emerald-500' : 'bg-slate-400'"></span>
-        </span>
-        <span class="hidden sm:inline" x-text="socketConnected ? `${onlineCount} Online` : 'Offline'"></span>
-        <span class="sm:hidden font-mono" x-text="onlineCount"></span>
+    <!-- Right Header Actions (Grouped & Deduplicated) -->
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <!-- Live WebSocket Presence Pill -->
+      <div class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-semibold border transition-colors"
+           :class="socketConnected ? 'bg-emerald-50/80 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'"
+           :title="socketConnected ? 'Terhubung Real-time' : 'Menghubungkan ulang...'">
+        <span class="w-2 h-2 rounded-full" :class="socketConnected ? 'bg-emerald-500' : 'bg-slate-400'"></span>
+        <span class="hidden sm:inline tabular-nums" x-text="socketConnected ? `${onlineCount} Online` : 'Offline'"></span>
+        <span class="sm:hidden font-mono tabular-nums" x-text="onlineCount"></span>
       </div>
 
+      <!-- Admin Utilities: Riwayat Versi & Export Excel -->
+      <template x-if="isSuperAdmin">
+        <div class="flex items-center gap-1.5">
+          <button type="button"
+                  @click="openVersionHistory()" 
+                  class="h-8 px-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                  title="Riwayat Versi & Pemulihan Snapshot">
+            <i data-lucide="history" class="w-3.5 h-3.5 text-slate-500"></i>
+            <span class="hidden lg:inline">Riwayat</span>
+          </button>
+
+          <a :href="`/admin/smart-sheets/${sheetData.id}/export`" 
+             download
+             class="h-8 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+             title="Unduh Spreadsheet sebagai Excel (.xlsx)">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600"></i>
+            <span class="hidden sm:inline">Excel</span>
+          </a>
+        </div>
+      </template>
+
+      <!-- Primary Share CTA -->
       <button type="button" 
               @click="openShareModal()" 
-              class="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs">
-        <i data-lucide="share-2" class="w-3.5 h-3.5 text-indigo-600"></i>
-        <span>Bagikan</span>
+              class="h-8 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs">
+        <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Bagikan</span>
       </button>
-
-      <!-- Admin Download Excel Button -->
-      <template x-if="isSuperAdmin">
-        <a :href="`/admin/smart-sheets/${sheetData.id}/export`" 
-           download
-           class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
-           title="Download Tabel Spreadsheet dalam format Excel (.xlsx)">
-          <i data-lucide="download" class="w-3.5 h-3.5 text-white"></i>
-          <span class="hidden sm:inline">Download Excel</span>
-        </a>
-      </template>
-
-      <!-- Admin Version History Button -->
-      <template x-if="isSuperAdmin">
-        <button type="button"
-                @click="openVersionHistory()" 
-                class="bg-slate-100 hover:bg-slate-200/80 border border-slate-200 text-slate-700 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
-                title="Lihat Riwayat Versi per Jam & Pemulihan">
-          <i data-lucide="history" class="w-3.5 h-3.5 text-indigo-600"></i>
-          <span class="hidden sm:inline">Riwayat Versi</span>
-        </button>
-      </template>
     </div>
   </header>
 
   <!-- Preview Mode Sticky Notice -->
-  <div x-show="previewVersion" x-cloak class="bg-amber-500 text-white px-4 py-2 flex items-center justify-between text-xs font-bold shadow-md z-40">
+  <div x-show="previewVersion" x-cloak class="bg-amber-500 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold shadow-md z-40">
     <div class="flex items-center gap-2">
       <i data-lucide="eye" class="w-4 h-4"></i>
-      <span>Mode Pratinjau: <span x-text="previewVersion?.label"></span> (<span x-text="formatDateTime(previewVersion?.createdAt)"></span>) - Hanya Tampilan Saja</span>
+      <span>Mode Pratinjau: <span x-text="previewVersion?.label"></span> (<span x-text="formatDateTime(previewVersion?.createdAt)"></span>) — Hanya Baca</span>
     </div>
     <div class="flex items-center gap-2">
-      <button @click="exitPreviewVersion()" class="bg-white/20 hover:bg-white/30 text-white px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer">
+      <button type="button" @click="exitPreviewVersion()" class="bg-white/20 hover:bg-white/30 text-white px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer">
         Keluar Pratinjau
       </button>
-      <button @click="confirmRestoreVersion(previewVersion.id, previewVersion.label)" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-sm cursor-pointer">
+      <button type="button" @click="confirmRestoreVersion(previewVersion.id, previewVersion.label)" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1 rounded-lg text-xs font-bold transition inline-flex items-center gap-1 shadow-xs cursor-pointer">
         <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
         <span>Pulihkan Versi Ini</span>
       </button>
@@ -345,51 +367,51 @@
   </div>
 
   <!-- ==========================================
-       2. Compact Toolbar (Clean & Sederhana)
+       2. Unified Command Toolbar (Grouped & Balanced)
        ========================================== -->
-  <div class="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
-    <div class="flex items-center gap-2 flex-wrap">
+  <div class="bg-slate-50/90 border-b border-slate-200/90 px-3 sm:px-4 py-1.5 flex items-center justify-between gap-2 shrink-0 z-20">
+    <div class="flex items-center gap-1.5 flex-wrap w-full">
       
-      <!-- Realtime Keyword Search Input -->
-      <div class="relative w-44 sm:w-64">
+      <!-- GROUP A: Pencarian & Kontrol Tampilan (Semua Pengguna) -->
+      <div class="relative w-44 sm:w-60 shrink-0">
         <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
         <input type="text" 
                x-model="searchQuery" 
-               placeholder="Cari kata kunci..." 
-               class="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-100 hover:bg-slate-100/80 focus:bg-white border border-slate-200/60 focus:border-indigo-500 rounded-xl outline-none transition-all text-slate-800">
+               placeholder="Cari data di tabel..." 
+               class="w-full h-8 pl-8 pr-7 text-xs font-medium bg-white border border-slate-200/90 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 rounded-lg outline-none transition-all text-slate-800 placeholder:text-slate-400">
         <button type="button" 
                 x-show="searchQuery" 
                 @click="searchQuery = ''" 
-                class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-          <i data-lucide="x" class="w-3 h-3"></i>
+                aria-label="Hapus pencarian"
+                class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
         </button>
       </div>
 
-      <!-- Filter Button & Dropdown -->
+      <!-- Filter Popover -->
       <div class="relative" x-data="{ open: false }">
         <button type="button" 
                 @click="open = !open" 
-                :class="hasActiveFilters ? 'bg-indigo-50 text-indigo-700 border-indigo-200 font-bold shadow-2xs' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
-                class="px-2.5 py-1.5 rounded-xl border text-xs flex items-center gap-1.5 transition cursor-pointer">
-          <i data-lucide="filter" class="w-3.5 h-3.5"></i>
+                :class="hasActiveFilters ? 'bg-indigo-50 text-indigo-700 border-indigo-300 font-bold' : 'bg-white text-slate-700 border-slate-200/90 hover:bg-slate-100/70 font-semibold'"
+                class="h-8 px-2.5 rounded-lg border text-xs inline-flex items-center gap-1.5 transition cursor-pointer">
+          <i data-lucide="list-filter" class="w-3.5 h-3.5" :class="hasActiveFilters ? 'text-indigo-600' : 'text-slate-500'"></i>
           <span>Filter</span>
-          <span x-show="hasActiveFilters" class="w-2 h-2 rounded-full bg-indigo-600"></span>
+          <span x-show="hasActiveFilters" class="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
         </button>
 
-        <!-- Filter Popover -->
         <div x-show="open" 
              @click.outside="open = false" 
              x-cloak 
-             class="absolute left-0 mt-1 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 p-3 z-50 space-y-3">
+             class="absolute left-0 mt-1.5 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 p-3 z-50 space-y-3">
           <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-            <span class="text-xs font-bold text-slate-800">Filter Kolom</span>
-            <button type="button" @click="clearAllFilters(); open = false;" class="text-[10px] text-rose-600 hover:underline">Reset</button>
+            <span class="text-xs font-bold text-slate-800">Filter Cepat Kolom</span>
+            <button type="button" @click="clearAllFilters(); open = false;" class="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer">Reset</button>
           </div>
           <div>
             <label class="block text-[11px] font-semibold text-slate-500 mb-1">Pilih Kolom:</label>
             <select x-model="activeFilterCol" class="w-full text-xs p-1.5 bg-slate-50 border border-slate-200 rounded-lg outline-none">
               <option value="">Semua Kolom</option>
-              <template x-for="c in sheetData.columns" :key="c.id">
+              <template x-for="c in visibleColumns" :key="c.id">
                 <option :value="c.id" x-text="c.name"></option>
               </template>
             </select>
@@ -408,151 +430,146 @@
         </div>
       </div>
 
-      <!-- Freeze Columns Dropdown in Toolbar (Hanya Tampil di Mobile untuk Pengunjung, dan Selalu Tampil untuk Admin) -->
+      <!-- Freeze Columns Dropdown -->
       <div class="relative" x-show="isSuperAdmin || isMobile">
         <button type="button" 
                 @click="showFreezeDropdown = !showFreezeDropdown" 
-                :class="hasFrozenColumns ? 'bg-sky-50 text-sky-700 border-sky-300 font-bold' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
-                class="px-2.5 py-1.5 rounded-xl border text-xs flex items-center gap-1.5 transition cursor-pointer shadow-2xs">
-          <i data-lucide="snowflake" class="w-3.5 h-3.5" :class="hasFrozenColumns ? 'text-sky-600' : 'text-slate-400'"></i>
-          <span x-text="hasFrozenColumns ? `Bekukan: ${frozenCount} Kolom` : 'Bekukan Kolom'"></span>
-          <span x-show="hasFrozenColumns" class="w-2 h-2 rounded-full bg-sky-500"></span>
+                :class="configuredFrozenCount > 0 ? 'bg-sky-50 text-sky-700 border-sky-300 font-bold' : 'bg-white text-slate-700 border-slate-200/90 hover:bg-slate-100/70 font-semibold'"
+                class="h-8 px-2.5 rounded-lg border text-xs inline-flex items-center gap-1.5 transition cursor-pointer"
+                title="Bekukan kolom pertama saat tabel digeser di layar HP">
+          <i data-lucide="snowflake" class="w-3.5 h-3.5" :class="configuredFrozenCount > 0 ? 'text-sky-600' : 'text-slate-500'"></i>
+          <span x-text="configuredFrozenCount > 0 ? `Beku (${configuredFrozenCount})` : 'Bekukan'"></span>
         </button>
 
         <div x-show="showFreezeDropdown" 
              @click.outside="showFreezeDropdown = false" 
              x-cloak 
-             class="absolute left-0 mt-1 w-52 bg-white rounded-2xl shadow-xl border border-slate-200 p-2 z-50 space-y-1">
-          <div class="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 flex items-center justify-between">
-            <span>Bekukan Kolom (Freeze)</span>
+             class="absolute left-0 mt-1.5 w-52 bg-white rounded-2xl shadow-xl border border-slate-200 p-2 z-50 space-y-0.5">
+          <div class="px-2 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 flex items-center justify-between mb-1">
+            <span>Bekukan Kolom (Mobile)</span>
             <i data-lucide="snowflake" class="w-3 h-3 text-sky-500"></i>
           </div>
           <button type="button" 
                   @click="unfreezeAll(); showFreezeDropdown = false;" 
-                  class="w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-slate-100 flex items-center justify-between text-slate-700 transition cursor-pointer">
+                  class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-slate-100 flex items-center justify-between text-slate-700 transition cursor-pointer">
             <span>Tidak Ada (Cairkan)</span>
-            <span x-show="!hasFrozenColumns" class="text-sky-600 font-bold">✓</span>
+            <span x-show="configuredFrozenCount === 0" class="text-sky-600 font-bold">✓</span>
           </button>
           <button type="button" 
                   @click="setFrozenCount(1); showFreezeDropdown = false;" 
-                  class="w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-slate-100 flex items-center justify-between text-slate-700 transition cursor-pointer">
+                  class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-slate-100 flex items-center justify-between text-slate-700 transition cursor-pointer">
             <span>1 Kolom Pertama</span>
-            <span x-show="frozenCount === 1" class="text-sky-600 font-bold">✓</span>
+            <span x-show="configuredFrozenCount === 1" class="text-sky-600 font-bold">✓</span>
           </button>
           <button type="button" 
                   @click="setFrozenCount(2); showFreezeDropdown = false;" 
-                  class="w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-slate-100 flex items-center justify-between text-slate-700 transition cursor-pointer">
+                  class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-slate-100 flex items-center justify-between text-slate-700 transition cursor-pointer">
             <span>2 Kolom Pertama</span>
-            <span x-show="frozenCount === 2" class="text-sky-600 font-bold">✓</span>
+            <span x-show="configuredFrozenCount === 2" class="text-sky-600 font-bold">✓</span>
           </button>
           <button type="button" 
                   @click="setFrozenCount(3); showFreezeDropdown = false;" 
-                  class="w-full text-left px-2 py-1.5 rounded-lg text-xs hover:bg-slate-100 flex items-center justify-between text-slate-700 transition cursor-pointer">
+                  class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs hover:bg-slate-100 flex items-center justify-between text-slate-700 transition cursor-pointer">
             <span>3 Kolom Pertama</span>
-            <span x-show="frozenCount === 3" class="text-sky-600 font-bold">✓</span>
+            <span x-show="configuredFrozenCount === 3" class="text-sky-600 font-bold">✓</span>
           </button>
         </div>
       </div>
 
-      <!-- Tombol Validasi Data (Google Sheets Sidebar - SuperAdmin) -->
-      <template x-if="isSuperAdmin">
-        <button type="button" 
-                @click="openValidationSidebar()" 
-                class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
-                title="Buka Pengaturan Aturan Validasi Data & Warna Dropdown">
-          <i data-lucide="check-square" class="w-3.5 h-3.5 text-indigo-600"></i>
-          <span>Validasi Data</span>
-        </button>
-      </template>
-
-      <!-- Fit Window (Paskan Layar) Toggle: Tampil di layar tablet/desktop -->
+      <!-- Fit Window Toggle (Desktop/Tablet) -->
       <button type="button" 
               @click="toggleFitWindow()" 
-              :class="isFitWindow ? 'bg-indigo-50 text-indigo-700 border-indigo-300 font-bold' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
-              class="hidden sm:flex px-2.5 py-1.5 rounded-xl border text-xs items-center gap-1.5 transition cursor-pointer shadow-2xs"
-              :title="isFitWindow ? 'Mode Paskan Layar aktif (klik untuk ukuran bebas/scroll)' : 'Paskan tabel ke layar (kecilkan kolom otomatis agar muat tanpa scroll)'">
-        <i :data-lucide="isFitWindow ? 'minimize-2' : 'maximize-2'" class="w-3.5 h-3.5" :class="isFitWindow ? 'text-indigo-600' : 'text-slate-400'"></i>
-        <span x-text="isFitWindow ? 'Paskan Layar' : 'Ukuran Bebas'"></span>
-        <span x-show="isFitWindow" class="w-2 h-2 rounded-full bg-indigo-500"></span>
+              :class="isFitWindow ? 'bg-indigo-50 text-indigo-700 border-indigo-300 font-bold' : 'bg-white text-slate-700 border-slate-200/90 hover:bg-slate-100/70 font-semibold'"
+              class="hidden sm:inline-flex h-8 px-2.5 rounded-lg border text-xs items-center gap-1.5 transition cursor-pointer"
+              :title="isFitWindow ? 'Mode Paskan Layar aktif (klik untuk lebar kolom bebas)' : 'Paskan seluruh kolom agar muat di lebar layar'">
+        <i :data-lucide="isFitWindow ? 'minimize-2' : 'maximize-2'" class="w-3.5 h-3.5" :class="isFitWindow ? 'text-indigo-600' : 'text-slate-500'"></i>
+        <span x-text="isFitWindow ? 'Paskan Layar' : 'Lebar Bebas'"></span>
       </button>
 
-      <!-- Super Admin Actions: Kunci Kredensial Baris, Import Database & Download Excel -->
+      <!-- GROUP B: Struktur & Pengaturan Tabel (Khusus SuperAdmin) -->
       <template x-if="isSuperAdmin">
-        <div class="flex items-center gap-1.5">
-          <button type="button" 
-                  @click="initRowLockSettings(); showRowLockSettings = true;" 
-                  :class="hasCredentialLock ? 'bg-amber-50 border-amber-300 text-amber-800 font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'"
-                  class="border px-2.5 py-1.5 rounded-xl text-xs flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
-                  title="Atur Kunci Kredensial Baris & Penyamaran Kolom">
-            <i data-lucide="shield-check" class="w-3.5 h-3.5" :class="hasCredentialLock ? 'text-amber-600' : 'text-indigo-600'"></i>
-            <span>Kunci Kredensial Baris</span>
-            <span x-show="hasCredentialLock" class="w-2 h-2 rounded-full bg-amber-500"></span>
-          </button>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <div class="hidden sm:block h-5 w-px bg-slate-300/80 mx-1"></div>
+
+          <template x-if="!isClosed">
+            <button type="button"
+                    @click="addColumn()"
+                    class="h-8 px-2.5 rounded-lg border border-slate-200/90 bg-white hover:bg-indigo-50 hover:border-indigo-200 text-slate-700 hover:text-indigo-700 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+                    title="Tambah Kolom Baru">
+              <i data-lucide="plus" class="w-3.5 h-3.5 text-indigo-600"></i>
+              <span>Kolom</span>
+            </button>
+          </template>
+
+          <template x-if="!isClosed">
+            <button type="button"
+                    @click="addRows(10)"
+                    class="h-8 px-2.5 rounded-lg border border-slate-200/90 bg-white hover:bg-indigo-50 hover:border-indigo-200 text-slate-700 hover:text-indigo-700 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+                    title="Tambah 10 Baris Baru di Bawah">
+              <i data-lucide="plus" class="w-3.5 h-3.5 text-indigo-600"></i>
+              <span>10 Baris</span>
+            </button>
+          </template>
 
           <button type="button" 
                   @click="showImportModal = true" 
-                  class="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-2xs">
+                  class="h-8 px-2.5 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100/70 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                  title="Import Data Pegawai atau Unit Kerja dari Database SIMPEG">
             <i data-lucide="database" class="w-3.5 h-3.5 text-indigo-600"></i>
-            <span>Import Database</span>
+            <span>Import DB</span>
           </button>
 
-          <a :href="`/admin/smart-sheets/${sheetData.id}/export`" 
-             download
-             class="bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 px-2.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
-             title="Download Data Tabel sebagai Excel (.xlsx)">
-            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600"></i>
-            <span>Excel</span>
-          </a>
+          <button type="button" 
+                  @click="openValidationSidebar()" 
+                  class="h-8 px-2.5 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-100/70 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                  title="Atur Pilihan Dropdown & Warna Chip Kolom">
+            <i data-lucide="check-square" class="w-3.5 h-3.5 text-indigo-600"></i>
+            <span>Validasi</span>
+          </button>
+
+          <button type="button" 
+                  @click="initRowLockSettings(); showRowLockSettings = true;" 
+                  :class="hasCredentialLock ? 'bg-amber-50 border-amber-300 text-amber-800 font-bold' : 'bg-white border-slate-200/90 text-slate-700 hover:bg-slate-100/70 font-semibold'"
+                  class="h-8 px-2.5 rounded-lg border text-xs inline-flex items-center gap-1.5 transition cursor-pointer"
+                  title="Atur Kunci Kredensial Baris & Privasi Kolom">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5" :class="hasCredentialLock ? 'text-amber-600' : 'text-slate-500'"></i>
+            <span>Kredensial</span>
+            <span x-show="hasCredentialLock" class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+          </button>
+
+          <template x-if="hasHiddenColumns">
+            <button type="button" 
+                    @click="unhideAllColumns()" 
+                    class="h-8 px-2.5 rounded-lg bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-800 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                    title="Tampilkan kembali seluruh kolom yang disembunyikan dari publik">
+              <i data-lucide="eye" class="w-3.5 h-3.5 text-amber-600"></i>
+              <span>Tampilkan Kolom Privat</span>
+            </button>
+          </template>
         </div>
       </template>
 
-      <!-- Tombol Tampilkan Semua Kolom ke Publik (Super Admin) -->
-      <template x-if="isSuperAdmin && hasHiddenColumns">
-        <button type="button" 
-                @click="unhideAllColumns()" 
-                class="bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-800 px-2.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-2xs">
-          <i data-lucide="eye" class="w-3.5 h-3.5 text-amber-600"></i>
-          <span>Tampilkan Semua Kolom ke Publik</span>
-        </button>
-      </template>
-    </div>
-
-    <!-- Info counter -->
-    <div class="text-[11px] text-slate-500 flex items-center gap-2">
-      <span x-text="`${displayedRows.length.toLocaleString()} Baris`"></span>
-      <span x-show="hasCredentialLock" class="text-amber-600 font-semibold">• Kredensial Aktif</span>
-      <span x-show="searchQuery || hasActiveFilters" class="text-indigo-600 font-semibold">• Terfilter</span>
-      <template x-if="hasActiveFilters">
-        <button type="button" @click="clearAllFilters()" class="text-indigo-600 hover:text-indigo-800 underline font-semibold ml-0.5 cursor-pointer">
-          (Hapus Filter)
-        </button>
-      </template>
-      <span class="sm:hidden text-[10px] text-slate-400 font-normal">← Geser tabel →</span>
     </div>
   </div>
 
   <!-- ==========================================
        3. Main Spreadsheet Table (Data Grid)
        ========================================== -->
-  <main class="flex-1 overflow-hidden flex flex-col relative bg-slate-100">
-    <!-- Closed Sheet Banner: Muncul jika spreadsheet ditutup -->
+  <main class="flex-1 overflow-hidden flex flex-col relative bg-slate-100/70">
+    <!-- Closed Sheet Banner -->
     <template x-if="isClosed">
-      <div class="bg-rose-50 border-b border-rose-200 px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-rose-900 shrink-0 shadow-2xs">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span class="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+      <div class="bg-rose-50/95 border-b border-rose-200 px-4 py-2 flex items-center justify-between gap-3 text-xs text-rose-900 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <i data-lucide="lock" class="w-3.5 h-3.5 text-rose-600 shrink-0"></i>
           <div class="min-w-0 flex items-center gap-2 flex-wrap">
-            <span class="font-extrabold uppercase tracking-wide text-rose-700 bg-rose-100 px-2 py-0.5 rounded text-[10px] border border-rose-200">
-              Spreadsheet Ditutup
-            </span>
-            <span class="text-rose-800 font-medium">
-              Lembar kerja ini telah ditutup oleh admin. Mode hanya lihat (read-only) aktif, pengisian dan perubahan data dinonaktifkan.
-            </span>
+            <span class="font-bold text-rose-800">Mode Hanya Lihat:</span>
+            <span class="text-rose-700">Lembar kerja ini sedang ditutup oleh admin, perubahan data dinonaktifkan.</span>
           </div>
         </div>
         <template x-if="isSuperAdmin">
           <form :action="`/admin/smart-sheets/${sheetData.id}/toggle-status`" method="POST" class="inline m-0 shrink-0">
-            <button type="submit" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[11px] font-bold shadow-2xs transition-colors cursor-pointer flex items-center gap-1.5">
-              <i data-lucide="unlock" class="w-3.5 h-3.5"></i>
+            <button type="submit" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shadow-2xs transition-colors cursor-pointer inline-flex items-center gap-1">
+              <i data-lucide="unlock" class="w-3 h-3"></i>
               <span>Buka Kembali</span>
             </button>
           </form>
@@ -562,34 +579,36 @@
 
     <!-- Collapsible Description / Petunjuk Banner -->
     <template x-if="sheetData.description && showDescBanner">
-      <div class="bg-indigo-50/80 border-b border-indigo-200/90 px-4 py-2 flex items-start justify-between gap-3 text-xs text-indigo-950 shrink-0">
-        <div class="flex items-start gap-2.5 min-w-0">
+      <div class="bg-indigo-50/70 border-b border-indigo-200/80 px-4 py-2 flex items-start justify-between gap-3 text-xs text-indigo-950 shrink-0">
+        <div class="flex items-start gap-2 min-w-0">
           <i data-lucide="info" class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5"></i>
           <div class="min-w-0">
-            <span class="font-bold text-indigo-900 block text-[11px] uppercase tracking-wider">Petunjuk & Deskripsi Spreadsheet:</span>
-            <p class="text-slate-700 text-xs leading-relaxed whitespace-pre-line mt-0.5" x-text="sheetData.description"></p>
+            <span class="font-bold text-indigo-900 text-xs">Petunjuk Pengisian: </span>
+            <span class="text-slate-700 text-xs leading-relaxed whitespace-pre-line" x-text="sheetData.description"></span>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <template x-if="isSuperAdmin">
-            <button type="button" @click="showDescModal = true" class="text-indigo-700 hover:text-indigo-900 text-[11px] font-bold underline cursor-pointer">Edit</button>
+            <button type="button" @click="showDescModal = true" class="text-indigo-700 hover:text-indigo-900 text-[11px] font-bold hover:underline cursor-pointer">Edit</button>
           </template>
-          <button type="button" @click="showDescBanner = false" class="text-slate-400 hover:text-slate-600 p-0.5 rounded cursor-pointer" title="Tutup pemberitahuan ini">
+          <button type="button" @click="showDescBanner = false" aria-label="Sembunyikan petunjuk" class="text-slate-400 hover:text-slate-600 p-0.5 rounded cursor-pointer" title="Sembunyikan petunjuk">
             <i data-lucide="x" class="w-3.5 h-3.5"></i>
           </button>
         </div>
       </div>
     </template>
-    <div class="flex-1 overflow-auto grid-scroller relative bg-white">
+
+    <!-- Accessible Scrollable Grid Region -->
+    <div role="region" aria-label="Tabel Data Spreadsheet" tabindex="0" class="flex-1 overflow-auto grid-scroller relative bg-white outline-none">
       <table class="border-collapse table-fixed bg-white transition-all duration-150"
              :class="(isFitWindow && !isMobile && !hasFrozenColumns) ? 'w-full min-w-full fit-window-table' : 'w-max'">
         <!-- Table Headers -->
-        <thead class="sticky top-0 z-35 bg-slate-50 shadow-2xs select-none">
+        <thead class="sticky top-0 z-35 bg-slate-50 select-none">
           <tr>
-            <!-- Row Index Corner Header (Hanya Admin yang bisa Pilih / Blok Semua Baris) -->
-            <th class="col-index col-index-corner border border-slate-300 text-center font-mono text-[10px] select-none text-slate-500"
+            <!-- Row Index Corner Header -->
+            <th class="col-index col-index-corner border-b border-r border-slate-300 text-center font-mono text-[10px] select-none text-slate-400"
                 :class="[
-                  isSuperAdmin ? (isAllDisplayedSelected ? '!bg-indigo-600 !text-white font-bold cursor-pointer' : (selectedRowCount > 0 ? '!bg-indigo-100 !text-indigo-800 font-bold cursor-pointer' : 'hover:bg-slate-200 cursor-pointer')) : 'cursor-default'
+                  isSuperAdmin ? (isAllDisplayedSelected ? '!bg-indigo-600 !text-white font-bold cursor-pointer' : (selectedRowCount > 0 ? '!bg-indigo-100 !text-indigo-800 font-bold cursor-pointer' : 'hover:bg-slate-200/80 hover:text-slate-700 cursor-pointer')) : 'cursor-default'
                 ]"
                 :style="isMobile ? 'width: 36px; min-width: 36px; max-width: 36px;' : 'width: 44px; min-width: 44px; max-width: 44px;'"
                 @click="isSuperAdmin && toggleSelectAllRows()"
@@ -597,75 +616,71 @@
               <div class="flex items-center justify-center h-full">
                 <template x-if="isSuperAdmin">
                   <div>
-                    <!-- Checkmark saat SEMUA baris terpilih -->
                     <svg x-show="isAllDisplayedSelected" class="w-3.5 h-3.5 text-white shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
                     </svg>
-                    <!-- Tanda strip tunggal (indeterminate) saat SEBAGIAN baris terpilih -->
                     <svg x-show="!isAllDisplayedSelected && selectedRowCount > 0" class="w-3.5 h-3.5 text-indigo-700 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14"/>
                     </svg>
-                    <!-- Tanda pagar biasa saat TIDAK ADA baris terpilih -->
                     <span x-show="selectedRowCount === 0" class="font-bold">#</span>
                   </div>
                 </template>
                 <template x-if="!isSuperAdmin">
-                  <span class="font-bold text-slate-500">#</span>
+                  <span class="font-bold text-slate-400">#</span>
                 </template>
               </div>
             </th>
 
-            <!-- Dynamic Headers (Mendukung Blok Kolom hanya untuk SuperAdmin) -->
+            <!-- Dynamic Column Headers -->
             <template x-for="(col, colIdx) in visibleColumns" :key="col.id">
               <th :data-col-id="col.id" 
-                  class="border transition-colors select-none text-center"
+                  class="group/th border-b border-r transition-colors select-none text-center"
                   :class="{
                     'cursor-pointer': isSuperAdmin,
                     'cursor-default': !isSuperAdmin,
                     'frozen-column-header': isColFrozen(colIdx),
                     'frozen-column-divider': isLastFrozenCol(colIdx),
                     'z-25': !isColFrozen(colIdx),
-                    'bg-indigo-100 border-indigo-400 text-indigo-950 font-black ring-1 ring-inset ring-indigo-400': isSuperAdmin && isColSelected(col),
-                    'bg-slate-50 border-slate-300 text-slate-700': !isSuperAdmin || !isColSelected(col),
-                    'hover:bg-slate-100': isSuperAdmin && !isColSelected(col)
+                    'bg-indigo-100/90 border-indigo-300 text-indigo-950 font-extrabold ring-1 ring-inset ring-indigo-400': isSuperAdmin && isColSelected(col),
+                    'bg-slate-50 border-slate-200/90 text-slate-700': !isSuperAdmin || !isColSelected(col),
+                    'hover:bg-slate-100/90': isSuperAdmin && !isColSelected(col)
                   }"
                   :style="getColHeaderStyle(col, colIdx)"
                   @click="isSuperAdmin && toggleSelectCol(col, $event)"
-                  :title="isSuperAdmin ? ('Klik untuk blok kolom ' + col.name + ' (Tahan Shift untuk blok rentang)') : ''">
-                <div class="py-1 px-1 sm:py-1.5 sm:px-1.5 grid grid-cols-[18px_1fr_20px] sm:grid-cols-[24px_1fr_24px] items-center min-h-[28px] sm:min-h-[34px] w-full">
-                  <!-- Spacer Kiri penyeimbang agar judul di tengah sempurna (matematis center) -->
-                  <div class="w-4.5 sm:w-6 shrink-0 pointer-events-none" aria-hidden="true"></div>
-
-                  <!-- Judul Header Kolom (Posisi Center di Tengah, SuperAdmin: Klik nama kolom untuk buka Pengaturan Kolom) -->
-                  <div class="flex items-center justify-center gap-1 min-w-0 truncate text-center px-0.5 sm:px-1"
-                       @click.stop="isSuperAdmin ? openColMenuByColId(col.id) : null"
-                       :title="isSuperAdmin ? ('Klik untuk Pengaturan Kolom ' + col.name) : ''">
-                    <span class="text-[11px] sm:text-xs font-bold truncate text-center transition" 
-                          :class="isSuperAdmin ? (isColSelected(col) ? 'text-indigo-900 font-black' : 'text-slate-700 hover:text-indigo-600 hover:underline cursor-pointer') : 'text-slate-700 cursor-default'"
-                          x-text="col.name"></span>
-                    
-                    <!-- Indikator Kolom Dibekukan (Freeze) -->
+                  :title="isSuperAdmin ? ('Klik untuk blok kolom ' + col.name + ' (Shift+Klik untuk blok rentang)') : ''">
+                <div class="py-1.5 px-1.5 sm:px-2 grid grid-cols-[18px_1fr_20px] sm:grid-cols-[20px_1fr_22px] items-center min-h-[32px] sm:min-h-[36px] w-full">
+                  <!-- Left Indicator Slot (Lock / Freeze / Hidden subtle cue) -->
+                  <div class="flex items-center justify-start">
                     <template x-if="col.isFrozen">
-                      <i data-lucide="snowflake" class="w-3 h-3 text-sky-500 shrink-0" title="Kolom Dibekukan (Freeze)"></i>
+                      <i data-lucide="snowflake" class="w-3 h-3 text-sky-500 shrink-0" title="Kolom Dibekukan"></i>
                     </template>
-
-                    <!-- Indikator Khusus Admin jika kolom disembunyikan dari publik (Hanya Simbol Ikon) -->
-                    <template x-if="isSuperAdmin && col.isHidden">
-                      <span class="p-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded inline-flex items-center justify-center shrink-0" title="Kolom Privat (Disembunyikan dari publik)">
-                        <i data-lucide="eye-off" class="w-3 h-3 text-amber-600"></i>
-                      </span>
+                    <template x-if="!col.isFrozen && isSuperAdmin && col.isHidden">
+                      <i data-lucide="eye-off" class="w-3 h-3 text-amber-500 shrink-0" title="Kolom Privat (Disembunyikan dari publik)"></i>
+                    </template>
+                    <template x-if="!col.isFrozen && !(isSuperAdmin && col.isHidden) && col.isLocked">
+                      <i data-lucide="lock" class="w-3 h-3 text-slate-300 shrink-0" title="Kolom Terkunci (Read-Only Publik)"></i>
                     </template>
                   </div>
 
-                  <!-- Tombol Filter di Sebelah RATA KANAN (Ikon Panah Bawah / Chevron-Down Sesuai Permintaan) -->
+                  <!-- Centered Column Title -->
+                  <div class="flex items-center justify-center gap-1 min-w-0 truncate text-center px-0.5"
+                       @click.stop="isSuperAdmin ? openColMenuByColId(col.id) : null"
+                       :title="isSuperAdmin ? ('Pengaturan Kolom: ' + col.name) : col.name">
+                    <span class="text-[11px] sm:text-xs font-bold tracking-tight truncate text-center transition" 
+                          :class="isSuperAdmin ? (isColSelected(col) ? 'text-indigo-950 font-extrabold' : 'text-slate-700 hover:text-indigo-600 cursor-pointer') : 'text-slate-700 cursor-default'"
+                          x-text="col.name"></span>
+                  </div>
+
+                  <!-- Right Filter / Sort Menu Trigger -->
                   <button type="button" 
                           @click.stop="openHeaderMenu(colIdx, $event)" 
-                          class="w-5 h-5 sm:w-5.5 sm:h-5.5 rounded-md flex items-center justify-center transition shrink-0 cursor-pointer shadow-2xs border justify-self-end"
+                          aria-label="Menu filter dan urutkan kolom"
+                          class="w-5 h-5 rounded-md flex items-center justify-center transition shrink-0 cursor-pointer justify-self-end"
                           :class="isColFiltered(col.id) 
-                            ? 'bg-indigo-600 text-white border-indigo-700 shadow-xs ring-2 ring-indigo-300' 
-                            : 'bg-white hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 border-slate-300 hover:border-indigo-400'"
-                          :title="isColFiltered(col.id) ? 'Filter Aktif pada Kolom Ini (Klik untuk ubah)' : 'Filter & Urutkan'">
-                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                            ? 'bg-indigo-600 text-white shadow-2xs ring-2 ring-indigo-200' 
+                            : 'text-slate-400 hover:text-indigo-600 hover:bg-slate-200/70 opacity-75 group-hover/th:opacity-100'"
+                          :title="isColFiltered(col.id) ? 'Filter Aktif (Klik untuk ubah)' : 'Urutkan & Filter Kolom'">
+                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.25">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
                     </svg>
                   </button>
@@ -673,38 +688,41 @@
               </th>
             </template>
             
-            <!-- Super Admin: Add Column Button -->
+            <!-- Super Admin: Add Column Header Cell -->
             <template x-if="isSuperAdmin">
-              <th class="col-add w-10 sm:w-12 border border-slate-300 bg-slate-50 hover:bg-slate-100 cursor-pointer"
-                  style="width: 44px; min-width: 40px;"
+              <th class="col-add w-10 sm:w-11 border-b border-r border-slate-200 bg-slate-50 hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-colors cursor-pointer"
+                  style="width: 42px; min-width: 40px;"
                   @click="addColumn()" 
                   title="Tambah Kolom Baru">
                 <div class="flex items-center justify-center h-full">
-                  <i data-lucide="plus" class="w-4 h-4 text-slate-500"></i>
+                  <i data-lucide="plus" class="w-4 h-4"></i>
                 </div>
               </th>
             </template>
           </tr>
         </thead>
         
-        <!-- Table Body (Ultra Lightweight: Paginated 60 FPS) -->
+        <!-- Table Body -->
         <tbody>
           <!-- Empty State jika kolom belum dibuat sama sekali -->
           <template x-if="visibleColumns.length === 0">
             <tr>
-              <td :colspan="1 + (isSuperAdmin ? 1 : 0)" class="py-14 px-6 text-center bg-slate-50/40">
+              <td :colspan="1 + (isSuperAdmin ? 1 : 0)" class="py-16 px-6 text-center bg-white">
                 <div class="max-w-md mx-auto space-y-2.5">
-                  <div class="w-12 h-12 mx-auto rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shadow-2xs">
-                    <i data-lucide="columns" class="w-6 h-6"></i>
+                  <div class="w-12 h-12 mx-auto rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center">
+                    <i data-lucide="columns-3" class="w-6 h-6"></i>
                   </div>
-                  <div class="text-sm font-black text-slate-800">Spreadsheet Masih Kosong</div>
+                  <div class="text-sm font-extrabold text-slate-800">Spreadsheet Masih Kosong</div>
                   <p class="text-xs text-slate-500 leading-relaxed">
-                    Spreadsheet ini baru dibuat dengan kolom kosong. Klik tombol <b class="text-indigo-600 font-bold">+ (Tambah Kolom)</b> di kanan atas tabel atau tombol <b class="text-slate-700 font-bold">Import Database</b> pada toolbar untuk mulai mengisi data.
+                    Tambahkan kolom secara manual atau gunakan tombol <b class="text-slate-700">Import DB</b> pada toolbar untuk memuat data pegawai/unit kerja secara instan.
                   </p>
                   <template x-if="isSuperAdmin">
-                    <div class="pt-2">
-                      <button type="button" @click="addColumn()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition">
-                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah Kolom Pertama
+                    <div class="pt-2 flex items-center justify-center gap-2">
+                      <button type="button" @click="addColumn()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs cursor-pointer transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah Kolom
+                      </button>
+                      <button type="button" @click="showImportModal = true" class="px-3.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition">
+                        <i data-lucide="database" class="w-3.5 h-3.5 text-indigo-600"></i> Import DB
                       </button>
                     </div>
                   </template>
@@ -714,15 +732,15 @@
           </template>
 
           <template x-for="(row, rowIdx) in paginatedRows" :key="row.id || row._localId">
-            <tr class="transition-colors"
+            <tr class="group/row transition-colors"
                 :class="{
                   'bg-indigo-50/70 ring-1 ring-inset ring-indigo-300': isRowSelected(row),
-                  'hover:bg-slate-50/60': !isRowSelected(row)
+                  'hover:bg-indigo-50/20': !isRowSelected(row)
                 }">
-              <!-- Row Index Sticky Column (Hanya Admin yang bisa blok baris) -->
-              <td class="col-index col-index-body border border-slate-300 text-center font-mono text-[10px] select-none text-slate-500"
+              <!-- Row Index Sticky Column -->
+              <td class="col-index col-index-body border-b border-r border-slate-200/90 text-center font-mono tabular-nums text-[10.5px] select-none text-slate-400"
                   :class="[
-                    isSuperAdmin ? (isRowSelected(row) ? '!bg-indigo-600 !text-white font-bold shadow-2xs cursor-pointer' : 'hover:bg-indigo-100 hover:text-indigo-700 cursor-pointer') : 'cursor-default'
+                    isSuperAdmin ? (isRowSelected(row) ? '!bg-indigo-600 !text-white font-bold cursor-pointer' : 'group-hover/row:text-slate-600 hover:!bg-indigo-50 hover:!text-indigo-700 cursor-pointer') : 'cursor-default'
                   ]"
                   :style="isMobile ? 'width: 36px; min-width: 36px; max-width: 36px;' : 'width: 44px; min-width: 44px; max-width: 44px;'"
                   @click="isSuperAdmin && handleRowHeaderClick(row, $event)"
@@ -735,36 +753,36 @@
                 </div>
               </td>
 
-              <!-- Dynamic Cells (Mendukung Freeze Khusus Mobile & Highlight Blok) -->
+              <!-- Dynamic Data Cells -->
               <template x-for="(col, colIdx) in visibleColumns" :key="col.id">
                 <td :data-cell-id="`${row.id}_${col.id}`"
-                    class="border border-slate-200 p-0 transition-colors" 
+                    class="border-b border-r border-slate-200/80 p-0 transition-colors" 
                     :class="{
                       'frozen-column-cell': isColFrozen(colIdx),
                       'is-readonly': isColFrozen(colIdx) && !canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col),
                       'is-selected': isColFrozen(colIdx) && (isRowSelected(row) || isColSelected(col)),
                       'frozen-column-divider': isLastFrozenCol(colIdx),
                       'relative z-1': !isColFrozen(colIdx),
-                      'bg-indigo-50': !isColFrozen(colIdx) && (isColSelected(col) || isRowSelected(row)),
-                      'bg-slate-50': !isColFrozen(colIdx) && !canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col),
-                      'bg-white': !isColFrozen(colIdx) && canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col)
+                      'bg-indigo-50/70': !isColFrozen(colIdx) && (isColSelected(col) || isRowSelected(row)),
+                      'bg-slate-50/60': !isColFrozen(colIdx) && !canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col),
+                      'bg-white group-hover/row:bg-indigo-50/15': !isColFrozen(colIdx) && canEditCell(row, col) && !isRowSelected(row) && !isColSelected(col)
                     }"
                     :style="isColFrozen(colIdx) ? `left: ${getFrozenLeft(colIdx)};` : ''">
                   <div class="cell-wrap flex items-center">
                     
-                    <!-- KONDISI 1: CELL DISAMARKAN (MASKED: Tampilkan Ceklis Sudah) -->
+                    <!-- KONDISI 1: CELL DISAMARKAN (MASKED) -->
                     <template x-if="isCellMasked(row, col)">
-                      <div class="px-2 py-1.5 flex items-center justify-center w-full h-full select-none bg-slate-50 transition-colors"
-                           :class="isClosed ? 'cursor-default' : 'cursor-pointer hover:bg-emerald-50'"
+                      <div class="px-2 py-1 flex items-center justify-center w-full h-full select-none bg-slate-50/80 transition-colors"
+                           :class="isClosed ? 'cursor-default' : 'cursor-pointer hover:bg-emerald-50/70'"
                            @click="!isClosed && !isSuperAdmin && !isRowUnlocked(row) && openRowAuthModal(row)"
-                           :title="isClosed ? 'Spreadsheet telah ditutup (Read-Only).' : 'Data sudah diisi dan terkunci privasi. Klik untuk buka akses jika ini baris Anda.'">
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold shadow-2xs">
-                          <i data-lucide="check-circle-2" class="w-3 h-3 text-emerald-600"></i> Sudah
+                           :title="isClosed ? 'Spreadsheet ditutup (Read-Only).' : 'Data terisi & terlindungi privasi. Klik untuk buka akses baris Anda.'">
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-bold">
+                          <i data-lucide="check-circle-2" class="w-3 h-3 text-emerald-600"></i> Terisi
                         </span>
                       </div>
                     </template>
 
-                    <!-- KONDISI 2: CELL NORMAL (TIDAK DISAMARKAN) -->
+                    <!-- KONDISI 2: CELL NORMAL -->
                     <template x-if="!isCellMasked(row, col)">
                       <div class="w-full h-full flex items-center">
                         <!-- 1. Text & NIP Type -->
@@ -783,25 +801,25 @@
                                      'cursor-pointer hover:bg-amber-50/40': !isClosed && !canEditCell(row, col) && hasCredentialLock && !isRowUnlocked(row)
                                    }"
                                    :readonly="!canEditCell(row, col)"
-                                   :placeholder="!canEditCell(row, col) ? (!isClosed && hasCredentialLock && !isRowUnlocked(row) ? 'Terkunci (Klik buka akses)' : '') : '...'">
+                                   :placeholder="!canEditCell(row, col) ? (!isClosed && hasCredentialLock && !isRowUnlocked(row) ? 'Klik buka akses' : '') : ''">
                           </div>
                         </template>
                         
-                        <!-- 2. Select Type (Google Sheets Colored Chip Style) -->
+                        <!-- 2. Select Type (Colored Chip Style) -->
                         <template x-if="col.type === 'select'">
-                          <div class="w-full h-full flex items-center px-1 py-0.5"
+                          <div class="w-full h-full flex items-center px-1.5 py-0.5"
                                @click="if(!isClosed && !canEditCell(row, col) && hasCredentialLock && !isRowUnlocked(row)) openRowAuthModal(row)">
                             <div class="relative w-full flex items-center">
                               <select x-model="row.data[col.id]" 
                                       @change="onCellInput(row, col.id); saveImmediately();" 
-                                      class="cell-input !h-auto !py-1 !px-2 !pr-5 rounded-lg border text-xs font-semibold appearance-none outline-none transition-all truncate" 
+                                      class="cell-input !h-7 !py-0.5 !px-2 !pr-5 rounded-md border text-xs font-semibold appearance-none outline-none transition-all truncate" 
                                       :style="getOptionChipStyle(col, row.data[col.id])"
                                       :disabled="!canEditCell(row, col)"
                                       :class="{
-                                        'opacity-60 bg-slate-50 pointer-events-none': !canEditCell(row, col),
+                                        'opacity-70 bg-slate-50 pointer-events-none': !canEditCell(row, col),
                                         'cursor-pointer': canEditCell(row, col)
                                       }">
-                                <option value="" class="bg-white text-slate-400 font-normal">- Kosong -</option>
+                                <option value="" class="bg-white text-slate-400 font-normal">- Pilih -</option>
                                 <template x-for="opt in getColOptions(col)" :key="getOptionValue(opt)">
                                   <option :value="getOptionValue(opt)" 
                                           x-text="getOptionValue(opt)"
@@ -809,7 +827,7 @@
                                 </template>
                               </select>
                               <div class="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 flex items-center">
-                                <svg class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                <svg class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.25">
                                   <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
                                 </svg>
                               </div>
@@ -817,31 +835,32 @@
                           </div>
                         </template>
                         
-                        <!-- 3. File Upload Cell (Rata Tengah) -->
+                        <!-- 3. File Upload Cell -->
                         <template x-if="col.type === 'file'">
-                          <div class="px-2 py-1 flex items-center justify-center w-full h-full group"
+                          <div class="px-1.5 py-1 flex items-center justify-center w-full h-full group"
                                @click="if(!isClosed && !canEditCell(row, col) && hasCredentialLock && !isRowUnlocked(row)) openRowAuthModal(row)">
-                            <!-- File already uploaded -->
                             <template x-if="row.data[col.id]">
-                              <div class="flex items-center justify-center gap-1.5 w-full min-w-0">
+                              <div class="flex items-center justify-center gap-1 w-full min-w-0">
                                 <a :href="row.data[col.id]" 
                                    target="_blank" 
                                    :download="extractFileName(row.data[col.id])"
-                                   class="px-2 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 truncate max-w-[85%] transition-colors text-center" 
-                                   title="Buka / Download Berkas">
+                                   class="px-2 py-0.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-700 text-[11px] font-semibold rounded-md inline-flex items-center justify-center gap-1 truncate max-w-[82%] transition-colors text-center" 
+                                   title="Buka / Unduh Berkas">
                                   <i data-lucide="file-text" class="w-3 h-3 shrink-0"></i>
                                   <span class="truncate" x-text="extractFileName(row.data[col.id])"></span>
                                 </a>
                                 <template x-if="canEditCell(row, col)">
-                                  <div class="inline-flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <div class="inline-flex items-center gap-0.5 shrink-0 opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                                     <button type="button" 
                                             @click.stop="openRenameModal(row, col.id)" 
+                                            aria-label="Ganti nama berkas"
                                             class="text-slate-400 hover:text-indigo-600 p-0.5 rounded transition-colors cursor-pointer" 
-                                            title="Ganti / Rename Nama Berkas">
+                                            title="Rename Berkas">
                                       <i data-lucide="pencil" class="w-3 h-3"></i>
                                     </button>
                                     <button type="button" 
                                             @click.stop="removeCellFile(row, col.id)" 
+                                            aria-label="Hapus berkas"
                                             class="text-slate-400 hover:text-rose-600 p-0.5 rounded transition-colors cursor-pointer" 
                                             title="Hapus Berkas">
                                       <i data-lucide="x" class="w-3 h-3"></i>
@@ -851,11 +870,10 @@
                               </div>
                             </template>
 
-                            <!-- File empty: Upload Button -->
                             <template x-if="!row.data[col.id]">
                               <div class="flex items-center justify-center w-full">
                                 <template x-if="uploadingCellKey === (row.id + '_' + col.id)">
-                                  <span class="text-[10px] text-indigo-600 font-medium flex items-center justify-center gap-1 px-1">
+                                  <span class="text-[10.5px] text-indigo-600 font-semibold flex items-center justify-center gap-1 px-1">
                                     <i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i> Mengunggah...
                                   </span>
                                 </template>
@@ -863,14 +881,14 @@
                                   <button type="button" 
                                           @click.stop="canEditCell(row, col) ? triggerCellUpload(row, col.id) : (!isClosed && hasCredentialLock && !isRowUnlocked(row) ? openRowAuthModal(row) : null)" 
                                           :disabled="!canEditCell(row, col) && !(!isClosed && hasCredentialLock && !isRowUnlocked(row))"
-                                          class="text-[11px] inline-flex items-center justify-center gap-1 border border-dashed px-2.5 py-1 rounded-lg transition-colors mx-auto"
+                                          class="text-[11px] font-medium inline-flex items-center justify-center gap-1 border border-dashed px-2 py-0.5 rounded-md transition-colors mx-auto"
                                           :class="canEditCell(row, col) 
-                                            ? 'text-slate-500 hover:text-indigo-600 border-slate-300 hover:border-indigo-400 hover:bg-indigo-50/40 cursor-pointer' 
+                                            ? 'text-slate-500 hover:text-indigo-600 border-slate-300 hover:border-indigo-400 hover:bg-indigo-50/50 cursor-pointer' 
                                             : (!isClosed && hasCredentialLock && !isRowUnlocked(row) 
                                                 ? 'text-amber-700 bg-amber-50/60 border-amber-300 hover:bg-amber-100/70 hover:border-amber-400 cursor-pointer' 
                                                 : 'text-slate-300 border-slate-200 cursor-not-allowed opacity-50')">
                                     <i data-lucide="upload" class="w-3 h-3" :class="!isClosed && !canEditCell(row, col) && hasCredentialLock && !isRowUnlocked(row) ? 'text-amber-600' : ''"></i> 
-                                    <span x-text="(!isClosed && !canEditCell(row, col) && hasCredentialLock && !isRowUnlocked(row)) ? 'Perlu Akses' : (isClosed ? 'Ditutup' : 'Upload')"></span>
+                                    <span x-text="(!isClosed && !canEditCell(row, col) && hasCredentialLock && !isRowUnlocked(row)) ? 'Buka Akses' : (isClosed ? 'Terkunci' : 'Unggah')"></span>
                                   </button>
                                 </template>
                               </div>
@@ -884,24 +902,31 @@
                 </td>
               </template>
               
-              <!-- Extra Cell for SuperAdmin Add Column Header match -->
+              <!-- Extra Cell matching SuperAdmin Add Column Header -->
               <template x-if="isSuperAdmin">
-                <td class="w-10 sm:w-12 border border-slate-200 border-l-0 bg-transparent"
-                    style="width: 44px; min-width: 40px;"></td>
+                <td class="w-10 sm:w-11 border-b border-r border-slate-100 bg-slate-50/30"
+                    style="width: 42px; min-width: 40px;"></td>
               </template>
             </tr>
           </template>
           
-          <!-- Super Admin: Add Rows Area (Hanya aktif jika sheet tidak ditutup) -->
-          <template x-if="isSuperAdmin && !isClosed">
+          <!-- Super Admin: Inline Quick Add Rows Footer Row (Colspan Fixed) -->
+          <template x-if="isSuperAdmin && !isClosed && visibleColumns.length > 0">
             <tr>
-              <td class="bg-slate-100 border border-slate-300"></td>
-              <td :colspan="visibleColumns.length + 1 + (isSuperAdmin ? 1 : 0)" class="p-2.5 bg-slate-50 border-t border-slate-300">
-                <button type="button" 
-                        @click="addRows(10)" 
-                        class="text-xs text-slate-600 hover:text-slate-900 font-bold flex items-center gap-1.5 px-3 py-1.5 hover:bg-slate-200/70 rounded-xl transition-colors cursor-pointer">
-                  <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah 10 Baris
-                </button>
+              <td class="bg-slate-50 border-b border-r border-slate-200 text-center text-slate-400 text-[10px]">+</td>
+              <td :colspan="visibleColumns.length + 1" class="px-2.5 py-1.5 bg-slate-50/70 border-b border-slate-200">
+                <div class="flex items-center gap-2">
+                  <button type="button" 
+                          @click="addRows(1)" 
+                          class="text-[11px] text-slate-600 hover:text-indigo-700 font-semibold inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 rounded-lg transition-colors cursor-pointer">
+                    <i data-lucide="plus" class="w-3 h-3 text-indigo-600"></i> Tambah 1 Baris
+                  </button>
+                  <button type="button" 
+                          @click="addRows(10)" 
+                          class="text-[11px] text-slate-600 hover:text-indigo-700 font-semibold inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 rounded-lg transition-colors cursor-pointer">
+                    <i data-lucide="plus" class="w-3 h-3 text-indigo-600"></i> Tambah 10 Baris
+                  </button>
+                </div>
               </td>
             </tr>
           </template>
@@ -909,41 +934,65 @@
       </table>
     </div>
 
-    <!-- Clean Sticky Pagination Bar (Google Sheets Style: 60 FPS Performance) -->
-    <div class="bg-white border-t border-slate-200 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 shrink-0 z-20 select-none">
-      <div class="flex items-center gap-2">
-        <span class="font-medium text-slate-700" x-text="paginationInfo"></span>
-        <span x-show="searchQuery || hasActiveFilters" class="text-indigo-600 font-semibold">• Terfilter</span>
-        <template x-if="hasActiveFilters">
-          <button type="button" @click="clearAllFilters()" class="text-indigo-600 hover:text-indigo-800 underline font-semibold ml-0.5 cursor-pointer">
-            (Hapus Filter)
-          </button>
+    <!-- ==========================================
+         4. Spreadsheet Status & Pagination Footer Bar
+         ========================================== -->
+    <footer class="bg-white border-t border-slate-200/90 px-3 sm:px-4 py-1.5 min-h-[40px] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 shrink-0 z-20 select-none">
+      <!-- Left Status Pills -->
+      <div class="flex flex-wrap items-center gap-2 text-[11px]">
+        <span class="font-semibold text-slate-700 tabular-nums" x-text="paginationInfo"></span>
+        <span class="text-slate-300 hidden sm:inline">•</span>
+        <span class="text-slate-500 hidden sm:inline tabular-nums" x-text="`${visibleColumns.length} Kolom`"></span>
+
+        <template x-if="hasCredentialLock">
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold text-[10.5px]">
+            <i data-lucide="shield-check" class="w-3 h-3 text-amber-600"></i>
+            <span>Kredensial Aktif</span>
+          </span>
         </template>
+
+        <template x-if="searchQuery || hasActiveFilters">
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 font-semibold text-[10.5px]">
+            <span>Terfilter</span>
+            <button type="button" @click="searchQuery = ''; clearAllFilters();" class="text-indigo-700 hover:text-rose-600 underline font-bold cursor-pointer">
+              Reset
+            </button>
+          </span>
+        </template>
+
+        <span class="sm:hidden text-[10px] text-slate-400">← Geser tabel →</span>
       </div>
 
-      <div class="flex items-center gap-3">
-        <!-- Page size selector -->
+      <!-- Right Pagination Controls -->
+      <div class="flex items-center gap-2.5">
         <div class="flex items-center gap-1.5">
-          <span class="text-slate-400 text-[11px]">Tampilkan:</span>
-          <select x-model="pageSize" @change="currentPage = 1" class="border border-slate-200 rounded-lg px-2 py-1 text-xs bg-slate-50 outline-none cursor-pointer">
+          <span class="text-slate-400 text-[11px] hidden sm:inline">Per halaman:</span>
+          <select x-model="pageSize" @change="currentPage = 1" aria-label="Jumlah baris per halaman" class="h-7 border border-slate-200 rounded-lg px-2 text-xs font-medium bg-slate-50 hover:bg-white text-slate-700 outline-none focus:border-indigo-500 cursor-pointer">
             <option value="25">25 baris</option>
             <option value="50">50 baris</option>
             <option value="100">100 baris</option>
             <option value="250">250 baris</option>
-            <option value="all">Semua baris</option>
+            <option value="all">Semua</option>
           </select>
         </div>
 
-        <!-- Page buttons -->
         <div class="flex items-center gap-1">
-          <button type="button" @click="currentPage = 1" :disabled="currentPage <= 1" class="px-2 py-1 border border-slate-200 rounded-lg hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold" title="Halaman Pertama">«</button>
-          <button type="button" @click="currentPage--" :disabled="currentPage <= 1" class="px-2.5 py-1 border border-slate-200 rounded-lg hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold" title="Sebelumnya">‹</button>
-          <span class="px-2 text-xs font-bold text-slate-800" x-text="`${currentPage} / ${totalPages}`"></span>
-          <button type="button" @click="currentPage++" :disabled="currentPage >= totalPages" class="px-2.5 py-1 border border-slate-200 rounded-lg hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold" title="Berikutnya">›</button>
-          <button type="button" @click="currentPage = totalPages" :disabled="currentPage >= totalPages" class="px-2 py-1 border border-slate-200 rounded-lg hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-semibold" title="Halaman Terakhir">»</button>
+          <button type="button" @click="currentPage = 1" :disabled="currentPage <= 1" aria-label="Halaman pertama" class="w-7 h-7 inline-flex items-center justify-center border border-slate-200 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed text-slate-600 transition cursor-pointer" title="Halaman Pertama">
+            <i data-lucide="chevrons-left" class="w-3.5 h-3.5"></i>
+          </button>
+          <button type="button" @click="currentPage--" :disabled="currentPage <= 1" aria-label="Halaman sebelumnya" class="w-7 h-7 inline-flex items-center justify-center border border-slate-200 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed text-slate-600 transition cursor-pointer" title="Sebelumnya">
+            <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+          </button>
+          <span class="px-2 text-[11px] font-bold text-slate-700 tabular-nums" x-text="`${currentPage} / ${totalPages}`"></span>
+          <button type="button" @click="currentPage++" :disabled="currentPage >= totalPages" aria-label="Halaman berikutnya" class="w-7 h-7 inline-flex items-center justify-center border border-slate-200 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed text-slate-600 transition cursor-pointer" title="Berikutnya">
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+          </button>
+          <button type="button" @click="currentPage = totalPages" :disabled="currentPage >= totalPages" aria-label="Halaman terakhir" class="w-7 h-7 inline-flex items-center justify-center border border-slate-200 rounded-lg bg-white hover:bg-slate-50 disabled:opacity-35 disabled:cursor-not-allowed text-slate-600 transition cursor-pointer" title="Halaman Terakhir">
+            <i data-lucide="chevrons-right" class="w-3.5 h-3.5"></i>
+          </button>
         </div>
       </div>
-    </div>
+    </footer>
   </main>
 
   <!-- ==========================================
@@ -2702,6 +2751,10 @@
 
         get frozenCount() {
           if (!this.isMobile) return 0;
+          return (this.visibleColumns || []).filter(c => c.isFrozen).length;
+        },
+
+        get configuredFrozenCount() {
           return (this.visibleColumns || []).filter(c => c.isFrozen).length;
         },
 
