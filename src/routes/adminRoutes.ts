@@ -284,6 +284,7 @@ router.post('/smart-sheets/:id/delete', requireMenuAccess('forms'), smartSheetCo
 router.get('/cuti', requireMenuAccess('cuti'), cutiAdminController.show);
 router.get('/cuti/export/excel', requireMenuAccess('cuti'), cutiAdminController.exportExcel);
 router.post('/cuti', requireMenuAccess('cuti'), cutiUpload.single('suratCuti'), cutiAdminController.create);
+router.post('/cuti/upload-auto', requireMenuAccess('cuti'), cutiUpload.array('suratCuti', 20), cutiAdminController.uploadSuratAuto);
 router.post('/cuti/bulk-delete', requireMenuAccess('cuti'), cutiAdminController.bulkDelete);
 router.post('/cuti/:id/update', requireMenuAccess('cuti'), cutiUpload.single('suratCuti'), cutiAdminController.update);
 router.post('/cuti/:id/upload', requireMenuAccess('cuti'), cutiUpload.single('suratCuti'), cutiAdminController.uploadSurat);

@@ -33,6 +33,23 @@
       uploadTarget: null,
       isUploadingSurat: false,
 
+      // Auto-Match Upload Surat Cuti PDF (Standalone)
+      autoUploadModal: false,
+      isAutoUploading: false,
+
+      openAutoUpload() {
+        this.isAutoUploading = false;
+        this.autoUploadModal = true;
+        this.$nextTick(() => {
+          if (window.lucide) lucide.createIcons();
+        });
+      },
+
+      closeAutoUpload() {
+        if (this.isAutoUploading) return;
+        this.autoUploadModal = false;
+      },
+
       openUploadById(id) {
         const found = this.items.find(i => String(i.id) === String(id));
         if (found) {
@@ -100,8 +117,16 @@
       </p>
     </div>
     <% if (isAdmin) { %>
-      <div class="flex items-center gap-2">
-        <a href="/admin/cuti" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold border border-indigo-200 transition-colors">
+      <div class="flex items-center gap-2 flex-wrap">
+        <% if (typeof canUploadSurat !== 'undefined' && canUploadSurat) { %>
+          <button type="button"
+                  @click="openAutoUpload()"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer">
+            <i data-lucide="file-up" class="w-4 h-4"></i>
+            <span>Upload Surat Cuti (PDF)</span>
+          </button>
+        <% } %>
+        <a href="/admin/cuti" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold border border-indigo-200 transition-colors">
           <i data-lucide="settings" class="w-3.5 h-3.5"></i>
           <span>Panel Admin Cuti</span>
         </a>
@@ -1194,6 +1219,76 @@
               <button type="submit" :disabled="isUploadingSurat" class="btn-primary py-2 px-4 text-xs font-bold gap-1.5 rounded-xl cursor-pointer">
                 <i data-lucide="upload" class="w-3.5 h-3.5"></i>
                 <span x-text="isUploadingSurat ? 'Mengunggah...' : 'Upload & Terbitkan'"></span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: UPLOAD SURAT CUTI OTOMATIS (BACA NAMA, NIP, & TANGGAL DARI PDF) -->
+    <div x-cloak
+         x-show="autoUploadModal"
+         class="fixed inset-0 z-50 overflow-y-auto"
+         role="dialog"
+         aria-modal="true">
+      <div class="flex items-center justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+        <div x-show="autoUploadModal"
+             class="fixed inset-0 transition-opacity bg-slate-900/60 backdrop-blur-xs"
+             @click="closeAutoUpload()"></div>
+
+        <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+
+        <div x-show="autoUploadModal"
+             class="inline-block w-full max-w-md p-6 my-8 overflow-hidden text-left align-middle transition-all transform bg-white shadow-2xl rounded-3xl border border-slate-200/80">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
+                <i data-lucide="file-up" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h3 class="text-sm sm:text-base font-bold text-slate-900">Upload Surat Cuti Otomatis</h3>
+                <p class="text-[11px] text-slate-500">Deteksi otomatis Nama, NIP, &amp; Tanggal dari PDF</p>
+              </div>
+            </div>
+            <button type="button" @click="closeAutoUpload()" :disabled="isAutoUploading" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <form action="/admin/cuti/upload-auto"
+                method="POST"
+                enctype="multipart/form-data"
+                @submit="isAutoUploading = true"
+                class="mt-4 space-y-4">
+            <input type="hidden" name="returnTo" :value="window.location.pathname + window.location.search">
+
+            <div class="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl text-[11px] text-emerald-900 space-y-1">
+              <p class="font-bold">Cara Kerja Otomatis:</p>
+              <ul class="list-disc pl-4 space-y-0.5 text-emerald-800">
+                <li>Mencocokkan <b>NIP / Nama</b> &amp; <b>Tanggal Cuti</b> di surat ke rekap pegawai.</li>
+                <li>Jika tanggal cuti di rekap berbeda, otomatis diperbaiki mengikuti surat.</li>
+                <li>Jika pegawai belum memiliki data cuti tersebut, otomatis dibuatkan baru &amp; absensi disetel <b>CT</b>.</li>
+              </ul>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1.5">Pilih File PDF Surat Cuti (Bisa pilih banyak) <span class="text-rose-500">*</span></label>
+              <input type="file"
+                     name="suratCuti"
+                     accept=".pdf"
+                     multiple
+                     required
+                     class="block w-full text-xs text-slate-700 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 border border-slate-300 rounded-xl p-1.5 bg-white cursor-pointer">
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button type="button" @click="closeAutoUpload()" :disabled="isAutoUploading" class="btn-secondary py-2 px-3.5 text-xs rounded-xl cursor-pointer">
+                Batal
+              </button>
+              <button type="submit" :disabled="isAutoUploading" class="inline-flex items-center gap-1.5 py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                <span x-text="isAutoUploading ? 'Memproses PDF...' : 'Upload & Cocokkan'"></span>
               </button>
             </div>
           </form>

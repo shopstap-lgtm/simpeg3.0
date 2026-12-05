@@ -5,6 +5,8 @@ import path from 'path';
 import fs from 'fs';
 import { holidayService } from '../../services/holidayService';
 import { getCachedUnits } from '../../services/cacheService';
+import { isGenuinePdfMulterFile } from '../../utils/fileValidation';
+import { parseSuratCutiPdf } from '../../services/cutiPdfParserService';
 
 const BULAN_NAMES = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -621,6 +623,206 @@ export const cutiAdminController = {
         };
       }
       res.redirect(buildRedirectUrl(req));
+    }
+  },
+
+  // 4b. Upload Surat Cuti Otomatis (Deteksi Nama, NIP, & Tanggal dari PDF)
+  uploadSuratAuto: async (req: Request, res: Response) => {
+    const uploadedFiles: Express.Multer.File[] = Array.isArray(req.files)
+      ? req.files
+      : (req.file ? [req.file] : []);
+
+    try {
+      const user = (req as any).session?.user;
+      const uploadedByName = user?.namaLengkap || 'Admin';
+
+      if (uploadedFiles.length === 0) {
+        if ((req as any).session) {
+          (req as any).session.toast = {
+            type: 'warning',
+            message: 'Silakan pilih minimal 1 berkas PDF Surat Cuti untuk diunggah.'
+          };
+        }
+        return res.redirect(buildRedirectUrl(req));
+      }
+
+      const matchedLogs: string[] = [];
+      const correctedLogs: string[] = [];
+      const createdLogs: string[] = [];
+      const errorLogs: string[] = [];
+
+      for (const file of uploadedFiles) {
+        if (!isGenuinePdfMulterFile(file)) {
+          safeDeleteLocalFile(`/uploads/${file.filename}`);
+          errorLogs.push(`${file.originalname}: bukan dokumen PDF asli.`);
+          continue;
+        }
+
+        let parsed;
+        try {
+          parsed = await parseSuratCutiPdf(file.path);
+        } catch (parseErr: any) {
+          safeDeleteLocalFile(`/uploads/${file.filename}`);
+          errorLogs.push(`${file.originalname}: gagal membaca isi PDF.`);
+          continue;
+        }
+
+        if ((!parsed.nip && !parsed.nama) || !parsed.tanggalMulai) {
+          safeDeleteLocalFile(`/uploads/${file.filename}`);
+          errorLogs.push(`${file.originalname}: NIP/Nama atau tanggal cuti tidak terbaca (pastikan PDF berteks, bukan hasil scan gambar).`);
+          continue;
+        }
+
+        // Cari pegawai berdasarkan NIP terlebih dahulu, lalu fallback ke Nama
+        let employee = parsed.nip
+          ? await prisma.employee.findFirst({ where: { nip: parsed.nip, aktif: true } })
+          : null;
+        if (!employee && parsed.nip) {
+          employee = await prisma.employee.findFirst({ where: { nip: parsed.nip } });
+        }
+        if (!employee && parsed.nama) {
+          const cleanNameBase = parsed.nama.split(',')[0].replace(/\s+/g, ' ').trim();
+          employee = await prisma.employee.findFirst({
+            where: {
+              aktif: true,
+              nama: { contains: cleanNameBase, mode: 'insensitive' }
+            }
+          });
+        }
+
+        if (!employee) {
+          safeDeleteLocalFile(`/uploads/${file.filename}`);
+          errorLogs.push(`${file.originalname}: pegawai "${parsed.nama || parsed.nip}" tidak ditemukan.`);
+          continue;
+        }
+
+        const formattedTanggalCuti = (parsed.tanggalMulai === parsed.tanggalSelesai || !parsed.tanggalSelesai)
+          ? parsed.tanggalMulai
+          : `${parsed.tanggalMulai} s/d ${parsed.tanggalSelesai}`;
+        const niceRange = formatTanggalCutiRapi(parsed.tanggalMulai, parsed.tanggalSelesai);
+
+        // Cari data cuti yang sudah ada untuk pegawai tersebut
+        const existingCutis = await prisma.cuti.findMany({
+          where: { employeeId: employee.id },
+          orderBy: [{ tahun: 'desc' }, { bulan: 'desc' }, { createdAt: 'desc' }]
+        });
+
+        let targetCuti =
+          // 1. Persis sama tanggal mulai & selesai
+          existingCutis.find(c => c.tanggalMulai === parsed.tanggalMulai && c.tanggalSelesai === parsed.tanggalSelesai) ||
+          // 2. Rentang tanggal tumpang tindih
+          existingCutis.find(c => {
+            const cEnd = c.tanggalSelesai || c.tanggalMulai;
+            return c.tanggalMulai <= parsed.tanggalSelesai && cEnd >= parsed.tanggalMulai;
+          }) ||
+          // 3. Bulan & tahun sama (utamakan yang belum terbit surat)
+          existingCutis.find(c => c.bulan === parsed.bulan && c.tahun === parsed.tahun && !c.fileSuratUrl) ||
+          existingCutis.find(c => c.bulan === parsed.bulan && c.tahun === parsed.tahun) ||
+          // 4. Tahun sama & masih menunggu surat dengan jenis cuti sama (mis. salah input bulan/tanggal)
+          existingCutis.find(c => c.tahun === parsed.tahun && c.statusSurat === 'MENUNGGU' && c.jenisCuti === parsed.jenisCuti);
+
+        if (targetCuti) {
+          const datesChanged =
+            targetCuti.tanggalMulai !== parsed.tanggalMulai ||
+            targetCuti.tanggalSelesai !== parsed.tanggalSelesai ||
+            targetCuti.bulan !== parsed.bulan ||
+            targetCuti.tahun !== parsed.tahun ||
+            targetCuti.jumlahHari !== parsed.jumlahHari;
+
+          if (targetCuti.fileSuratUrl) {
+            safeDeleteLocalFile(targetCuti.fileSuratUrl);
+          }
+
+          await prisma.cuti.update({
+            where: { id: targetCuti.id },
+            data: {
+              bulan: parsed.bulan,
+              tahun: parsed.tahun,
+              tanggalMulai: parsed.tanggalMulai,
+              tanggalSelesai: parsed.tanggalSelesai,
+              tanggalCuti: formattedTanggalCuti,
+              jumlahHari: parsed.jumlahHari,
+              jenisCuti: parsed.jenisCuti || targetCuti.jenisCuti,
+              catatanAdmin: parsed.nomorSurat ? `No. ${parsed.nomorSurat}` : targetCuti.catatanAdmin,
+              fileSuratUrl: `/uploads/${file.filename}`,
+              fileSuratName: file.originalname,
+              statusSurat: 'TERBIT',
+              uploadedBy: uploadedByName,
+              uploadedAt: new Date()
+            }
+          });
+
+          await syncAttendanceCuti({
+            employeeId: employee.id,
+            tanggalMulai: parsed.tanggalMulai,
+            tanggalSelesai: parsed.tanggalSelesai,
+            jenisCuti: parsed.jenisCuti || targetCuti.jenisCuti
+          });
+
+          if (datesChanged) {
+            const oldRange = formatTanggalCutiRapi(targetCuti.tanggalMulai, targetCuti.tanggalSelesai);
+            correctedLogs.push(`${employee.nama} (tanggal diperbaiki: ${oldRange} -> ${niceRange})`);
+          } else {
+            matchedLogs.push(`${employee.nama} (${niceRange})`);
+          }
+        } else {
+          await prisma.cuti.create({
+            data: {
+              employeeId: employee.id,
+              bulan: parsed.bulan,
+              tahun: parsed.tahun,
+              tanggalMulai: parsed.tanggalMulai,
+              tanggalSelesai: parsed.tanggalSelesai,
+              tanggalCuti: formattedTanggalCuti,
+              jumlahHari: parsed.jumlahHari,
+              jenisCuti: parsed.jenisCuti,
+              catatanAdmin: parsed.nomorSurat ? `No. ${parsed.nomorSurat}` : null,
+              fileSuratUrl: `/uploads/${file.filename}`,
+              fileSuratName: file.originalname,
+              statusSurat: 'TERBIT',
+              uploadedBy: uploadedByName,
+              uploadedAt: new Date()
+            }
+          });
+
+          await syncAttendanceCuti({
+            employeeId: employee.id,
+            tanggalMulai: parsed.tanggalMulai,
+            tanggalSelesai: parsed.tanggalSelesai,
+            jenisCuti: parsed.jenisCuti
+          });
+
+          createdLogs.push(`${employee.nama} (${niceRange})`);
+        }
+      }
+
+      const parts: string[] = [];
+      if (matchedLogs.length > 0) parts.push(`Cocok: ${matchedLogs.join(', ')}`);
+      if (correctedLogs.length > 0) parts.push(`Diperbaiki: ${correctedLogs.join(', ')}`);
+      if (createdLogs.length > 0) parts.push(`Dibuat baru: ${createdLogs.join(', ')}`);
+      if (errorLogs.length > 0) parts.push(`Gagal: ${errorLogs.join('; ')}`);
+
+      const hasSuccess = matchedLogs.length + correctedLogs.length + createdLogs.length > 0;
+      if ((req as any).session) {
+        (req as any).session.toast = {
+          type: errorLogs.length > 0 ? (hasSuccess ? 'warning' : 'error') : 'success',
+          message: parts.join(' | ') || 'Proses upload selesai.'
+        };
+      }
+
+      return res.redirect(buildRedirectUrl(req));
+    } catch (error: any) {
+      console.error('Error in cutiAdminController.uploadSuratAuto:', error);
+      for (const f of uploadedFiles) {
+        safeDeleteLocalFile(`/uploads/${f.filename}`);
+      }
+      if ((req as any).session) {
+        (req as any).session.toast = {
+          type: 'error',
+          message: error.message || 'Gagal memproses upload surat cuti otomatis.'
+        };
+      }
+      return res.redirect(buildRedirectUrl(req));
     }
   },
 
