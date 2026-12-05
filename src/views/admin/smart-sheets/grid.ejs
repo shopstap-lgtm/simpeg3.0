@@ -603,13 +603,24 @@
             </button>
           </template>
 
-          <template x-if="!isClosed">
+          <template x-if="!isClosed && (isSuperAdmin || sheetData.allowPublicAddRow)">
             <button type="button"
                     @click="openAddRowModal(1)"
                     class="h-8 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-indigo-50 hover:border-indigo-400 text-slate-800 hover:text-indigo-800 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer shadow-2xs"
                     title="Tambah Baris Baru">
               <i data-lucide="plus" class="w-3.5 h-3.5 text-indigo-600"></i>
               <span>Baris</span>
+            </button>
+          </template>
+
+          <template x-if="isSuperAdmin">
+            <button type="button"
+                    @click="sheetData.allowPublicAddRow = !sheetData.allowPublicAddRow; saveImmediately({ metaSync: true }); showClipboardToast(sheetData.allowPublicAddRow ? 'Tambah Baris untuk Publik: AKTIF' : 'Tambah Baris untuk Publik: NONAKTIF')"
+                    :class="sheetData.allowPublicAddRow ? 'bg-emerald-50 border-emerald-400 text-emerald-800' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'"
+                    class="h-8 px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                    title="Izinkan atau sembunyikan tombol Tambah Baris untuk pengguna publik">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5" :class="sheetData.allowPublicAddRow ? 'text-emerald-600' : 'text-slate-400'"></i>
+              <span class="hidden md:inline" x-text="sheetData.allowPublicAddRow ? 'Publik +Baris: ON' : 'Publik +Baris: OFF'"></span>
             </button>
           </template>
 
@@ -1233,8 +1244,8 @@
             </tr>
           </template>
           
-          <!-- Super Admin: Inline Quick Add Rows Footer Row (Colspan Fixed) -->
-          <template x-if="isSuperAdmin && !isClosed && visibleColumns.length > 0">
+          <!-- Inline Quick Add Rows Footer Row (Admin atau Publik jika diizinkan) -->
+          <template x-if="(isSuperAdmin || sheetData.allowPublicAddRow) && !isClosed && visibleColumns.length > 0">
             <tr>
               <td class="bg-slate-100 border-b border-r border-slate-300 text-center text-slate-500 text-[10px]">+</td>
               <td :colspan="visibleColumns.length + 1" class="px-2.5 py-1.5 bg-slate-100/90 border-b border-slate-300">
@@ -7077,7 +7088,7 @@
         },
 
         confirmAddRows() {
-          if (this.isClosed || !this.isSuperAdmin) return;
+          if (this.isClosed || (!this.isSuperAdmin && !this.sheetData.allowPublicAddRow)) return;
           const count = Math.min(500, Math.max(1, parseInt(this.addRowForm.count, 10) || 1));
           const prefill = this.addRowForm.prefill || {};
           this.showAddRowModal = false;
@@ -7089,7 +7100,7 @@
         },
 
         addRows(count = 1, prefillData = null) {
-          if (this.isClosed || !this.isSuperAdmin) return;
+          if (this.isClosed || (!this.isSuperAdmin && !this.sheetData.allowPublicAddRow)) return;
           const safeCount = Math.min(500, Math.max(1, parseInt(count, 10) || 1));
           const maxRowIdx = this.rows.length > 0 ? Math.max(...this.rows.map(r => r.rowIndex || 0)) : -1;
           const nowTs = Date.now();

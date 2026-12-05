@@ -329,6 +329,7 @@ model DataSheet {
   columns             Json           // Array of { key: string, label: string, type: string, options?: string[], required?: boolean, width?: number }
   allowBulkPaste      Boolean        @default(true)
   allowPublicExport   Boolean        @default(true)
+  allowPublicAddRow   Boolean        @default(false)
   requirePin          Boolean        @default(false)      // In PROTECTED_NIP mode, also verify 4-digit PIN
   createdBy           String?
 
@@ -377,6 +378,7 @@ model SmartSheet {
   columns             Json           // Array of { id: string, name: string, type: string, width: number, groupName?: string, isLocked: boolean }
   mergedCells         Json?          // Array of { id: string, anchorRowId: string, anchorColId: string, rowSpan: number, colSpan: number }
   allowPublicExport   Boolean        @default(true)
+  allowPublicAddRow   Boolean        @default(false)
   createdBy           String?
 
   rows                SmartSheetRow[]
