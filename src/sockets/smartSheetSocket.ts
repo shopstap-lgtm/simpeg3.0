@@ -34,6 +34,29 @@ export function updateSheetSocketStatus(sheetId: string, status: string) {
   }
 }
 
+export function broadcastFullSheetSync(
+  sheetId: string,
+  columns: any[],
+  rows: any[],
+  mergedCells: any[],
+  updatedBy = 'Super Admin'
+) {
+  if (!ioInstance) return;
+  const roomName = 'sheet_' + sheetId;
+  ioInstance.to(roomName).emit('sheet:columns-synced', {
+    columns,
+    updatedBy
+  });
+  ioInstance.to(roomName).emit('sheet:merges-synced', {
+    mergedCells,
+    updatedBy
+  });
+  ioInstance.to(roomName).emit('sheet:rows-synced', {
+    rows,
+    updatedBy
+  });
+}
+
 export function initSmartSheetSocket(io: SocketIOServer) {
   ioInstance = io;
 

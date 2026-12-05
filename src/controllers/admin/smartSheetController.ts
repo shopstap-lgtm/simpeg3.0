@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { prisma } from '../../lib/prisma';
-import { updateSheetSocketStatus } from '../../sockets/smartSheetSocket';
+import { updateSheetSocketStatus, broadcastFullSheetSync } from '../../sockets/smartSheetSocket';
 
 function slugifySheetTitle(text: string): string {
   const cleaned = String(text || '')
@@ -231,6 +231,327 @@ function findMetaFromSmartSheetRow(columns: any[], rowData: Record<string, any>,
   }
 
   return { nip, nama, unit, colName };
+}
+
+function readExcelCellString(ws: XLSX.WorkSheet, r: number, c: number): string {
+  const addr = XLSX.utils.encode_cell({ r, c });
+  const cell = ws[addr];
+  if (!cell || cell.v === undefined || cell.v === null) return '';
+
+  if (cell.t === 'd' && cell.v instanceof Date) {
+    return XLSX.utils.format_cell(cell).trim();
+  }
+
+  if (cell.t === 'n') {
+    const formatted = (cell.w !== undefined ? String(cell.w) : XLSX.utils.format_cell(cell)).trim();
+    if (formatted && !/[eE][+-]?\d+/.test(formatted)) {
+      return formatted;
+    }
+    if (Number.isInteger(cell.v)) {
+      return String(cell.v);
+    }
+    return formatted || String(cell.v);
+  }
+
+  const raw = cell.w !== undefined ? String(cell.w) : XLSX.utils.format_cell(cell);
+  return String(raw !== undefined ? raw : cell.v).trim();
+}
+
+interface ParsedExcelTableResult {
+  sheetNames: string[];
+  activeSheet: string;
+  detectedSettings: {
+    headerStartRow: number; // 1-based
+    headerRowCount: number; // 1 | 2
+    skipNoColumn: boolean;
+  };
+  columns: any[];
+  rowsData: Record<string, any>[];
+  bodyMerges: Array<{ anchorDataIdx: number; anchorColId: string; rowSpan: number; colSpan: number }>;
+  totalRawRows: number;
+}
+
+function parseExcelWorkbookToSmartSheet(
+  buffer: Buffer,
+  options: {
+    sheetName?: string;
+    headerStartRow?: number | 'auto';
+    headerRowCount?: number | 'auto';
+    skipNoColumn?: boolean | 'auto';
+  } = {}
+): ParsedExcelTableResult {
+  const wb = XLSX.read(buffer, { type: 'buffer', cellDates: false });
+  const sheetNames = wb.SheetNames || [];
+  if (sheetNames.length === 0) {
+    throw new Error('File Excel tidak memiliki worksheet.');
+  }
+
+  let activeSheet = options.sheetName && sheetNames.includes(options.sheetName)
+    ? options.sheetName
+    : sheetNames.find(name => wb.Sheets[name] && wb.Sheets[name]['!ref']) || sheetNames[0];
+
+  const ws = wb.Sheets[activeSheet];
+  if (!ws || !ws['!ref']) {
+    throw new Error(`Worksheet "${activeSheet}" kosong.`);
+  }
+
+  const ref = XLSX.utils.decode_range(ws['!ref']);
+  const minR = ref.s.r;
+  const maxR = Math.min(ref.e.r, ref.s.r + 20000);
+  const minC = ref.s.c;
+  const maxC = Math.min(ref.e.c, ref.s.c + 150);
+  const wsMerges: XLSX.Range[] = Array.isArray(ws['!merges']) ? ws['!merges'] : [];
+
+  const findMergeAt = (r: number, c: number): XLSX.Range | undefined => {
+    return wsMerges.find(m => r >= m.s.r && r <= m.e.r && c >= m.s.c && c <= m.e.c);
+  };
+
+  const readCellWithMerge = (r: number, c: number): string => {
+    const m = findMergeAt(r, c);
+    if (m) return readExcelCellString(ws, m.s.r, m.s.c);
+    return readExcelCellString(ws, r, c);
+  };
+
+  // Cari baris dan kolom yang benar-benar terisi agar trailing sel kosong tidak ikut terbaca
+  const rowNonEmptyCounts = new Map<number, number>();
+  const colHasContent = new Set<number>();
+
+  for (let r = minR; r <= maxR; r++) {
+    let rowCount = 0;
+    for (let c = minC; c <= maxC; c++) {
+      const val = readExcelCellString(ws, r, c);
+      if (val !== '') {
+        rowCount++;
+        colHasContent.add(c);
+      }
+    }
+    if (rowCount > 0) {
+      rowNonEmptyCounts.set(r, rowCount);
+    }
+  }
+
+  // Sertakan juga kolom yang termasuk rentang merge horizontal pada baris terisi
+  for (const m of wsMerges) {
+    if (m.s.r >= minR && m.s.r <= maxR && readExcelCellString(ws, m.s.r, m.s.c) !== '') {
+      for (let c = Math.max(minC, m.s.c); c <= Math.min(maxC, m.e.c); c++) {
+        colHasContent.add(c);
+      }
+    }
+  }
+
+  if (rowNonEmptyCounts.size === 0 || colHasContent.size === 0) {
+    throw new Error(`Worksheet "${activeSheet}" tidak berisi data tabel.`);
+  }
+
+  const candidateCols = Array.from(colHasContent).sort((a, b) => a - b);
+  const nonEmptyRows = Array.from(rowNonEmptyCounts.keys()).sort((a, b) => a - b);
+
+  // Deteksi baris awal header (0-based h0)
+  let h0 = nonEmptyRows[0];
+  if (typeof options.headerStartRow === 'number' && !isNaN(options.headerStartRow) && options.headerStartRow >= 1) {
+    h0 = Math.max(minR, Math.min(maxR, Math.floor(options.headerStartRow) - 1));
+  } else {
+    // Jika 1..4 baris paling atas merupakan judul laporan (hanya 1 nilai & tidak vertikal-merge ke header kolom di bawahnya), lewati ke baris tabel sebenarnya
+    for (let i = 0; i < Math.min(nonEmptyRows.length - 1, 5); i++) {
+      const rCand = nonEmptyRows[i];
+      const nextR = nonEmptyRows[i + 1];
+      const countCur = rowNonEmptyCounts.get(rCand) || 0;
+      const countNext = rowNonEmptyCounts.get(nextR) || 0;
+      const hasVerticalMergeAcross = wsMerges.some(m => m.s.r === rCand && m.e.r >= rCand + 1);
+      if (!hasVerticalMergeAcross && countCur === 1 && countNext >= 2 && candidateCols.length >= 2) {
+        h0 = nextR;
+      } else {
+        break;
+      }
+    }
+  }
+
+  // Deteksi apakah header 1 baris atau 2 baris (Header Induk + Sub-Kolom)
+  let hCount = 1;
+  if (options.headerRowCount === 1 || options.headerRowCount === 2) {
+    hCount = options.headerRowCount;
+  } else if (h0 + 1 <= maxR) {
+    const hasHeaderMerge = wsMerges.some(m => {
+      if (m.s.r !== h0) return false;
+      const verticalTwoRow = m.e.r === h0 + 1;
+      const horizontalGroupWithSub = m.e.r === h0 && m.e.c > m.s.c && (() => {
+        for (let c = m.s.c; c <= m.e.c; c++) {
+          if (readExcelCellString(ws, h0 + 1, c) !== '') return true;
+        }
+        return false;
+      })();
+      return verticalTwoRow || horizontalGroupWithSub;
+    });
+    if (hasHeaderMerge) hCount = 2;
+  }
+
+  const dataStartRow = h0 + hCount;
+
+  // Cek apakah kolom pertama adalah kolom nomor urut ("No")
+  const firstCol = candidateCols[0];
+  const firstHeaderRaw = (
+    hCount === 2
+      ? (readCellWithMerge(h0, firstCol) || readCellWithMerge(h0 + 1, firstCol))
+      : readCellWithMerge(h0, firstCol)
+  ).trim().toLowerCase();
+
+  let autoSkipNo = false;
+  if (candidateCols.length > 1 && /^(no\.?|#)$/.test(firstHeaderRaw)) {
+    let checked = 0;
+    let numericLike = 0;
+    for (let r = dataStartRow; r <= Math.min(maxR, dataStartRow + 15); r++) {
+      const v = readExcelCellString(ws, r, firstCol);
+      if (!v) continue;
+      checked++;
+      if (/^\d+\.?$/.test(v)) numericLike++;
+    }
+    if (checked === 0 || numericLike / checked >= 0.7) {
+      autoSkipNo = true;
+    }
+  }
+
+  const skipNoColumn = typeof options.skipNoColumn === 'boolean' ? options.skipNoColumn : autoSkipNo;
+  const activeCols = (skipNoColumn && candidateCols.length > 1) ? candidateCols.slice(1) : candidateCols;
+
+  // Bangun definisi kolom SmartSheet
+  const baseTs = Date.now();
+  const excelColToColIdx = new Map<number, number>();
+  const columns: any[] = activeCols.map((excelC, idx) => {
+    excelColToColIdx.set(excelC, idx);
+    let colName = '';
+    let groupName = '';
+
+    if (hCount === 2) {
+      const mTop = findMergeAt(h0, excelC);
+      const topVal = readCellWithMerge(h0, excelC);
+      const botVal = readCellWithMerge(h0 + 1, excelC);
+
+      if (mTop && mTop.s.r <= h0 && mTop.e.r >= h0 + 1) {
+        // Standalone header digabung vertikal (rowspan 2)
+        colName = topVal || botVal;
+        groupName = '';
+      } else if (mTop && mTop.e.c > mTop.s.c) {
+        // Header induk + sub-kolom
+        groupName = topVal;
+        colName = botVal || topVal;
+      } else if (topVal && botVal && topVal !== botVal) {
+        groupName = topVal;
+        colName = botVal;
+      } else {
+        colName = topVal || botVal;
+      }
+    } else {
+      colName = readCellWithMerge(h0, excelC);
+    }
+
+    const cleanName = (colName || '').trim() || `Kolom ${idx + 1}`;
+    const cleanGroup = (groupName || '').trim();
+    const isNip = /\bnip\b/i.test(cleanName);
+
+    const colDef: any = {
+      id: `col_${baseTs}_${idx}`,
+      name: cleanName,
+      type: isNip ? 'nip' : 'text',
+      width: Math.min(Math.max(cleanName.length * 9 + 44, isNip ? 190 : 150), 340),
+      options: [],
+      isLocked: false,
+      isCredential: false,
+      requiresAuth: false,
+      isMasked: false,
+      isHidden: false,
+      isFrozen: false
+    };
+    if (cleanGroup) {
+      colDef.groupName = cleanGroup;
+    }
+    return colDef;
+  });
+
+  // Tentukan baris data terakhir yang masih memiliki isi atau merge badan tabel
+  let lastDataRow = dataStartRow - 1;
+  for (let r = dataStartRow; r <= maxR; r++) {
+    let hasData = false;
+    for (const c of activeCols) {
+      if (readExcelCellString(ws, r, c) !== '') {
+        hasData = true;
+        break;
+      }
+    }
+    if (hasData) {
+      lastDataRow = r;
+    }
+  }
+  for (const m of wsMerges) {
+    if (m.s.r >= dataStartRow && m.s.r <= maxR) {
+      const touchesActiveCol = activeCols.some(c => c >= m.s.c && c <= m.e.c);
+      if (touchesActiveCol && readExcelCellString(ws, m.s.r, m.s.c) !== '') {
+        lastDataRow = Math.max(lastDataRow, Math.min(maxR, m.e.r));
+      }
+    }
+  }
+
+  // Ekstrak seluruh baris data serta hitung lebar kolom optimal dari sampel
+  const maxCharByCol = columns.map(c => (c.name || '').length);
+  const rowsData: Record<string, any>[] = [];
+  for (let r = dataStartRow; r <= lastDataRow; r++) {
+    const rowObj: Record<string, any> = {};
+    for (let idx = 0; idx < activeCols.length; idx++) {
+      const excelC = activeCols[idx];
+      const val = readExcelCellString(ws, r, excelC);
+      if (val !== '') {
+        rowObj[columns[idx].id] = val;
+        if (r - dataStartRow < 100 && val.length > maxCharByCol[idx]) {
+          maxCharByCol[idx] = val.length;
+        }
+      }
+    }
+    rowsData.push(rowObj);
+  }
+
+  columns.forEach((col, idx) => {
+    col.width = Math.min(Math.max(maxCharByCol[idx] * 8 + 44, col.type === 'nip' ? 190 : 140), 360);
+  });
+
+  // Ekstrak merge sel pada badan tabel (untuk diterjemahkan setelah Row ID tercipta di DB)
+  const bodyMerges: Array<{ anchorDataIdx: number; anchorColId: string; rowSpan: number; colSpan: number }> = [];
+  for (const m of wsMerges) {
+    if (m.s.r < dataStartRow || m.s.r > lastDataRow) continue;
+    const mappedColIndices: number[] = [];
+    for (let c = m.s.c; c <= m.e.c; c++) {
+      const newIdx = excelColToColIdx.get(c);
+      if (newIdx !== undefined) mappedColIndices.push(newIdx);
+    }
+    if (mappedColIndices.length === 0) continue;
+
+    const firstNewCol = mappedColIndices[0];
+    const lastNewCol = mappedColIndices[mappedColIndices.length - 1];
+    const cSpan = lastNewCol - firstNewCol + 1;
+    const endRow = Math.min(lastDataRow, m.e.r);
+    const rSpan = endRow - m.s.r + 1;
+
+    if (rSpan > 1 || cSpan > 1) {
+      bodyMerges.push({
+        anchorDataIdx: m.s.r - dataStartRow,
+        anchorColId: columns[firstNewCol].id,
+        rowSpan: rSpan,
+        colSpan: cSpan
+      });
+    }
+  }
+
+  return {
+    sheetNames,
+    activeSheet,
+    detectedSettings: {
+      headerStartRow: h0 + 1,
+      headerRowCount: hCount,
+      skipNoColumn
+    },
+    columns,
+    rowsData,
+    bodyMerges,
+    totalRawRows: nonEmptyRows.length
+  };
 }
 
 export const smartSheetController = {
@@ -463,12 +784,13 @@ export const smartSheetController = {
         return res.redirect(301, `/s/${sheet.slug}${querySuffix}`);
       }
 
-      // Default Sort: Jika ada kolom unit kerja, urutkan berdasarkan Unit Kerja dulu, lalu Pegawai
+      // Default Sort: Jika ada kolom unit kerja dan tidak ada merge vertikal antar baris, urutkan berdasarkan Unit Kerja dulu, lalu Pegawai
       const columns = (sheet.columns as any[]) || [];
+      const hasRowMerges = Array.isArray((sheet as any).mergedCells) && (sheet as any).mergedCells.some((m: any) => Number(m.rowSpan) > 1);
       const unitCol = columns.find(c => c.id === 'c_unit' || (c.name && c.name.toLowerCase().includes('unit')));
       const pegawaiCol = columns.find(c => c.id === 'c_nama' || (c.name && (c.name.toLowerCase().includes('nama') || c.name.toLowerCase().includes('pegawai'))));
 
-      if (unitCol) {
+      if (unitCol && !hasRowMerges) {
         sheet.rows.sort((a, b) => {
           const dataA = (a.data as any) || {};
           const dataB = (b.data as any) || {};
@@ -1029,6 +1351,213 @@ export const smartSheetController = {
     }
   },
 
+  // 7b. Preview Upload File Excel (.xlsx / .xls / .csv)
+  previewExcelImport: async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).session?.user;
+      if (user?.role !== 'SUPER_ADMIN') {
+        return res.status(403).json({ success: false, message: 'Hanya Super Admin yang diizinkan mengunggah Excel.' });
+      }
+
+      const file = (req as any).file;
+      if (!file || !file.buffer) {
+        return res.status(400).json({ success: false, message: 'Pilih file Excel (.xlsx, .xls, atau .csv) terlebih dahulu.' });
+      }
+
+      const sheetName = typeof req.body.sheetName === 'string' && req.body.sheetName.trim() ? req.body.sheetName.trim() : undefined;
+      const rawStartRow = parseInt(String(req.body.headerStartRow || ''), 10);
+      const headerStartRow = !isNaN(rawStartRow) && rawStartRow >= 1 ? rawStartRow : 'auto';
+      const rawHeaderRows = parseInt(String(req.body.headerRowCount || ''), 10);
+      const headerRowCount = (rawHeaderRows === 1 || rawHeaderRows === 2) ? rawHeaderRows : 'auto';
+      const skipNoColumn = req.body.skipNoColumn === 'true'
+        ? true
+        : req.body.skipNoColumn === 'false'
+          ? false
+          : 'auto';
+
+      const parsed = parseExcelWorkbookToSmartSheet(file.buffer, {
+        sheetName,
+        headerStartRow,
+        headerRowCount,
+        skipNoColumn
+      });
+
+      const previewRows = parsed.rowsData.slice(0, 8).map((rowObj, idx) => ({
+        rowNumber: idx + 1,
+        values: parsed.columns.map(c => rowObj[c.id] || '')
+      }));
+
+      res.json({
+        success: true,
+        sheetNames: parsed.sheetNames,
+        activeSheet: parsed.activeSheet,
+        detectedSettings: parsed.detectedSettings,
+        colCount: parsed.columns.length,
+        rowCount: parsed.rowsData.length,
+        mergeCount: parsed.bodyMerges.length,
+        columnsPreview: parsed.columns.map(c => ({
+          id: c.id,
+          name: c.name,
+          groupName: c.groupName || '',
+          type: c.type
+        })),
+        rowsPreview: previewRows
+      });
+    } catch (error: any) {
+      console.error('[smartSheetController.previewExcelImport] Error:', error);
+      res.status(400).json({ success: false, message: error.message || 'Gagal membaca file Excel' });
+    }
+  },
+
+  // 7c. Upload & Gantikan Seluruh Tabel dengan Data dari File Excel
+  importExcel: async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).session?.user;
+      if (user?.role !== 'SUPER_ADMIN') {
+        return res.status(403).json({ success: false, message: 'Hanya Super Admin yang diizinkan mengganti tabel dari Excel.' });
+      }
+
+      const { id } = req.params;
+      const file = (req as any).file;
+      if (!file || !file.buffer) {
+        return res.status(400).json({ success: false, message: 'File Excel tidak ditemukan.' });
+      }
+
+      const sheet = await prisma.smartSheet.findUnique({
+        where: { id },
+        include: { rows: { orderBy: { rowIndex: 'asc' } } }
+      });
+      if (!sheet) {
+        return res.status(404).json({ success: false, message: 'Spreadsheet tidak ditemukan' });
+      }
+      if (sheet.status === 'CLOSED') {
+        return res.status(403).json({
+          success: false,
+          message: 'Spreadsheet ini sedang DITUTUP. Buka kembali spreadsheet terlebih dahulu sebelum mengunggah Excel.'
+        });
+      }
+
+      const sheetName = typeof req.body.sheetName === 'string' && req.body.sheetName.trim() ? req.body.sheetName.trim() : undefined;
+      const rawStartRow = parseInt(String(req.body.headerStartRow || ''), 10);
+      const headerStartRow = !isNaN(rawStartRow) && rawStartRow >= 1 ? rawStartRow : 'auto';
+      const rawHeaderRows = parseInt(String(req.body.headerRowCount || ''), 10);
+      const headerRowCount = (rawHeaderRows === 1 || rawHeaderRows === 2) ? rawHeaderRows : 'auto';
+      const skipNoColumn = req.body.skipNoColumn === 'true'
+        ? true
+        : req.body.skipNoColumn === 'false'
+          ? false
+          : 'auto';
+
+      const parsed = parseExcelWorkbookToSmartSheet(file.buffer, {
+        sheetName,
+        headerStartRow,
+        headerRowCount,
+        skipNoColumn
+      });
+
+      // 1. Simpan safety snapshot ke Riwayat Versi sebelum seluruh tabel diganti
+      const now = new Date();
+      try {
+        await prisma.smartSheetVersion.create({
+          data: {
+            sheetId: sheet.id,
+            label: `Sebelum Upload Excel (${now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })})`,
+            description: `Backup otomatis (${sheet.rows.length} baris) sebelum digantikan oleh "${file.originalname}"`,
+            rowCount: sheet.rows.length,
+            columnsSnapshot: sheet.columns as any,
+            rowsSnapshot: sheet.rows.map(r => ({ id: r.id, rowIndex: r.rowIndex, data: r.data })),
+            createdBy: user?.namaLengkap || 'Sistem (Safety Backup)'
+          }
+        });
+      } catch (snapErr) {
+        console.warn('[smartSheetController.importExcel] Safety backup skipped:', snapErr);
+      }
+
+      // 2. Hapus seluruh baris lama dan buat baris baru secara atomik
+      const updatedByName = user?.namaLengkap || 'Super Admin';
+      const result = await prisma.$transaction(async (tx) => {
+        await tx.smartSheetRow.deleteMany({
+          where: { sheetId: sheet.id }
+        });
+
+        if (parsed.rowsData.length > 0) {
+          const CHUNK_SIZE = 1000;
+          for (let offset = 0; offset < parsed.rowsData.length; offset += CHUNK_SIZE) {
+            const slice = parsed.rowsData.slice(offset, offset + CHUNK_SIZE);
+            await tx.smartSheetRow.createMany({
+              data: slice.map((data, idx) => ({
+                sheetId: sheet.id,
+                rowIndex: offset + idx,
+                data,
+                lastUpdatedBy: updatedByName
+              }))
+            });
+          }
+        }
+
+        const insertedRows = await tx.smartSheetRow.findMany({
+          where: { sheetId: sheet.id },
+          orderBy: { rowIndex: 'asc' },
+          select: { id: true, rowIndex: true, data: true }
+        });
+
+        let cleanMerges: any[] = [];
+        if (parsed.bodyMerges.length > 0 && insertedRows.length > 0) {
+          const idxToRowId = new Map<number, string>();
+          insertedRows.forEach(r => idxToRowId.set(r.rowIndex, r.id));
+
+          cleanMerges = parsed.bodyMerges
+            .map(m => {
+              const anchorRowId = idxToRowId.get(m.anchorDataIdx);
+              if (!anchorRowId) return null;
+              return {
+                id: `m_${anchorRowId}_${m.anchorColId}`,
+                anchorRowId,
+                anchorColId: m.anchorColId,
+                rowSpan: m.rowSpan,
+                colSpan: m.colSpan
+              };
+            })
+            .filter(Boolean);
+        }
+
+        await tx.smartSheet.update({
+          where: { id: sheet.id },
+          data: {
+            columns: parsed.columns,
+            mergedCells: cleanMerges
+          }
+        });
+
+        return { insertedRows, cleanMerges };
+      });
+
+      // 3. Broadcast perubahan penuh ke tab/pengguna lain via Socket.IO
+      try {
+        broadcastFullSheetSync(
+          sheet.id,
+          parsed.columns,
+          result.insertedRows,
+          result.cleanMerges,
+          updatedByName
+        );
+      } catch (sockErr) {
+        console.warn('[smartSheetController.importExcel] Socket sync warning:', sockErr);
+      }
+
+      res.json({
+        success: true,
+        colCount: parsed.columns.length,
+        rowCount: result.insertedRows.length,
+        mergeCount: result.cleanMerges.length,
+        message: `Tabel berhasil digantikan dengan ${parsed.columns.length} kolom dan ${result.insertedRows.length} baris dari Excel.`
+      });
+    } catch (error: any) {
+      console.error('[smartSheetController.importExcel] Error:', error);
+      res.status(400).json({ success: false, message: error.message || 'Gagal mengimpor data dari Excel' });
+    }
+  },
+
   // 7. Export SmartSheet to Excel (.xlsx) for Admin
   exportXlsx: async (req: Request, res: Response) => {
     try {
@@ -1058,11 +1587,12 @@ export const smartSheetController = {
 
       const columns = ((sheet.columns as any[]) || []).filter(c => c && c.id);
 
-      // Default Sort: Jika ada kolom unit kerja, urutkan sama seperti di grid view
+      // Default Sort: Jika ada kolom unit kerja dan tidak ada merge vertikal antar baris, urutkan sama seperti di grid view
+      const hasRowMerges = Array.isArray((sheet as any).mergedCells) && (sheet as any).mergedCells.some((m: any) => Number(m.rowSpan) > 1);
       const unitCol = columns.find(c => c.id === 'c_unit' || (c.name && c.name.toLowerCase().includes('unit')));
       const pegawaiCol = columns.find(c => c.id === 'c_nama' || (c.name && (c.name.toLowerCase().includes('nama') || c.name.toLowerCase().includes('pegawai'))));
 
-      if (unitCol) {
+      if (unitCol && !hasRowMerges) {
         sheet.rows.sort((a, b) => {
           const dataA = (a.data as any) || {};
           const dataB = (b.data as any) || {};

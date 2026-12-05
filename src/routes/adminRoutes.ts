@@ -66,6 +66,19 @@ const memoryUpload = multer({
   limits: { fileSize: 1 * 1024 * 1024 } // 1MB
 });
 
+const smartSheetExcelUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024 }, // 20MB for Excel / CSV table replacement
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (['.xlsx', '.xls', '.csv'].includes(ext)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Format file harus .xlsx, .xls, atau .csv'));
+    }
+  }
+});
+
 // Sheet cell file upload (up to 50MB ceiling)
 const sheetCellUpload = multer({
   storage: multer.diskStorage({
@@ -254,6 +267,8 @@ router.post('/smart-sheets/:id/save', requireMenuAccess('forms'), smartSheetCont
 router.post('/smart-sheets/:id/upload-cell', requireMenuAccess('forms'), sheetCellUpload.single('file'), smartSheetController.uploadCellFile);
 router.post('/smart-sheets/:id/rename-cell-file', requireMenuAccess('forms'), smartSheetController.renameCellFile);
 router.post('/smart-sheets/:id/import', requireMenuAccess('forms'), smartSheetController.importData);
+router.post('/smart-sheets/:id/import-excel/preview', requireMenuAccess('forms'), smartSheetExcelUpload.single('file'), smartSheetController.previewExcelImport);
+router.post('/smart-sheets/:id/import-excel', requireMenuAccess('forms'), smartSheetExcelUpload.single('file'), smartSheetController.importExcel);
 router.get('/smart-sheets/:id/export', requireMenuAccess('forms'), smartSheetController.exportXlsx);
 router.get('/smart-sheets/:id/versions', requireMenuAccess('forms'), smartSheetController.listVersions);
 router.get('/smart-sheets/:id/versions/:versionId', requireMenuAccess('forms'), smartSheetController.getVersionDetail);
