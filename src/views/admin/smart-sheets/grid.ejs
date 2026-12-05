@@ -556,6 +556,28 @@
         <span x-text="isFitWindow ? 'Paskan Layar' : 'Lebar Bebas'"></span>
       </button>
 
+      <!-- Undo / Redo Controls (Admin & Publik saat sheet aktif) -->
+      <template x-if="!isClosed">
+        <div class="inline-flex items-center rounded-lg border border-slate-300 bg-white overflow-hidden shadow-2xs shrink-0">
+          <button type="button"
+                  @click="undoGrid()"
+                  :disabled="!canUndo"
+                  :class="canUndo ? 'text-slate-800 hover:bg-slate-100 cursor-pointer' : 'text-slate-300 cursor-not-allowed'"
+                  class="h-8 px-2 inline-flex items-center justify-center transition border-r border-slate-200"
+                  title="Urungkan (Ctrl+Z)">
+            <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+          </button>
+          <button type="button"
+                  @click="redoGrid()"
+                  :disabled="!canRedo"
+                  :class="canRedo ? 'text-slate-800 hover:bg-slate-100 cursor-pointer' : 'text-slate-300 cursor-not-allowed'"
+                  class="h-8 px-2 inline-flex items-center justify-center transition"
+                  title="Ulangi (Ctrl+Y)">
+            <i data-lucide="redo-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </template>
+
       <!-- GROUP B: Struktur & Pengaturan Tabel (Khusus SuperAdmin) -->
       <template x-if="isSuperAdmin">
         <div class="flex items-center gap-1.5 flex-wrap">
@@ -1019,7 +1041,7 @@
                             <input type="text" 
                                    :data-cell-input="`${row.id}:${col.id}`"
                                    x-model="row.data[col.id]" 
-                                   @focus="editingCellId = `${row.id}:${col.id}`"
+                                   @focus="editingCellId = `${row.id}:${col.id}`; startCellHistory(row, col.id);"
                                    @input="onCellInput(row, col.id)" 
                                    @blur="if(editingCellId === `${row.id}:${col.id}`) editingCellId = null; onCellBlur(row, col.id); saveImmediately()"
                                    @keydown.enter.prevent="finishCellEdit(rowIdx, colIdx, 1, 0)"
@@ -1043,8 +1065,9 @@
                                @click="if(!isClosed && !canEditCell(row, col) && hasCredentialLock && !isRowUnlocked(row)) openRowAuthModal(row)">
                             <div class="relative w-full flex items-center">
                               <select x-model="row.data[col.id]" 
-                                      @change="onCellInput(row, col.id); saveImmediately(); activeSelectCellKey = null;" 
-                                      @blur="if(activeSelectCellKey === `${row.id}:${col.id}`) activeSelectCellKey = null"
+                                      @focus="startSelectHistory(row, col.id)"
+                                      @change="commitSelectHistory(row, col.id); onCellInput(row, col.id); saveImmediately(); activeSelectCellKey = null;" 
+                                      @blur="if(activeSelectCellKey === `${row.id}:${col.id}`) activeSelectCellKey = null; clearSelectHistory();"
                                       class="cell-input !h-7 !py-0.5 !px-2 !pr-5 rounded-md border text-xs font-semibold appearance-none outline-none transition-all truncate" 
                                       :style="getOptionChipStyle(col, row.data[col.id])"
                                       :disabled="!canEditCell(row, col)"
@@ -3377,6 +3400,7 @@
           if (col.type !== 'text' && col.type !== 'nip') return;
 
           if (replaceChar !== null) {
+            this.startCellHistory(row, col.id);
             if (!row.data) row.data = {};
             row.data[col.id] = replaceChar;
             this.onCellInput(row, col.id);
@@ -3694,6 +3718,8 @@
           let cleared = 0;
           let skippedFile = 0;
 
+          const undoChanges = [];
+
           if (rng) {
             for (let r = rng.minRow; r <= rng.maxRow; r++) {
               const rowObj = this.paginatedRows[r];
@@ -3707,7 +3733,9 @@
                 }
                 if (!this.canEditCell(rowObj, colObj)) continue;
                 if (!rowObj.data) rowObj.data = {};
-                if ((rowObj.data[colObj.id] || '') !== '') {
+                const prevVal = rowObj.data[colObj.id] ?? '';
+                if (String(prevVal) !== '') {
+                  undoChanges.push({ rowId: rowObj.id, colId: colObj.id, before: String(prevVal), after: '' });
                   rowObj.data[colObj.id] = '';
                   this.dirtyRowIds.add(rowObj.id);
                   if (this.socket && this.socketConnected) {
@@ -3734,7 +3762,9 @@
                 }
                 if (!this.canEditCell(rowObj, colObj)) return;
                 if (!rowObj.data) rowObj.data = {};
-                if ((rowObj.data[colObj.id] || '') !== '') {
+                const prevVal = rowObj.data[colObj.id] ?? '';
+                if (String(prevVal) !== '') {
+                  undoChanges.push({ rowId: rowObj.id, colId: colObj.id, before: String(prevVal), after: '' });
                   rowObj.data[colObj.id] = '';
                   this.dirtyRowIds.add(rowObj.id);
                   cleared++;
@@ -3751,7 +3781,9 @@
                 }
                 if (!this.canEditCell(rowObj, colObj)) return;
                 if (!rowObj.data) rowObj.data = {};
-                if ((rowObj.data[colObj.id] || '') !== '') {
+                const prevVal = rowObj.data[colObj.id] ?? '';
+                if (String(prevVal) !== '') {
+                  undoChanges.push({ rowId: rowObj.id, colId: colObj.id, before: String(prevVal), after: '' });
                   rowObj.data[colObj.id] = '';
                   this.dirtyRowIds.add(rowObj.id);
                   cleared++;
@@ -3763,6 +3795,7 @@
           }
 
           if (cleared > 0) {
+            this.pushUndoEntry(silent ? 'Potong Sel' : 'Hapus Sel', undoChanges);
             this.saveImmediately();
             if (!silent) this.showClipboardToast(`Dikosongkan ${cleared} sel`);
           } else if (!silent && skippedFile > 0) {
@@ -3830,6 +3863,7 @@
           let skippedCount = 0;
           let maxAffectedRow = rng.minRow;
           let maxAffectedCol = rng.minCol;
+          const undoChanges = [];
 
           for (let dr = 0; dr < targetRowSpan; dr++) {
             const targetR = rng.minRow + dr;
@@ -3858,6 +3892,10 @@
               }
 
               if (!rowObj.data) rowObj.data = {};
+              const prevVal = String(rowObj.data[colObj.id] ?? '');
+              if (prevVal !== val) {
+                undoChanges.push({ rowId: rowObj.id, colId: colObj.id, before: prevVal, after: val });
+              }
               rowObj.data[colObj.id] = val;
               this.dirtyRowIds.add(rowObj.id);
               updatedCount++;
@@ -3877,6 +3915,9 @@
           }
 
           if (updatedCount > 0) {
+            if (undoChanges.length > 0) {
+              this.pushUndoEntry('Tempel Data', undoChanges);
+            }
             if (this.cellSelectionRange) {
               this.cellSelAnchor = { rowIdx: rng.minRow, colIdx: rng.minCol };
               this.cellSelFocus = { rowIdx: maxAffectedRow, colIdx: maxAffectedCol };
@@ -4435,16 +4476,24 @@
           if (!confirm(`Kosongkan semua isi data pada ${count} baris terpilih? (Baris tidak dihapus, hanya isinya yang dikosongkan).`)) return;
 
           const selectedIds = new Set(Object.keys(this.selectedRowMap));
+          const undoChanges = [];
           this.rows.forEach(r => {
             if (selectedIds.has(r.id)) {
               this.sheetData.columns.forEach(c => {
                 if (this.canEditCell(r, c)) {
-                  r.data[c.id] = '';
+                  const prevVal = String(r.data?.[c.id] ?? '');
+                  if (prevVal !== '') {
+                    undoChanges.push({ rowId: r.id, colId: c.id, before: prevVal, after: '' });
+                    r.data[c.id] = '';
+                  }
                 }
               });
               this.dirtyRowIds.add(r.id);
             }
           });
+          if (undoChanges.length > 0) {
+            this.pushUndoEntry('Kosongkan Baris', undoChanges);
+          }
 
           this.saveImmediately();
           this.emitRowsSync();
@@ -4513,19 +4562,27 @@
           if (!confirm(`Kosongkan semua data pada ${count} kolom terpilih untuk seluruh baris?`)) return;
 
           const colIdsToClear = new Set(Object.keys(this.selectedColMap));
+          const undoChanges = [];
           this.rows.forEach(r => {
             if (r.data) {
               let rowModified = false;
               colIdsToClear.forEach(cid => {
                 const col = this.sheetData.columns.find(c => c.id === cid);
                 if (!col || this.canEditCell(r, col)) {
-                  r.data[cid] = '';
-                  rowModified = true;
+                  const prevVal = String(r.data[cid] ?? '');
+                  if (prevVal !== '') {
+                    undoChanges.push({ rowId: r.id, colId: cid, before: prevVal, after: '' });
+                    r.data[cid] = '';
+                    rowModified = true;
+                  }
                 }
               });
               if (rowModified) this.dirtyRowIds.add(r.id);
             }
           });
+          if (undoChanges.length > 0) {
+            this.pushUndoEntry('Kosongkan Kolom', undoChanges);
+          }
           this.saveImmediately();
           this.$nextTick(() => { if (window.lucide) window.lucide.createIcons(); });
         },
@@ -4534,12 +4591,20 @@
           const col = this.sheetData.columns.find(c => c.id === colId);
           if (!col) return;
           if (!confirm(`Kosongkan semua data pada kolom "${col.name}" untuk seluruh baris?`)) return;
+          const undoChanges = [];
           this.rows.forEach(r => {
             if (r.data && this.canEditCell(r, col)) {
-              r.data[colId] = '';
-              this.dirtyRowIds.add(r.id);
+              const prevVal = String(r.data[colId] ?? '');
+              if (prevVal !== '') {
+                undoChanges.push({ rowId: r.id, colId, before: prevVal, after: '' });
+                r.data[colId] = '';
+                this.dirtyRowIds.add(r.id);
+              }
             }
           });
+          if (undoChanges.length > 0) {
+            this.pushUndoEntry(`Kosongkan ${col.name}`, undoChanges);
+          }
           this.closeHeaderMenu();
           this.saveImmediately();
           this.$nextTick(() => { if (window.lucide) window.lucide.createIcons(); });
@@ -4566,13 +4631,23 @@
 
           const selectedIds = new Set(Object.keys(this.selectedRowMap));
           let count = 0;
+          const undoChanges = [];
+          const nextVal = String(this.bulkEditValue ?? '');
           this.rows.forEach(r => {
             if (selectedIds.has(r.id) && this.canEditCell(r, col)) {
+              if (!r.data) r.data = {};
+              const prevVal = String(r.data[col.id] ?? '');
+              if (prevVal !== nextVal) {
+                undoChanges.push({ rowId: r.id, colId: col.id, before: prevVal, after: nextVal });
+              }
               r.data[col.id] = this.bulkEditValue;
               this.dirtyRowIds.add(r.id);
               count++;
             }
           });
+          if (undoChanges.length > 0) {
+            this.pushUndoEntry('Isi Massal', undoChanges);
+          }
 
           this.showBulkEditModal = false;
           this.saveImmediately();
@@ -5746,6 +5821,23 @@
             }
 
             if (!this.isGridControlContext(e)) return;
+            if ((e.ctrlKey || e.metaKey) && !this.isClosed) {
+              const lowerKey = (e.key || '').toLowerCase();
+              if (lowerKey === 'z') {
+                e.preventDefault();
+                if (e.shiftKey) {
+                  this.redoGrid();
+                } else {
+                  this.undoGrid();
+                }
+                return;
+              }
+              if (lowerKey === 'y' && !e.shiftKey) {
+                e.preventDefault();
+                this.redoGrid();
+                return;
+              }
+            }
             if ((e.key === 'Delete' || e.key === 'Backspace') && !this.isClosed && !this.cellSelectionRange && (this.selectedRowCount > 0 || this.selectedColCount > 0)) {
               e.preventDefault();
               this.clearSelectedCells();
@@ -5916,6 +6008,152 @@
           });
         },
 
+        // ==========================================
+        // UNDO / REDO HISTORY STACK (Session Cells)
+        // ==========================================
+        undoStack: [],
+        redoStack: [],
+        pendingCellEditOrigin: null,
+        pendingSelectOrigin: null,
+        isApplyingHistory: false,
+
+        get canUndo() {
+          return !this.isClosed && this.undoStack.length > 0;
+        },
+
+        get canRedo() {
+          return !this.isClosed && this.redoStack.length > 0;
+        },
+
+        startCellHistory(row, colId) {
+          if (!row || !colId || this.isApplyingHistory) return;
+          if (this.pendingCellEditOrigin && this.pendingCellEditOrigin.rowId === row.id && this.pendingCellEditOrigin.colId === colId) {
+            return;
+          }
+          this.pendingCellEditOrigin = {
+            rowId: row.id,
+            colId,
+            initialValue: String(row.data?.[colId] ?? '')
+          };
+        },
+
+        commitCellHistory(row, colId) {
+          if (!this.pendingCellEditOrigin || this.isApplyingHistory) return;
+          if (row && colId && (this.pendingCellEditOrigin.rowId !== row.id || this.pendingCellEditOrigin.colId !== colId)) {
+            return;
+          }
+          const targetRow = row || this.rows.find(r => r.id === this.pendingCellEditOrigin.rowId);
+          const targetColId = colId || this.pendingCellEditOrigin.colId;
+          const before = this.pendingCellEditOrigin.initialValue;
+          const after = String(targetRow?.data?.[targetColId] ?? '');
+          this.pendingCellEditOrigin = null;
+          if (targetRow && before !== after) {
+            this.pushUndoEntry('Edit Sel', [{ rowId: targetRow.id, colId: targetColId, before, after }]);
+          }
+        },
+
+        startSelectHistory(row, colId) {
+          if (!row || !colId || this.isApplyingHistory) return;
+          this.pendingSelectOrigin = {
+            rowId: row.id,
+            colId,
+            initialValue: String(row.data?.[colId] ?? '')
+          };
+        },
+
+        commitSelectHistory(row, colId) {
+          if (!row || !colId || this.isApplyingHistory) return;
+          const before = (this.pendingSelectOrigin && this.pendingSelectOrigin.rowId === row.id && this.pendingSelectOrigin.colId === colId)
+            ? this.pendingSelectOrigin.initialValue
+            : '';
+          const after = String(row.data?.[colId] ?? '');
+          if (before !== after) {
+            this.pushUndoEntry('Dropdown', [{ rowId: row.id, colId, before, after }]);
+          }
+          this.pendingSelectOrigin = { rowId: row.id, colId, initialValue: after };
+        },
+
+        clearSelectHistory() {
+          this.pendingSelectOrigin = null;
+        },
+
+        pushUndoEntry(label, changes) {
+          if (this.isApplyingHistory || !Array.isArray(changes) || changes.length === 0) return;
+          this.undoStack.push({ label: label || 'Perubahan', changes });
+          if (this.undoStack.length > 80) {
+            this.undoStack.shift();
+          }
+          this.redoStack = [];
+        },
+
+        applyHistoryEntry(entry, direction) {
+          if (!entry || !Array.isArray(entry.changes) || this.isClosed) return 0;
+          this.isApplyingHistory = true;
+          let applied = 0;
+          const touchedCells = [];
+          try {
+            const colMap = new Map((this.sheetData.columns || []).map(c => [c.id, c]));
+            for (const ch of entry.changes) {
+              const row = this.rows.find(r => r.id === ch.rowId);
+              const col = colMap.get(ch.colId);
+              if (!row || !col || !this.canEditCell(row, col)) continue;
+              if (!row.data) row.data = {};
+              const nextVal = direction === 'undo' ? ch.before : ch.after;
+              row.data[ch.colId] = nextVal;
+              this.dirtyRowIds.add(row.id);
+              applied++;
+              touchedCells.push({ rowId: row.id, colId: ch.colId, value: nextVal });
+            }
+
+            if (applied > 0) {
+              if (this.socket && this.socketConnected) {
+                if (touchedCells.length <= 35) {
+                  for (const item of touchedCells) {
+                    this.socket.emit('sheet:cell-update', {
+                      sheetId: this.sheetData.id,
+                      rowId: item.rowId,
+                      colId: item.colId,
+                      value: item.value,
+                      updatedBy: this.isSuperAdmin ? 'Admin' : 'Pengunjung'
+                    });
+                  }
+                } else {
+                  this.emitRowsSync();
+                }
+              }
+              if (touchedCells.length <= 20) {
+                for (const item of touchedCells) {
+                  this.flashUpdatedCell(item.rowId, item.colId);
+                }
+              }
+              this.saveImmediately();
+            }
+          } finally {
+            this.isApplyingHistory = false;
+          }
+          return applied;
+        },
+
+        undoGrid() {
+          if (!this.canUndo) return;
+          const entry = this.undoStack.pop();
+          const applied = this.applyHistoryEntry(entry, 'undo');
+          this.redoStack.push(entry);
+          if (applied > 0) {
+            this.showClipboardToast(`Urungkan: ${entry.label} (${applied} sel)`);
+          }
+        },
+
+        redoGrid() {
+          if (!this.canRedo) return;
+          const entry = this.redoStack.pop();
+          const applied = this.applyHistoryEntry(entry, 'redo');
+          this.undoStack.push(entry);
+          if (applied > 0) {
+            this.showClipboardToast(`Ulangi: ${entry.label} (${applied} sel)`);
+          }
+        },
+
         onCellInput(row, colId) {
           if (this.isClosed) return;
           if (row && row.id) this.dirtyRowIds.add(row.id);
@@ -5933,6 +6171,7 @@
 
         onCellBlur(row, colId) {
           if (this.isClosed) return;
+          this.commitCellHistory(row, colId);
           if (row && row.id) this.dirtyRowIds.add(row.id);
           if (this.socket && this.socketConnected) {
             this.socket.emit('sheet:cell-update', {
