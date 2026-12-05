@@ -1859,10 +1859,18 @@
           </label>
 
           <label class="flex items-start gap-2.5 cursor-pointer">
-            <input type="checkbox" id="isMasked" x-model="activeCol.isMasked" @change="activeCol.requiresAuth = activeCol.isMasked; triggerAutoSave(true);" class="rounded text-emerald-600 mt-0.5">
+            <input type="checkbox" id="requiresAuthOnly" x-model="activeCol.requiresAuth" @change="if(!activeCol.requiresAuth) activeCol.isMasked = false; triggerAutoSave(true);" class="rounded text-indigo-600 mt-0.5">
             <div>
-              <span class="text-xs font-bold text-slate-700 block">Wajib Buka Akses & Samarkan Privasi</span>
-              <span class="text-[10px] text-slate-400 block mt-0.5 leading-tight">Pengunjung wajib buka akses untuk mengisi kolom ini. Data disamarkan ("✓ Sudah") bagi pengunjung umum.</span>
+              <span class="text-xs font-bold text-slate-700 block">Kunci Kolom dengan Kredensial</span>
+              <span class="text-[10px] text-slate-400 block mt-0.5 leading-tight">Data tetap tampil, namun tidak bisa diubah tanpa verifikasi kredensial.</span>
+            </div>
+          </label>
+
+          <label class="flex items-start gap-2.5 cursor-pointer">
+            <input type="checkbox" id="isMasked" x-model="activeCol.isMasked" @change="if(activeCol.isMasked) activeCol.requiresAuth = true; triggerAutoSave(true);" class="rounded text-emerald-600 mt-0.5">
+            <div>
+              <span class="text-xs font-bold text-slate-700 block">Kunci &amp; Samarkan Privasi</span>
+              <span class="text-[10px] text-slate-400 block mt-0.5 leading-tight">Data disamarkan ("✓ Sudah") dan wajib buka akses kredensial untuk melihat/mengubah.</span>
             </div>
           </label>
         </div>
@@ -2201,24 +2209,32 @@
           <p class="text-[10px] text-slate-400 mt-1">Pengunjung harus memasukkan nilai yang cocok dari kolom ini (contoh: NIP) untuk membuka baris.</p>
         </div>
 
-        <!-- Pilihan Kolom Khusus / Privasi -->
+        <!-- Pilihan Mode Privasi / Kunci per Kolom -->
         <div x-show="tempRowLockEnabled">
           <div class="flex items-center justify-between mb-1.5">
-            <label class="block text-xs font-bold text-slate-700">Pilih Kolom Privasi (Wajib Buka Akses & Disamarkan):</label>
-            <span class="text-[10px] text-indigo-600 font-semibold" x-text="`${tempMaskedColIds.length} dipilih`"></span>
+            <label class="block text-xs font-bold text-slate-700">Atur Perlindungan Tiap Kolom:</label>
+            <span class="text-[10px] text-indigo-600 font-semibold" x-text="`${Object.values(tempColPrivacyModes).filter(m => m && m !== 'public').length} dikunci`"></span>
           </div>
-          <div class="max-h-44 overflow-y-auto space-y-1.5 border border-slate-200 rounded-xl p-2.5 bg-slate-50">
+          <div class="max-h-52 overflow-y-auto space-y-1.5 border border-slate-200 rounded-xl p-2.5 bg-slate-50">
             <template x-for="c in sheetData.columns.filter(col => col.id !== tempCredentialColId && !col.isLocked)" :key="c.id">
-              <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer p-1.5 rounded-lg hover:bg-white transition border border-transparent hover:border-slate-200">
-                <input type="checkbox" :value="c.id" x-model="tempMaskedColIds" class="rounded text-indigo-600">
-                <span class="truncate font-medium" x-text="c.name"></span>
-                <span class="text-[10px] text-slate-400 font-mono ml-auto" x-text="`(${c.type})`"></span>
-              </label>
+              <div class="flex items-center justify-between gap-2 text-xs text-slate-700 p-1.5 rounded-lg bg-white border border-slate-200/80">
+                <div class="min-w-0 flex-1">
+                  <div class="truncate font-semibold text-slate-800" x-text="c.name"></div>
+                  <div class="text-[10px] text-slate-400 font-mono" x-text="c.type"></div>
+                </div>
+                <select x-model="tempColPrivacyModes[c.id]"
+                        class="px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 text-[11px] font-semibold text-slate-700 outline-none focus:border-indigo-500 cursor-pointer shrink-0">
+                  <option value="public">Publik (Bebas Edit)</option>
+                  <option value="lock_only">Dikunci Saja (Tampil)</option>
+                  <option value="lock_mask">Kunci &amp; Samarkan</option>
+                </select>
+              </div>
             </template>
           </div>
           <p class="text-[10px] text-slate-500 mt-1.5 leading-relaxed">
-            <span class="font-semibold text-slate-700">• Dicentang:</span> Pengunjung <b>wajib klik "Buka Akses"</b> untuk mengisi/unggah, dan disamarkan (<em>✓ Sudah</em>) saat terisi.<br>
-            <span class="font-semibold text-slate-700">• Tidak Dicentang:</span> Bersifat <b>publik umum</b>, pengunjung dapat langsung mengisi tanpa perlu memasukkan kredensial.
+            <span class="font-semibold text-slate-700">• Publik:</span> Bebas dilihat dan diisi tanpa kredensial.<br>
+            <span class="font-semibold text-slate-700">• Dikunci Saja:</span> Data tetap <b>ditampilkan</b>, tetapi tidak bisa diubah tanpa kredensial.<br>
+            <span class="font-semibold text-slate-700">• Kunci &amp; Samarkan:</span> Data disamarkan (<em>✓ Sudah</em>) dan wajib kredensial untuk melihat/mengubah.
           </p>
         </div>
       </div>
@@ -3194,7 +3210,7 @@
             isLocked: !!c.isLocked,
             isCredential: !!c.isCredential,
             requiresAuth: !!c.requiresAuth || !!c.isMasked,
-            isMasked: !!c.isMasked || !!c.requiresAuth,
+            isMasked: !!c.isMasked,
             isHidden: !!c.isHidden,
             isFrozen: !!c.isFrozen
           })),
@@ -5396,6 +5412,7 @@
         tempRowLockEnabled: false,
         tempCredentialColId: '',
         tempMaskedColIds: [],
+        tempColPrivacyModes: {},
 
         showAuthModal: false,
         authModalRow: null,
@@ -5422,7 +5439,7 @@
         isCellMasked(row, col) {
           if (this.isSuperAdmin) return false;
           if (!this.hasCredentialLock) return false;
-          if (!col.isMasked && !col.requiresAuth) return false;
+          if (!col.isMasked) return false;
           if (this.isRowUnlocked(row)) return false;
           const val = row.data?.[col.id];
           return !!(val && String(val).trim().length > 0);
@@ -5500,7 +5517,12 @@
         initRowLockSettings() {
           this.tempRowLockEnabled = this.hasCredentialLock;
           this.tempCredentialColId = this.credentialCol?.id || this.sheetData.columns[0]?.id || '';
-          this.tempMaskedColIds = this.sheetData.columns.filter(c => c.isMasked || c.requiresAuth).map(c => c.id);
+          this.tempMaskedColIds = this.sheetData.columns.filter(c => c.isMasked).map(c => c.id);
+          const modes = {};
+          this.sheetData.columns.forEach(c => {
+            modes[c.id] = c.isMasked ? 'lock_mask' : (c.requiresAuth ? 'lock_only' : 'public');
+          });
+          this.tempColPrivacyModes = modes;
         },
 
         saveRowLockSettings() {
@@ -5513,9 +5535,9 @@
           } else {
             this.sheetData.columns.forEach(c => {
               c.isCredential = (c.id === this.tempCredentialColId);
-              const isProtected = this.tempMaskedColIds.includes(c.id);
-              c.isMasked = isProtected;
-              c.requiresAuth = isProtected;
+              const mode = this.tempColPrivacyModes[c.id] || 'public';
+              c.requiresAuth = (mode === 'lock_only' || mode === 'lock_mask');
+              c.isMasked = (mode === 'lock_mask');
             });
           }
           this.showRowLockSettings = false;
