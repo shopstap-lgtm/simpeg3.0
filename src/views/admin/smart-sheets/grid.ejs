@@ -3299,13 +3299,21 @@
           const matrix = this.parseClipboardMatrix(text);
           if (!matrix.length) return false;
 
-          const isSingleClip = matrix.length === 1 && matrix[0].length === 1;
+          const clipRows = matrix.length;
+          const clipCols = Math.max(1, ...matrix.map(r => r.length));
           const selHeight = rng.maxRow - rng.minRow + 1;
           const selWidth = rng.maxCol - rng.minCol + 1;
 
-          // Jika menyalin 1 sel dan memblok area multi-sel, isi seluruh sel terblok (gaya Excel/Google Sheets)
-          const targetRowSpan = (isSingleClip && (selHeight > 1 || selWidth > 1)) ? selHeight : matrix.length;
-          const targetColSpan = (isSingleClip && (selHeight > 1 || selWidth > 1)) ? selWidth : Math.max(...matrix.map(r => r.length));
+          // Ulangi / tile otomatis seperti Excel & Google Sheets:
+          // - Jika copy 1 sel (1x1) -> isi seluruh sel terblok
+          // - Jika copy 1 baris penuh (1xN) lalu blok >1 baris -> tempel berulang ke seluruh baris terblok
+          // - Jika copy 1 kolom penuh (Nx1) lalu blok >1 kolom -> tempel berulang ke seluruh kolom terblok
+          // - Jika blok merupakan kelipatan ukuran copy -> tile pola berulang
+          const repeatRows = (clipRows === 1 && selHeight > 1) || (clipRows > 1 && selHeight > clipRows && selHeight % clipRows === 0);
+          const repeatCols = (clipCols === 1 && selWidth > 1) || (clipCols > 1 && selWidth > clipCols && selWidth % clipCols === 0);
+
+          const targetRowSpan = repeatRows ? selHeight : clipRows;
+          const targetColSpan = repeatCols ? selWidth : clipCols;
 
           let updatedCount = 0;
           let skippedCount = 0;
@@ -3316,7 +3324,7 @@
             const targetR = rng.minRow + dr;
             if (targetR >= pRows.length) break;
             const rowObj = pRows[targetR];
-            const srcRow = isSingleClip ? matrix[0] : (matrix[dr] || []);
+            const srcRow = matrix[dr % clipRows] || [];
 
             for (let dc = 0; dc < targetColSpan; dc++) {
               const targetC = rng.minCol + dc;
@@ -3328,7 +3336,7 @@
                 continue;
               }
 
-              let val = isSingleClip ? srcRow[0] : (srcRow[dc] !== undefined ? srcRow[dc] : '');
+              let val = srcRow[dc % clipCols];
               val = val === undefined || val === null ? '' : String(val);
 
               // Cocokkan nilai dropdown (case-insensitive) jika kolom bertipe select
