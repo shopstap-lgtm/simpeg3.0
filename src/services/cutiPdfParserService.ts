@@ -86,18 +86,61 @@ export async function extractTextFromPdfPath(filePath: string): Promise<string> 
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const tc = await page.getTextContent();
-    const pageText = (tc.items || []).map((item: any) => item.str || '').join(' ');
+    let pageText = '';
+    let prevEndX: number | null = null;
+    let prevY: number | null = null;
+
+    for (const item of (tc.items || []) as any[]) {
+      const str: string = item.str || '';
+      if (!str) {
+        if (item.hasEOL) {
+          pageText += ' ';
+          prevEndX = null;
+        }
+        continue;
+      }
+
+      const tr = Array.isArray(item.transform) ? item.transform : null;
+      const x = tr ? Number(tr[4]) : null;
+      const y = tr ? Number(tr[5]) : null;
+      const fontSize = tr ? Math.max(6, Math.hypot(Number(tr[0]) || 0, Number(tr[1]) || 0) || 10) : 10;
+      const width = typeof item.width === 'number' ? item.width : 0;
+
+      if (pageText.length > 0 && !pageText.endsWith(' ') && !str.startsWith(' ')) {
+        const lineChanged = prevY !== null && y !== null && Math.abs(y - prevY) > fontSize * 0.45;
+        const gap = prevEndX !== null && x !== null ? x - prevEndX : fontSize;
+        if (lineChanged || gap > fontSize * 0.18 || gap < -fontSize * 0.5) {
+          pageText += ' ';
+        }
+      }
+
+      pageText += str;
+      if (item.hasEOL) {
+        pageText += ' ';
+        prevEndX = null;
+        prevY = null;
+      } else {
+        prevEndX = x !== null ? x + width : null;
+        prevY = y;
+      }
+    }
     chunks.push(pageText);
   }
   return chunks.join('\n').replace(/\s+/g, ' ').trim();
 }
 
 export function parseSuratCutiText(rawText: string): ParsedSuratCuti {
-  const text = (rawText || '').replace(/\s+/g, ' ').trim();
+  // Gabungkan tahun 4 digit yang terpecah spasi karena kerning PDF (mis. "2 026" -> "2026")
+  const text = (rawText || '')
+    .replace(/\s+/g, ' ')
+    .replace(/\b(2)\s+(0)\s*(\d)\s*(\d)\b/g, '$1$2$3$4')
+    .replace(/\b(20)\s+(\d{2})\b/g, '$1$2')
+    .replace(/\b(20\d)\s+(\d)\b/g, '$1$2')
+    .trim();
 
   // 1. Nomor Surat
   let nomorSurat = '';
-  const nomorMatch = text.match(/Nomor\s*:\s*([^\s]+(?:\s*\/\s*[^\s]+)*)/i);
+  const nomorMatch = text.match(/Nomor\s*:\s*([A-Za-z0-9.\-\/]+(?:\s*\/\s*[A-Za-z0-9.\-]+)*)/i);
   if (nomorMatch) {
     nomorSurat = nomorMatch[1].replace(/\s+/g, '').trim();
   }
@@ -133,23 +176,43 @@ export function parseSuratCutiText(rawText: string): ParsedSuratCuti {
   let tanggalSelesai = '';
 
   const monthNamesPattern = Object.keys(MONTH_MAP).join('|');
+  const sepPattern = `(?:sampai\\s+dengan|s\\s*[\\./]\\s*d\\.?|hingga|\\-|–)`;
   const rangeRegex = new RegExp(
-    `(?:mulai\\s+tanggal|terhitung\\s+mulai\\s+tanggal|tanggal)\\s+(\\d{1,2})\\s+(${monthNamesPattern})\\s+(\\d{4})\\s+(?:sampai\\s+dengan|s\\.?d\\.?|hingga)(?:\\s+tanggal)?\\s+(\\d{1,2})\\s+(${monthNamesPattern})\\s+(\\d{4})`,
+    `(?:mulai\\s+tanggal|terhitung\\s+mulai\\s+tanggal|tanggal)\\s+(\\d{1,2})\\s+(${monthNamesPattern})\\s+(\\d{4})\\s+${sepPattern}(?:\\s+tanggal)?\\s+(\\d{1,2})\\s+(${monthNamesPattern})\\s+(\\d{4})`,
     'i'
   );
+  const rangeSameYearRegex = new RegExp(
+    `(?:mulai\\s+tanggal|terhitung\\s+mulai\\s+tanggal|tanggal)\\s+(\\d{1,2})\\s+(${monthNamesPattern})\\s+${sepPattern}(?:\\s+tanggal)?\\s+(\\d{1,2})\\s+(${monthNamesPattern})\\s+(\\d{4})`,
+    'i'
+  );
+  const rangeSameMonthRegex = new RegExp(
+    `(?:mulai\\s+tanggal|terhitung\\s+mulai\\s+tanggal|tanggal)\\s+(\\d{1,2})\\s+${sepPattern}(?:\\s+tanggal)?\\s+(\\d{1,2})\\s+(${monthNamesPattern})\\s+(\\d{4})`,
+    'i'
+  );
+
   const rangeMatch = text.match(rangeRegex);
   if (rangeMatch) {
     tanggalMulai = parseIndoDateMatch(rangeMatch[1], rangeMatch[2], rangeMatch[3]);
     tanggalSelesai = parseIndoDateMatch(rangeMatch[4], rangeMatch[5], rangeMatch[6]);
   } else {
-    const singleRegex = new RegExp(
-      `(?:mulai\\s+tanggal|pada\\s+tanggal|tanggal)\\s+(\\d{1,2})\\s+(${monthNamesPattern})\\s+(\\d{4})`,
-      'i'
-    );
-    const singleMatch = text.match(singleRegex);
-    if (singleMatch) {
-      tanggalMulai = parseIndoDateMatch(singleMatch[1], singleMatch[2], singleMatch[3]);
-      tanggalSelesai = tanggalMulai;
+    const sameYearMatch = text.match(rangeSameYearRegex);
+    const sameMonthMatch = text.match(rangeSameMonthRegex);
+    if (sameYearMatch) {
+      tanggalMulai = parseIndoDateMatch(sameYearMatch[1], sameYearMatch[2], sameYearMatch[5]);
+      tanggalSelesai = parseIndoDateMatch(sameYearMatch[3], sameYearMatch[4], sameYearMatch[5]);
+    } else if (sameMonthMatch) {
+      tanggalMulai = parseIndoDateMatch(sameMonthMatch[1], sameMonthMatch[3], sameMonthMatch[4]);
+      tanggalSelesai = parseIndoDateMatch(sameMonthMatch[2], sameMonthMatch[3], sameMonthMatch[4]);
+    } else {
+      const singleRegex = new RegExp(
+        `(?:mulai\\s+tanggal|pada\\s+tanggal|tanggal)\\s+(\\d{1,2})\\s+(${monthNamesPattern})\\s+(\\d{4})`,
+        'i'
+      );
+      const singleMatch = text.match(singleRegex);
+      if (singleMatch) {
+        tanggalMulai = parseIndoDateMatch(singleMatch[1], singleMatch[2], singleMatch[3]);
+        tanggalSelesai = tanggalMulai;
+      }
     }
   }
 
