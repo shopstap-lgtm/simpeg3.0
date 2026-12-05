@@ -262,13 +262,13 @@ router.post('/sheets/:id/columns/visibility', requireMenuAccess('forms'), sheetA
 // ==========================================
 router.get('/smart-sheets', requireMenuAccess('forms'), smartSheetController.index);
 router.post('/smart-sheets', requireMenuAccess('forms'), smartSheetController.create);
+router.post('/smart-sheets/import-excel/preview', requireMenuAccess('forms'), smartSheetExcelUpload.single('file'), smartSheetController.previewExcelImport);
+router.post('/smart-sheets/import-excel', requireMenuAccess('forms'), smartSheetExcelUpload.single('file'), smartSheetController.importExcel);
 router.get('/smart-sheets/:slug', requireMenuAccess('forms'), smartSheetController.viewGrid);
 router.post('/smart-sheets/:id/save', requireMenuAccess('forms'), smartSheetController.saveGrid);
 router.post('/smart-sheets/:id/upload-cell', requireMenuAccess('forms'), sheetCellUpload.single('file'), smartSheetController.uploadCellFile);
 router.post('/smart-sheets/:id/rename-cell-file', requireMenuAccess('forms'), smartSheetController.renameCellFile);
 router.post('/smart-sheets/:id/import', requireMenuAccess('forms'), smartSheetController.importData);
-router.post('/smart-sheets/:id/import-excel/preview', requireMenuAccess('forms'), smartSheetExcelUpload.single('file'), smartSheetController.previewExcelImport);
-router.post('/smart-sheets/:id/import-excel', requireMenuAccess('forms'), smartSheetExcelUpload.single('file'), smartSheetController.importExcel);
 router.get('/smart-sheets/:id/export', requireMenuAccess('forms'), smartSheetController.exportXlsx);
 router.get('/smart-sheets/:id/versions', requireMenuAccess('forms'), smartSheetController.listVersions);
 router.get('/smart-sheets/:id/versions/:versionId', requireMenuAccess('forms'), smartSheetController.getVersionDetail);

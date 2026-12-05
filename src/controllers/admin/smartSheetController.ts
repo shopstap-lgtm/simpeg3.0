@@ -1409,33 +1409,23 @@ export const smartSheetController = {
     }
   },
 
-  // 7c. Upload & Gantikan Seluruh Tabel dengan Data dari File Excel
+  // 7c. Upload & Buat Baru atau Gantikan Seluruh Tabel dengan Data dari File Excel
   importExcel: async (req: Request, res: Response) => {
     try {
       const user = (req as any).session?.user;
       if (user?.role !== 'SUPER_ADMIN') {
-        return res.status(403).json({ success: false, message: 'Hanya Super Admin yang diizinkan mengganti tabel dari Excel.' });
+        return res.status(403).json({ success: false, message: 'Hanya Super Admin yang diizinkan mengunggah Excel.' });
       }
 
-      const { id } = req.params;
       const file = (req as any).file;
       if (!file || !file.buffer) {
         return res.status(400).json({ success: false, message: 'File Excel tidak ditemukan.' });
       }
 
-      const sheet = await prisma.smartSheet.findUnique({
-        where: { id },
-        include: { rows: { orderBy: { rowIndex: 'asc' } } }
-      });
-      if (!sheet) {
-        return res.status(404).json({ success: false, message: 'Spreadsheet tidak ditemukan' });
-      }
-      if (sheet.status === 'CLOSED') {
-        return res.status(403).json({
-          success: false,
-          message: 'Spreadsheet ini sedang DITUTUP. Buka kembali spreadsheet terlebih dahulu sebelum mengunggah Excel.'
-        });
-      }
+      const rawTargetId = typeof req.body.targetSheetId === 'string' && req.body.targetSheetId.trim()
+        ? req.body.targetSheetId.trim()
+        : (req.params.id || 'NEW');
+      const isNewSheet = rawTargetId === 'NEW';
 
       const sheetName = typeof req.body.sheetName === 'string' && req.body.sheetName.trim() ? req.body.sheetName.trim() : undefined;
       const rawStartRow = parseInt(String(req.body.headerStartRow || ''), 10);
@@ -1455,38 +1445,16 @@ export const smartSheetController = {
         skipNoColumn
       });
 
-      // 1. Simpan safety snapshot ke Riwayat Versi sebelum seluruh tabel diganti
-      const now = new Date();
-      try {
-        await prisma.smartSheetVersion.create({
-          data: {
-            sheetId: sheet.id,
-            label: `Sebelum Upload Excel (${now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })})`,
-            description: `Backup otomatis (${sheet.rows.length} baris) sebelum digantikan oleh "${file.originalname}"`,
-            rowCount: sheet.rows.length,
-            columnsSnapshot: sheet.columns as any,
-            rowsSnapshot: sheet.rows.map(r => ({ id: r.id, rowIndex: r.rowIndex, data: r.data })),
-            createdBy: user?.namaLengkap || 'Sistem (Safety Backup)'
-          }
-        });
-      } catch (snapErr) {
-        console.warn('[smartSheetController.importExcel] Safety backup skipped:', snapErr);
-      }
-
-      // 2. Hapus seluruh baris lama dan buat baris baru secara atomik
       const updatedByName = user?.namaLengkap || 'Super Admin';
-      const result = await prisma.$transaction(async (tx) => {
-        await tx.smartSheetRow.deleteMany({
-          where: { sheetId: sheet.id }
-        });
 
+      const insertRowsAndMerges = async (tx: any, targetId: string) => {
         if (parsed.rowsData.length > 0) {
           const CHUNK_SIZE = 1000;
           for (let offset = 0; offset < parsed.rowsData.length; offset += CHUNK_SIZE) {
             const slice = parsed.rowsData.slice(offset, offset + CHUNK_SIZE);
             await tx.smartSheetRow.createMany({
               data: slice.map((data, idx) => ({
-                sheetId: sheet.id,
+                sheetId: targetId,
                 rowIndex: offset + idx,
                 data,
                 lastUpdatedBy: updatedByName
@@ -1496,7 +1464,7 @@ export const smartSheetController = {
         }
 
         const insertedRows = await tx.smartSheetRow.findMany({
-          where: { sheetId: sheet.id },
+          where: { sheetId: targetId },
           orderBy: { rowIndex: 'asc' },
           select: { id: true, rowIndex: true, data: true }
         });
@@ -1504,7 +1472,7 @@ export const smartSheetController = {
         let cleanMerges: any[] = [];
         if (parsed.bodyMerges.length > 0 && insertedRows.length > 0) {
           const idxToRowId = new Map<number, string>();
-          insertedRows.forEach(r => idxToRowId.set(r.rowIndex, r.id));
+          insertedRows.forEach((r: any) => idxToRowId.set(r.rowIndex, r.id));
 
           cleanMerges = parsed.bodyMerges
             .map(m => {
@@ -1521,6 +1489,82 @@ export const smartSheetController = {
             .filter(Boolean);
         }
 
+        return { insertedRows, cleanMerges };
+      };
+
+      if (isNewSheet) {
+        const defaultTitle = path.basename(file.originalname || 'Spreadsheet Excel', path.extname(file.originalname || '')).trim() || 'Spreadsheet Excel';
+        const title = (typeof req.body.title === 'string' && req.body.title.trim()) ? req.body.title.trim() : defaultTitle;
+        const description = typeof req.body.description === 'string' ? req.body.description.trim() : '';
+        const slug = await generateUniqueSheetSlug(title);
+
+        const created = await prisma.$transaction(async (tx) => {
+          const newSheet = await tx.smartSheet.create({
+            data: {
+              title,
+              description,
+              slug,
+              columns: parsed.columns,
+              createdBy: updatedByName
+            }
+          });
+
+          const { insertedRows, cleanMerges } = await insertRowsAndMerges(tx, newSheet.id);
+          if (cleanMerges.length > 0) {
+            await tx.smartSheet.update({
+              where: { id: newSheet.id },
+              data: { mergedCells: cleanMerges }
+            });
+          }
+          return { newSheet, insertedRows, cleanMerges };
+        });
+
+        return res.json({
+          success: true,
+          slug: created.newSheet.slug,
+          colCount: parsed.columns.length,
+          rowCount: created.insertedRows.length,
+          mergeCount: created.cleanMerges.length
+        });
+      }
+
+      const sheet = await prisma.smartSheet.findUnique({
+        where: { id: rawTargetId },
+        include: { rows: { orderBy: { rowIndex: 'asc' } } }
+      });
+      if (!sheet) {
+        return res.status(404).json({ success: false, message: 'Spreadsheet tujuan tidak ditemukan.' });
+      }
+      if (sheet.status === 'CLOSED') {
+        return res.status(403).json({
+          success: false,
+          message: 'Spreadsheet tujuan sedang DITUTUP. Buka kembali terlebih dahulu sebelum mengunggah Excel.'
+        });
+      }
+
+      const now = new Date();
+      try {
+        await prisma.smartSheetVersion.create({
+          data: {
+            sheetId: sheet.id,
+            label: `Sebelum Upload Excel (${now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })})`,
+            description: `Backup (${sheet.rows.length} baris) sebelum diganti "${file.originalname}"`,
+            rowCount: sheet.rows.length,
+            columnsSnapshot: sheet.columns as any,
+            rowsSnapshot: sheet.rows.map(r => ({ id: r.id, rowIndex: r.rowIndex, data: r.data })),
+            createdBy: user?.namaLengkap || 'Sistem (Safety Backup)'
+          }
+        });
+      } catch (snapErr) {
+        console.warn('[smartSheetController.importExcel] Safety backup skipped:', snapErr);
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        await tx.smartSheetRow.deleteMany({
+          where: { sheetId: sheet.id }
+        });
+
+        const { insertedRows, cleanMerges } = await insertRowsAndMerges(tx, sheet.id);
         await tx.smartSheet.update({
           where: { id: sheet.id },
           data: {
@@ -1532,7 +1576,6 @@ export const smartSheetController = {
         return { insertedRows, cleanMerges };
       });
 
-      // 3. Broadcast perubahan penuh ke tab/pengguna lain via Socket.IO
       try {
         broadcastFullSheetSync(
           sheet.id,
@@ -1547,10 +1590,10 @@ export const smartSheetController = {
 
       res.json({
         success: true,
+        slug: sheet.slug,
         colCount: parsed.columns.length,
         rowCount: result.insertedRows.length,
-        mergeCount: result.cleanMerges.length,
-        message: `Tabel berhasil digantikan dengan ${parsed.columns.length} kolom dan ${result.insertedRows.length} baris dari Excel.`
+        mergeCount: result.cleanMerges.length
       });
     } catch (error: any) {
       console.error('[smartSheetController.importExcel] Error:', error);
