@@ -106,8 +106,8 @@ const syncAttendanceCuti = async (cutiItem: {
       const dt = d.getDate();
       const dayOfWeek = d.getDay();
 
-      // Skip akhir pekan (Minggu = 0, Sabtu = 6) dan Hari Libur Nasional
-      if (dayOfWeek === 0 || dayOfWeek === 6 || holidayService.isHoliday(yr, mo, dt)) {
+      // Skip hari Minggu (0) dan Hari Libur Nasional; hari Sabtu (6) tetap diinput sebagai CT
+      if (dayOfWeek === 0 || holidayService.isHoliday(yr, mo, dt)) {
         continue;
       }
 
