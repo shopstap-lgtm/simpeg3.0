@@ -245,7 +245,7 @@
           <template x-if="isSuperAdmin">
             <input type="text" 
                    x-model="sheetData.title" 
-                   @input="triggerAutoSave()" 
+                   @input="triggerAutoSave(true)" 
                    aria-label="Judul Spreadsheet"
                    class="font-extrabold text-sm sm:text-[15px] text-slate-900 rounded-lg border border-transparent hover:border-slate-200 hover:bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none px-1.5 py-0.5 bg-transparent transition-all truncate max-w-[180px] sm:max-w-sm md:max-w-md" 
                    placeholder="Nama Lembar Kerja">
@@ -1300,12 +1300,12 @@
       <div class="p-4 space-y-3.5">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Nama Kolom</label>
-          <input type="text" x-model="activeCol.name" @input="triggerAutoSave()" class="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs focus:border-indigo-500 outline-none">
+          <input type="text" x-model="activeCol.name" @input="triggerAutoSave(true)" class="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs focus:border-indigo-500 outline-none">
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Tipe Data</label>
           <select x-model="activeCol.type" 
-                  @change="if(activeCol.type === 'file' && !activeCol.allowedExtensions) { activeCol.allowedExtensions = '.pdf,.jpg,.jpeg,.png'; } if(activeCol.type === 'select' && (!activeCol.options || activeCol.options.length === 0)) { activeColOptionsText = 'PNS, PPPK, HONORER'; updateActiveColOptions(); } triggerAutoSave();" 
+                  @change="if(activeCol.type === 'file' && !activeCol.allowedExtensions) { activeCol.allowedExtensions = '.pdf,.jpg,.jpeg,.png'; } if(activeCol.type === 'select' && (!activeCol.options || activeCol.options.length === 0)) { activeColOptionsText = 'PNS, PPPK, HONORER'; updateActiveColOptions(); } triggerAutoSave(true);" 
                   class="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs focus:border-indigo-500 outline-none">
             <option value="text">Teks Bebas</option>
             <option value="nip">NIP / Identitas (Kunci)</option>
@@ -1321,30 +1321,30 @@
           </div>
           <input type="text" 
                  x-model="activeCol.allowedExtensions" 
-                 @input="triggerAutoSave()" 
+                 @input="triggerAutoSave(true)" 
                  placeholder="Contoh: .pdf,.jpg,.jpeg,.png (atau * untuk semua)" 
                  class="w-full px-2.5 py-1.5 border border-blue-200 rounded-lg text-xs focus:border-blue-500 outline-none bg-white font-mono text-slate-800">
           <div class="flex flex-wrap gap-1">
             <button type="button" 
-                    @click="activeCol.allowedExtensions = '.pdf'; triggerAutoSave();" 
+                    @click="activeCol.allowedExtensions = '.pdf'; triggerAutoSave(true);" 
                     class="px-2 py-0.5 rounded text-[10px] font-bold border transition cursor-pointer"
                     :class="activeCol.allowedExtensions === '.pdf' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-blue-700 border-blue-200 hover:bg-blue-100'">
               Hanya PDF (.pdf)
             </button>
             <button type="button" 
-                    @click="activeCol.allowedExtensions = '.pdf,.jpg,.jpeg,.png'; triggerAutoSave();" 
+                    @click="activeCol.allowedExtensions = '.pdf,.jpg,.jpeg,.png'; triggerAutoSave(true);" 
                     class="px-2 py-0.5 rounded text-[10px] font-bold border transition cursor-pointer"
                     :class="activeCol.allowedExtensions === '.pdf,.jpg,.jpeg,.png' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-blue-700 border-blue-200 hover:bg-blue-100'">
               PDF & Gambar
             </button>
             <button type="button" 
-                    @click="activeCol.allowedExtensions = '.xlsx,.xls,.csv'; triggerAutoSave();" 
+                    @click="activeCol.allowedExtensions = '.xlsx,.xls,.csv'; triggerAutoSave(true);" 
                     class="px-2 py-0.5 rounded text-[10px] font-bold border transition cursor-pointer"
                     :class="activeCol.allowedExtensions === '.xlsx,.xls,.csv' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-blue-700 border-blue-200 hover:bg-blue-100'">
               Excel / Dokumen
             </button>
             <button type="button" 
-                    @click="activeCol.allowedExtensions = '*'; triggerAutoSave();" 
+                    @click="activeCol.allowedExtensions = '*'; triggerAutoSave(true);" 
                     class="px-2 py-0.5 rounded text-[10px] font-bold border transition cursor-pointer"
                     :class="activeCol.allowedExtensions === '*' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-blue-700 border-blue-200 hover:bg-blue-100'">
               Semua File (*)
@@ -1358,7 +1358,7 @@
           <div class="flex items-center justify-between">
             <label class="block text-xs font-bold text-indigo-900">Format Penamaan File (Rename Otomatis):</label>
             <button type="button" 
-                    @click="activeCol.fileNamingPattern = ''; triggerAutoSave();" 
+                    @click="activeCol.fileNamingPattern = ''; triggerAutoSave(true);" 
                     class="text-[10.5px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer">
               Reset ke Nama Asli
             </button>
@@ -1366,7 +1366,7 @@
           
           <input type="text" 
                  x-model="activeCol.fileNamingPattern" 
-                 @input="triggerAutoSave()" 
+                 @input="triggerAutoSave(true)" 
                  placeholder="Contoh: Perhitungan_{Unit Kerja} atau {Nama Pegawai}_{Nama Kolom}" 
                  class="w-full px-2.5 py-1.5 border border-indigo-200 rounded-lg text-xs focus:border-indigo-500 outline-none bg-white font-mono text-slate-800 shadow-2xs">
 
@@ -1450,11 +1450,11 @@
             <input type="number" 
                    x-model.number="activeCol.width" 
                    :min="getColMinContentWidth(activeCol)"
-                   @input="triggerAutoSave()"
-                   @blur="if(!activeCol.width || activeCol.width < getColMinContentWidth(activeCol)) { activeCol.width = getColMinContentWidth(activeCol); triggerAutoSave(); }" 
+                   @input="triggerAutoSave(true)"
+                   @blur="if(!activeCol.width || activeCol.width < getColMinContentWidth(activeCol)) { activeCol.width = getColMinContentWidth(activeCol); triggerAutoSave(true); }" 
                    class="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs focus:border-indigo-500 outline-none">
             <button type="button" 
-                    @click="activeCol.width = getColMinContentWidth(activeCol); triggerAutoSave();" 
+                    @click="activeCol.width = getColMinContentWidth(activeCol); triggerAutoSave(true);" 
                     class="px-2.5 py-1.5 bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 border border-slate-200 rounded-xl text-[11px] font-bold text-slate-600 transition shrink-0 cursor-pointer"
                     title="Paskan otomatis dengan lebar data terpanjang">
               Paskan Data
@@ -1464,7 +1464,7 @@
         </div>
         <div class="pt-2 border-t border-slate-100 space-y-2.5">
           <label class="flex items-start gap-2.5 cursor-pointer">
-            <input type="checkbox" id="isLocked" x-model="activeCol.isLocked" @change="triggerAutoSave()" class="rounded text-indigo-600 mt-0.5">
+            <input type="checkbox" id="isLocked" x-model="activeCol.isLocked" @change="triggerAutoSave(true)" class="rounded text-indigo-600 mt-0.5">
             <div>
               <span class="text-xs font-bold text-slate-700 block">Kunci Kolom (Read-Only Publik)</span>
               <span class="text-[10px] text-slate-400 block mt-0.5 leading-tight">Responden publik tidak bisa mengedit atau mengupload di kolom ini.</span>
@@ -1472,7 +1472,7 @@
           </label>
 
           <label class="flex items-start gap-2.5 cursor-pointer">
-            <input type="checkbox" id="isCredential" x-model="activeCol.isCredential" @change="triggerAutoSave()" class="rounded text-amber-600 mt-0.5">
+            <input type="checkbox" id="isCredential" x-model="activeCol.isCredential" @change="triggerAutoSave(true)" class="rounded text-amber-600 mt-0.5">
             <div>
               <span class="text-xs font-bold text-slate-700 block">Jadikan Kunci Kredensial Baris</span>
               <span class="text-[10px] text-slate-400 block mt-0.5 leading-tight">Pengunjung wajib mencocokkan nilai kolom ini untuk membuka akses baris.</span>
@@ -1480,7 +1480,7 @@
           </label>
 
           <label class="flex items-start gap-2.5 cursor-pointer">
-            <input type="checkbox" id="isMasked" x-model="activeCol.isMasked" @change="activeCol.requiresAuth = activeCol.isMasked; triggerAutoSave();" class="rounded text-emerald-600 mt-0.5">
+            <input type="checkbox" id="isMasked" x-model="activeCol.isMasked" @change="activeCol.requiresAuth = activeCol.isMasked; triggerAutoSave(true);" class="rounded text-emerald-600 mt-0.5">
             <div>
               <span class="text-xs font-bold text-slate-700 block">Wajib Buka Akses & Samarkan Privasi</span>
               <span class="text-[10px] text-slate-400 block mt-0.5 leading-tight">Pengunjung wajib buka akses untuk mengisi kolom ini. Data disamarkan ("✓ Sudah") bagi pengunjung umum.</span>
@@ -1490,7 +1490,7 @@
         
         <div class="flex items-center justify-between pt-3 border-t border-slate-100">
           <button type="button" @click="deleteActiveCol()" class="text-xs text-rose-600 font-bold hover:underline cursor-pointer">Hapus Kolom</button>
-          <button type="button" @click="showColMenu = false; saveImmediately();" class="bg-indigo-600 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold hover:bg-indigo-700 cursor-pointer">Selesai</button>
+          <button type="button" @click="showColMenu = false; saveImmediately({ metaSync: true });" class="bg-indigo-600 text-white px-3.5 py-1.5 rounded-xl text-xs font-bold hover:bg-indigo-700 cursor-pointer">Selesai</button>
         </div>
       </div>
     </div>
@@ -1946,7 +1946,7 @@
         <button type="button" @click="showDescModal = false" class="px-3.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-200 rounded-xl cursor-pointer">Tutup</button>
         <template x-if="isSuperAdmin">
           <button type="button" 
-                  @click="showDescBanner = true; showDescModal = false; saveImmediately();" 
+                  @click="showDescBanner = true; showDescModal = false; saveImmediately({ metaSync: true });" 
                   class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold cursor-pointer transition">
             Simpan Deskripsi
           </button>
@@ -2608,12 +2608,15 @@
           const colIdsToClear = new Set(Object.keys(this.selectedColMap));
           this.rows.forEach(r => {
             if (r.data) {
+              let rowModified = false;
               colIdsToClear.forEach(cid => {
                 const col = this.sheetData.columns.find(c => c.id === cid);
                 if (!col || this.canEditCell(r, col)) {
                   r.data[cid] = '';
+                  rowModified = true;
                 }
               });
+              if (rowModified) this.dirtyRowIds.add(r.id);
             }
           });
           this.saveImmediately();
@@ -2627,6 +2630,7 @@
           this.rows.forEach(r => {
             if (r.data && this.canEditCell(r, col)) {
               r.data[colId] = '';
+              this.dirtyRowIds.add(r.id);
             }
           });
           this.closeHeaderMenu();
@@ -2658,6 +2662,7 @@
           this.rows.forEach(r => {
             if (selectedIds.has(r.id) && this.canEditCell(r, col)) {
               r.data[col.id] = this.bulkEditValue;
+              this.dirtyRowIds.add(r.id);
               count++;
             }
           });
@@ -2685,6 +2690,7 @@
         saveState: 'saved',
         saveTimer: null,
         dirtyRowIds: new Set(),
+        metaDirty: false,
 
         // Search & Filter
         searchQuery: '',
@@ -3676,13 +3682,14 @@
         // ==========================================
         // REALTIME AUTOSAVE (Google Sheets Style)
         // ==========================================
-        triggerAutoSave() {
+        triggerAutoSave(isMeta = false) {
           if (this.isClosed) return;
+          if (isMeta) this.metaDirty = true;
           this.saveState = 'dirty';
           clearTimeout(this.saveTimer);
           this.saveTimer = setTimeout(() => {
             this.saveImmediately();
-          }, 600);
+          }, 1000);
         },
 
         async saveImmediately(options = {}) {
@@ -3691,28 +3698,33 @@
             this.saveState = 'saved';
             return;
           }
+          const isFullSync = options && options.fullSync === true;
+          const shouldSyncMeta = isFullSync || (options && options.metaSync === true) || this.metaDirty;
+
+          // Pengunjung Publik & Super Admin saat autosave pengetikan sel HANYA mengirim dirtyRowIds!
+          // Hanya kirim seluruh baris jika terjadi perubahan struktural eksplisit (fullSync: true: tambah/hapus baris, sort, dsb)
+          const rowsToSend = isFullSync 
+            ? this.rows 
+            : this.rows.filter(r => this.dirtyRowIds.has(r.id));
+
+          if (!shouldSyncMeta && rowsToSend.length === 0) {
+            this.saveState = 'saved';
+            return;
+          }
+
           this.saveState = 'saving';
           try {
-            const isFullSync = options && options.fullSync === true;
-
-            // Pengunjung Publik & Super Admin saat autosave pengetikan sel HANYA mengirim dirtyRowIds!
-            // Hanya kirim seluruh baris jika terjadi perubahan struktural eksplisit (fullSync: true: tambah/hapus baris, sort, dsb)
-            const rowsToSend = isFullSync 
-              ? this.rows 
-              : this.rows.filter(r => this.dirtyRowIds.has(r.id));
-
-            if (!isFullSync && rowsToSend.length === 0) {
-              this.saveState = 'saved';
-              return;
-            }
-
             const payload = {
-              title: this.sheetData.title,
-              description: this.sheetData.description || '',
-              columns: this.sheetData.columns,
               rows: rowsToSend,
               isFullSync: isFullSync
             };
+
+            // Hanya sertakan metadata & definisi kolom saat memang ada perubahan metadata/kolom atau fullSync
+            if (shouldSyncMeta) {
+              payload.title = this.sheetData.title;
+              payload.description = this.sheetData.description || '';
+              payload.columns = this.sheetData.columns;
+            }
 
             const endpoint = this.isSuperAdmin 
               ? `/admin/smart-sheets/${this.sheetData.id}/save`
@@ -3728,6 +3740,7 @@
             if (data.success) {
               this.saveState = 'saved';
               rowsToSend.forEach(r => this.dirtyRowIds.delete(r.id));
+              if (shouldSyncMeta) this.metaDirty = false;
             } else {
               console.warn('[SmartSheet] Autosave error:', data.message);
               this.saveState = 'error';
@@ -3817,7 +3830,7 @@
             this.activeCol.fileNamingPattern = '';
           }
           this.activeCol.fileNamingPattern += tag;
-          this.triggerAutoSave();
+          this.triggerAutoSave(true);
         },
 
         getNamingPreview(col) {
@@ -4440,7 +4453,7 @@
             .map(s => s.trim())
             .filter(Boolean);
           this.activeCol.options = parsed;
-          this.triggerAutoSave();
+          this.triggerAutoSave(true);
         },
 
         openColMenu(idx) {

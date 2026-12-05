@@ -1,11 +1,9 @@
 import { Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
 import * as XLSX from 'xlsx';
 import * as fs from 'fs';
 import * as path from 'path';
+import { prisma } from '../../lib/prisma';
 import { updateSheetSocketStatus } from '../../sockets/smartSheetSocket';
-
-const prisma = new PrismaClient();
 
 function sanitizeForFilename(val: any): string {
   if (val === null || val === undefined) return '';
@@ -410,8 +408,7 @@ export const smartSheetController = {
       const isSuperAdmin = user?.role === 'SUPER_ADMIN';
 
       const existingSheet = await prisma.smartSheet.findUnique({
-        where: { id },
-        include: { rows: true }
+        where: { id }
       });
       if (!existingSheet) {
         return res.status(404).json({ success: false, message: 'Spreadsheet tidak ditemukan' });
@@ -425,12 +422,23 @@ export const smartSheetController = {
         });
       }
 
-      // HANYA SUPER ADMIN yang diizinkan mengubah metadata & struktur kolom
-      if (isSuperAdmin && (isFullSync || columns)) {
+      // HANYA SUPER ADMIN yang diizinkan mengubah metadata & struktur kolom (hanya update jika benar-benar berubah)
+      if (isSuperAdmin && (isFullSync || title !== undefined || description !== undefined || columns !== undefined)) {
         const updateSheetData: any = {};
-        if (title !== undefined && title.trim()) updateSheetData.title = title.trim();
-        if (description !== undefined) updateSheetData.description = typeof description === 'string' ? description.trim() : '';
-        if (columns && Array.isArray(columns)) updateSheetData.columns = columns;
+        if (title !== undefined && typeof title === 'string' && title.trim() && title.trim() !== existingSheet.title) {
+          updateSheetData.title = title.trim();
+        }
+        if (description !== undefined) {
+          const nextDesc = typeof description === 'string' ? description.trim() : '';
+          if (nextDesc !== (existingSheet.description || '')) {
+            updateSheetData.description = nextDesc;
+          }
+        }
+        if (columns && Array.isArray(columns)) {
+          if (JSON.stringify(columns) !== JSON.stringify(existingSheet.columns)) {
+            updateSheetData.columns = columns;
+          }
+        }
 
         if (Object.keys(updateSheetData).length > 0) {
           await prisma.smartSheet.update({
@@ -446,10 +454,22 @@ export const smartSheetController = {
         existingColumns.filter(c => c.isLocked).map(c => c.id)
       );
 
-      // Pembaruan baris data dengan Diffing (hanya simpan baris yang benar-benar berubah)
-      if (rows && Array.isArray(rows)) {
+      // Pembaruan baris data dengan Diffing (hanya fetch baris yang relevan agar hemat RAM & DB I/O)
+      if (rows && Array.isArray(rows) && (rows.length > 0 || (isSuperAdmin && isFullSync))) {
+        const incomingExistingIds = rows
+          .filter(r => r.id && !r.id.startsWith('new_') && !r.id.startsWith('local_') && !r.id.startsWith('cuid_') && r.id.length > 20)
+          .map(r => r.id);
+
+        const existingRows = isSuperAdmin && isFullSync
+          ? await prisma.smartSheetRow.findMany({ where: { sheetId: id } })
+          : incomingExistingIds.length > 0
+            ? await prisma.smartSheetRow.findMany({
+                where: { sheetId: id, id: { in: incomingExistingIds } }
+              })
+            : [];
+
         const oldRowMap = new Map<string, any>();
-        existingSheet.rows.forEach(r => oldRowMap.set(r.id, r));
+        existingRows.forEach(r => oldRowMap.set(r.id, r));
 
         const queries: any[] = [];
 
@@ -460,7 +480,7 @@ export const smartSheetController = {
               .filter(r => r.id && !r.id.startsWith('new_') && !r.id.startsWith('local_') && !r.id.startsWith('cuid_'))
               .map(r => r.id)
           );
-          const toDeleteRowIds = existingSheet.rows
+          const toDeleteRowIds = existingRows
             .filter(r => !incomingIds.has(r.id))
             .map(r => r.id);
 
