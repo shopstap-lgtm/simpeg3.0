@@ -564,7 +564,7 @@
         </select>
 
         <!-- Bulan -->
-        <select name="bulan" onchange="this.form.submit()" class="text-xs rounded-xl border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 bg-slate-50/70 py-1.5 px-2.5 font-medium text-slate-700 shadow-2xs w-28 shrink-0">
+        <select name="bulan" onchange="this.form.submit()" class="text-xs rounded-xl border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 bg-slate-50/70 py-1.5 px-2.5 font-medium text-slate-700 shadow-2xs w-36 shrink-0">
           <option value="all" <%= filterBulan === 'all' ? 'selected' : '' %>>Semua Bulan</option>
           <% for (let b = 1; b <= 12; b++) { %>
             <option value="<%= b %>" <%= String(filterBulan) === String(b) ? 'selected' : '' %>><%= BULAN_NAMES[b] %></option>
@@ -572,7 +572,7 @@
         </select>
 
         <!-- Tahun -->
-        <select name="tahun" onchange="this.form.submit()" class="text-xs rounded-xl border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 bg-slate-50/70 py-1.5 px-2.5 font-medium text-slate-700 shadow-2xs w-20 sm:w-24 shrink-0">
+        <select name="tahun" onchange="this.form.submit()" class="text-xs rounded-xl border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 bg-slate-50/70 py-1.5 px-2.5 font-medium text-slate-700 shadow-2xs w-28 shrink-0">
           <option value="all" <%= filterTahun === 'all' ? 'selected' : '' %>>Semua Tahun</option>
           <% availableYears.forEach(y => { %>
             <option value="<%= y %>" <%= String(filterTahun) === String(y) ? 'selected' : '' %>><%= y %></option>
@@ -643,48 +643,49 @@
           <table class="w-full text-left text-xs border-collapse">
             <thead>
               <tr class="border-b border-slate-200 bg-slate-50/80 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
-                <th class="py-3 px-4 w-12 text-center">No</th>
-                <th class="py-3 px-4">Pegawai & Unit Kerja</th>
-                <th class="py-3 px-4">Tanggal Cuti & Durasi</th>
-                <th class="py-3 px-4">Jenis Cuti</th>
-                <th class="py-3 px-4">Keterangan / Keperluan</th>
-                <th class="py-3 px-4 text-center">Status Surat</th>
-                <th class="py-3 px-4 text-center">Aksi & Dokumen</th>
+                <th class="py-3 px-3 w-10 text-center">No</th>
+                <th class="py-3 px-3.5">Pegawai & Unit Kerja</th>
+                <th class="py-3 px-3 whitespace-nowrap">Tanggal Cuti</th>
+                <th class="py-3 px-3 whitespace-nowrap">Jenis Cuti</th>
+                <th class="py-3 px-3">Keterangan</th>
+                <th class="py-3 px-3 text-center whitespace-nowrap">Status</th>
+                <th class="py-3 px-3 text-center whitespace-nowrap">Aksi & Dokumen</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
               <% cutiList.forEach((item, index) => { %>
                 <tr class="hover:bg-slate-50/70 transition-colors">
-                  <td class="py-3.5 px-4 text-center font-medium text-slate-400"><%= index + 1 %></td>
+                  <td class="py-3 px-3 text-center font-medium text-slate-400 tabular-nums"><%= index + 1 %></td>
 
-                  <!-- Pegawai & Unit Kerja -->
-                  <td class="py-3.5 px-4">
+                  <!-- Pegawai & Unit Kerja (3 Baris Rapi: Nama, NIP, Unit Kerja) -->
+                  <td class="py-3 px-3.5 min-w-[210px] max-w-[260px]">
                     <div class="space-y-0.5">
-                      <div class="font-bold text-slate-900 text-xs hover:text-indigo-600 transition-colors">
-                        <a href="/cuti?nip=<%= item.employeeNip %>" title="Lihat riwayat pegawai ini">
+                      <div class="font-bold text-slate-900 text-xs leading-snug hover:text-indigo-600 transition-colors truncate">
+                        <a href="/cuti?nip=<%= item.employeeNip %>" title="<%= item.employeeName %>">
                           <%= item.employeeName %>
                         </a>
                       </div>
-                      <div class="flex items-center gap-2 text-[11px] text-slate-500">
-                        <span class="font-mono text-slate-600"><%= item.employeeNip %></span>
-                        <span>•</span>
-                        <span class="text-slate-600"><%= item.unitNama %></span>
+                      <div class="font-mono text-[11px] text-slate-500 tracking-tight">
+                        <%= item.employeeNip %>
+                      </div>
+                      <div class="text-[11px] font-medium text-indigo-700/90 truncate" title="<%= item.unitNama %>">
+                        <%= item.unitNama %>
                       </div>
                     </div>
                   </td>
 
                   <!-- Tanggal Cuti Rapi & Durasi -->
-                  <td class="py-3.5 px-4">
-                    <div class="flex items-center gap-2">
+                  <td class="py-3 px-3 whitespace-nowrap">
+                    <div class="flex items-center gap-1.5">
                       <span class="font-bold text-slate-900 text-xs"><%= item.tanggalRapi %></span>
-                      <span class="inline-flex items-center px-2 py-0.5 rounded-md font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px]">
+                      <span class="inline-flex items-center px-1.5 py-0.5 rounded-md font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px]">
                         <%= item.jumlahHari %> Hari
                       </span>
                     </div>
                   </td>
 
                   <!-- Jenis Cuti -->
-                  <td class="py-3.5 px-4">
+                  <td class="py-3 px-3 whitespace-nowrap">
                     <% 
                       let bColor = 'bg-slate-100 text-slate-700 border-slate-200';
                       const jl = (item.jenisCuti || '').toLowerCase();
@@ -695,28 +696,28 @@
                       else if (jl.includes('penting')) bColor = 'bg-amber-50 text-amber-700 border-amber-200';
                       else if (jl.includes('besar')) bColor = 'bg-purple-50 text-purple-700 border-purple-200';
                     %>
-                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border <%= bColor %>">
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap <%= bColor %>">
                       <%= item.jenisCuti %>
                     </span>
                   </td>
 
                   <!-- Alasan -->
-                  <td class="py-3.5 px-4 max-w-xs">
-                    <div class="text-slate-700 truncate max-w-xs" title="<%= item.alasan %>"><%= item.alasan || '-' %></div>
+                  <td class="py-3 px-3 max-w-[170px]">
+                    <div class="text-slate-700 truncate" title="<%= item.alasan %>"><%= item.alasan || '-' %></div>
                     <% if (item.catatanAdmin && item.catatanAdmin !== '-') { %>
-                      <div class="text-[10px] text-indigo-600 mt-0.5">Catatan: <%= item.catatanAdmin %></div>
+                      <div class="text-[10px] text-indigo-600 mt-0.5 truncate" title="<%= item.catatanAdmin %>"><%= item.catatanAdmin %></div>
                     <% } %>
                   </td>
 
                   <!-- Status Surat -->
-                  <td class="py-3.5 px-4 text-center">
+                  <td class="py-3 px-3 text-center whitespace-nowrap">
                     <% if (item.fileSuratUrl || item.statusSurat === 'TERBIT') { %>
-                      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                         <i data-lucide="file-check-2" class="w-3.5 h-3.5 text-emerald-600"></i>
                         <span>Surat Terbit</span>
                       </span>
                     <% } else { %>
-                      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                      <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
                         <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-500"></i>
                         <span>Menunggu</span>
                       </span>
@@ -724,7 +725,7 @@
                   </td>
 
                   <!-- Aksi & Dokumen -->
-                  <td class="py-3.5 px-4 text-center">
+                  <td class="py-3 px-3 text-center whitespace-nowrap">
                     <div class="inline-flex items-center gap-1.5 justify-center">
                       <!-- Tombol Detail Pengajuan Cuti -->
                       <button type="button" 
@@ -775,10 +776,11 @@
           <% cutiList.forEach((item, index) => { %>
             <div class="p-4 space-y-2.5">
               
-              <!-- Nama Pegawai & Unit -->
-              <div class="border-b border-slate-100 pb-2">
-                <div class="font-bold text-slate-900 text-sm"><%= item.employeeName %></div>
-                <div class="text-[11px] text-slate-500 font-mono"><%= item.employeeNip %> • <%= item.unitNama %></div>
+              <!-- Nama Pegawai, NIP, & Unit (3 Baris Rapi) -->
+              <div class="border-b border-slate-100 pb-2 space-y-0.5">
+                <div class="font-bold text-slate-900 text-sm truncate"><%= item.employeeName %></div>
+                <div class="text-[11px] text-slate-500 font-mono"><%= item.employeeNip %></div>
+                <div class="text-[11px] font-medium text-indigo-700 truncate"><%= item.unitNama %></div>
               </div>
 
               <div class="flex items-start justify-between gap-3">
