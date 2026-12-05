@@ -95,6 +95,16 @@
     .fit-window-table th {
       padding-left: 0.25rem !important;
       padding-right: 0.25rem !important;
+      overflow: hidden;
+      word-break: break-word;
+    }
+    .fit-window-table td {
+      overflow: hidden;
+    }
+    .fit-window-table input.cell-input,
+    .fit-window-table select.cell-input {
+      text-overflow: ellipsis;
+      min-width: 0;
     }
     /* Mobile Responsive: Tampilan spreadsheet kompak agar saat freeze kolom, sisa layar tetap lega untuk scroll horizontal */
     @media (max-width: 767px) {
@@ -4047,7 +4057,15 @@
           }
           const totalWeights = this.visibleColumns.reduce((sum, c) => sum + this.getEffectiveColWidth(c), 0) || 1;
           const pct = ((effectiveWidth / totalWeights) * 100).toFixed(2);
-          return `width: ${pct}%; min-width: ${effectiveWidth}px;`;
+          // Mode Paskan Layar: lebar minimum dipadatkan agar semua kolom muat di layar tanpa scroll horizontal
+          const minW = this.isFitWindow ? this.getFitMinWidth() : effectiveWidth;
+          return `width: ${pct}%; min-width: ${minW}px;`;
+        },
+
+        getFitMinWidth() {
+          const colCount = (this.visibleColumns || []).length || 1;
+          const usable = Math.max(320, (this.windowWidth || 1200) - 44 - (this.isSuperAdmin ? 42 : 0) - 24);
+          return Math.max(48, Math.min(140, Math.floor(usable / colCount) - 2));
         },
 
         get mergeCellLookup() {
@@ -4877,7 +4895,8 @@
             // DESKTOP: Selalu pas layar (fit window), TANPA freeze sticky left
             const totalWeights = this.visibleColumns.reduce((sum, c) => sum + this.getEffectiveColWidth(c), 0) || 1;
             const pct = ((effectiveWidth / totalWeights) * 100).toFixed(2);
-            style += `width: ${pct}%; min-width: ${effectiveWidth}px;`;
+            const minW = this.isFitWindow ? this.getFitMinWidth() : effectiveWidth;
+            style += `width: ${pct}%; min-width: ${minW}px;`;
           }
           return style;
         },
