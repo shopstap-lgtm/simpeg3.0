@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/styles.css?v=20261205_smartsheet">
+  <link rel="stylesheet" href="/css/styles.css?v=20261205_smartsheet_v2">
   <script defer src="/js/lucide.min.js"></script>
   <script src="/socket.io/socket.io.js"></script>
   <script>
@@ -3143,14 +3143,17 @@
        x-transition:enter="transition ease-out duration-120"
        x-transition:enter-start="opacity-0 scale-95"
        x-transition:enter-end="opacity-100 scale-100"
-       class="fixed z-[80] w-64 bg-white rounded-2xl shadow-2xl border border-slate-300 p-3 space-y-2.5 select-none"
-       :style="`top: ${validationColorPopover.y}px; left: ${validationColorPopover.x}px;`">
+       class="fixed z-[9999] w-64 bg-white rounded-2xl shadow-2xl border border-slate-300 p-3 space-y-2.5 select-none"
+       :style="`top: ${validationColorPopover.y}px; left: ${validationColorPopover.x}px; z-index: 9999;`">
     <!-- Balloon Pointer Arrow -->
     <div x-show="validationColorPopover.arrow === 'right'"
          class="absolute -right-2 w-3.5 h-3.5 bg-white border-t border-r border-slate-300 rotate-45"
          :style="`top: ${validationColorPopover.arrowOffset}px;`"></div>
     <div x-show="validationColorPopover.arrow === 'bottom'"
          class="absolute -bottom-2 w-3.5 h-3.5 bg-white border-b border-r border-slate-300 rotate-45"
+         :style="`left: ${validationColorPopover.arrowOffset}px;`"></div>
+    <div x-show="validationColorPopover.arrow === 'top'"
+         class="absolute -top-2 w-3.5 h-3.5 bg-white border-t border-l border-slate-300 rotate-45"
          :style="`left: ${validationColorPopover.arrowOffset}px;`"></div>
 
     <div class="flex items-center justify-between px-0.5">
@@ -7224,11 +7227,16 @@
             const arrowOffset = Math.min(Math.max(16, (rect.top + rect.height / 2) - y - 7), popH - 24);
             this.validationColorPopover = { open: true, idx, x, y, arrow: 'right', arrowOffset };
           } else {
-            // Layar sempit / mobile: muncul di atas/bawah dengan aman
+            // Layar sempit / mobile: muncul di atas atau bawah tombol dengan aman
             const x = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - popW - 12));
-            const y = Math.max(12, rect.top - popH - 10);
+            let y = rect.top - popH - 10;
+            let arrow = 'bottom';
+            if (y < 12) {
+              y = Math.min(rect.bottom + 10, Math.max(12, window.innerHeight - popH - 12));
+              arrow = 'top';
+            }
             const arrowOffset = Math.min(Math.max(16, (rect.left + rect.width / 2) - x - 7), popW - 24);
-            this.validationColorPopover = { open: true, idx, x, y, arrow: 'bottom', arrowOffset };
+            this.validationColorPopover = { open: true, idx, x, y, arrow, arrowOffset };
           }
           const currentItem = this.validationItems[idx];
           this.syncCustomPickerFromColor(currentItem ? currentItem.color : 'gray');
