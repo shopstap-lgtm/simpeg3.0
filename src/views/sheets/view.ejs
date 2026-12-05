@@ -505,14 +505,15 @@
 
                         <!-- Number / Currency -->
                         <template x-if="col.type === 'number' || col.type === 'currency'">
-                          <input type="number"
-                                 :value="getCellValue(row, col.key) ?? ''"
+                          <input type="text"
+                                 inputmode="decimal"
+                                 :value="getDisplayCellValue(row, col.key)"
                                  @change="updateCell(row, col.key, $event.target.value)"
                                  placeholder="0"
                                  class="w-full px-2 py-1.5 text-right font-mono rounded-lg border text-xs outline-none transition-all"
-                                 :class="isCellFilled(row, col.key)
-                                   ? 'bg-emerald-100/80 border-emerald-300 text-emerald-950 font-bold focus:bg-white'
-                                   : 'bg-white border-slate-200 text-slate-800 hover:border-indigo-400 focus:border-indigo-500'">
+                                 :class="[
+                                   isFormulaValue(getCellValue(row, col.key)) ? 'bg-indigo-50/80 border-indigo-300 text-indigo-900 font-bold focus:bg-white' : (isCellFilled(row, col.key) ? 'bg-emerald-100/80 border-emerald-300 text-emerald-950 font-bold focus:bg-white' : 'bg-white border-slate-200 text-slate-800 hover:border-indigo-400 focus:border-indigo-500')
+                                 ]">
                         </template>
 
                         <!-- Date -->
@@ -586,15 +587,17 @@
                         <!-- Text / Textarea -->
                         <template x-if="col.type === 'text' || col.type === 'textarea' || !['checkbox','select','number','currency','date','file'].includes(col.type)">
                           <input type="text"
-                                 :value="getCellValue(row, col.key) || ''"
+                                 :value="getDisplayCellValue(row, col.key)"
                                  @change="updateCell(row, col.key, $event.target.value)"
                                  :placeholder="col.placeholder || '-'"
                                  class="w-full px-2 py-1.5 rounded-lg border text-xs outline-none transition-all"
                                  :class="[
                                    (col.type === 'nip' || (col.key && col.key.toLowerCase().includes('nip')) || (col.label && col.label.toLowerCase().includes('nip'))) ? 'font-mono tabular-nums tracking-wider' : '',
-                                   isCellFilled(row, col.key)
-                                     ? 'bg-emerald-100/80 border-emerald-300 text-emerald-950 font-bold focus:bg-white'
-                                     : 'bg-white border-slate-200 text-slate-800 hover:border-indigo-400 focus:border-indigo-500'
+                                   isFormulaValue(getCellValue(row, col.key))
+                                     ? 'bg-indigo-50/80 border-indigo-300 text-indigo-900 font-bold focus:bg-white'
+                                     : (isCellFilled(row, col.key)
+                                       ? 'bg-emerald-100/80 border-emerald-300 text-emerald-950 font-bold focus:bg-white'
+                                       : 'bg-white border-slate-200 text-slate-800 hover:border-indigo-400 focus:border-indigo-500')
                                  ]">
                         </template>
                       </div>
@@ -1091,6 +1094,103 @@
       cancelFormulaBar() {
         if (!this.activeCell) return;
         this.formulaBarValue = this.activeCell.originalValue;
+      },
+
+      // --- Excel-like Formula Evaluator ---
+      isFormulaValue(val) {
+        return typeof val === 'string' && val.trim().startsWith('=');
+      },
+      colLetterToIndex(letters) {
+        let idx = 0;
+        const up = String(letters || '').toUpperCase();
+        for (let i = 0; i < up.length; i++) {
+          idx = idx * 26 + (up.charCodeAt(i) - 64);
+        }
+        return idx - 1;
+      },
+      getCellNumericValue(colIdx, rowIdx1Based, depth = 0) {
+        if (depth > 10) return 0;
+        const col = this.visibleColumns[colIdx];
+        const row = this.filteredRows[rowIdx1Based - 1];
+        if (!col || !row) return 0;
+        let raw = this.getCellValue(row, col.key);
+        if (this.isFormulaValue(raw)) {
+          raw = this.evaluateFormula(raw, depth + 1);
+        }
+        if (raw === null || raw === undefined || raw === '') return 0;
+        const cleaned = String(raw).replace(/[^0-9.\-]/g, '');
+        const num = parseFloat(cleaned);
+        return isNaN(num) ? 0 : num;
+      },
+      resolveRangeValues(argStr, depth = 0) {
+        const vals = [];
+        const parts = String(argStr || '').split(',').map(s => s.trim()).filter(Boolean);
+        for (const part of parts) {
+          const rangeMatch = part.match(/^([A-Z]+)(\d+)\s*:\s*([A-Z]+)(\d+)$/i);
+          if (rangeMatch) {
+            const c1 = this.colLetterToIndex(rangeMatch[1]);
+            const r1 = parseInt(rangeMatch[2], 10);
+            const c2 = this.colLetterToIndex(rangeMatch[3]);
+            const r2 = parseInt(rangeMatch[4], 10);
+            const minC = Math.min(c1, c2), maxC = Math.max(c1, c2);
+            const minR = Math.min(r1, r2), maxR = Math.max(r1, r2);
+            for (let r = minR; r <= maxR; r++) {
+              for (let c = minC; c <= maxC; c++) {
+                vals.push(this.getCellNumericValue(c, r, depth));
+              }
+            }
+          } else {
+            const cellMatch = part.match(/^([A-Z]+)(\d+)$/i);
+            if (cellMatch) {
+              vals.push(this.getCellNumericValue(this.colLetterToIndex(cellMatch[1]), parseInt(cellMatch[2], 10), depth));
+            } else {
+              const num = parseFloat(part);
+              if (!isNaN(num)) vals.push(num);
+            }
+          }
+        }
+        return vals;
+      },
+      evaluateFormula(formulaStr, depth = 0) {
+        if (depth > 10) return '#REF!';
+        try {
+          let expr = String(formulaStr || '').trim().slice(1).trim();
+          if (!expr) return '';
+
+          // Replace functions: SUM(...), AVERAGE(...), AVG(...), COUNT(...), MIN(...), MAX(...)
+          expr = expr.replace(/\b(SUM|AVERAGE|AVG|COUNT|MIN|MAX)\s*\(([^()]*)\)/gi, (_m, fn, args) => {
+            const nums = this.resolveRangeValues(args, depth + 1);
+            const f = fn.toUpperCase();
+            if (f === 'SUM') return String(nums.reduce((a, b) => a + b, 0));
+            if (f === 'AVERAGE' || f === 'AVG') return nums.length ? String(nums.reduce((a, b) => a + b, 0) / nums.length) : '0';
+            if (f === 'COUNT') return String(nums.length);
+            if (f === 'MIN') return nums.length ? String(Math.min(...nums)) : '0';
+            if (f === 'MAX') return nums.length ? String(Math.max(...nums)) : '0';
+            return '0';
+          });
+
+          // Replace standalone cell references like A1, B12
+          expr = expr.replace(/\b([A-Z]+)(\d+)\b/gi, (_m, colL, rowN) => {
+            return String(this.getCellNumericValue(this.colLetterToIndex(colL), parseInt(rowN, 10), depth + 1));
+          });
+
+          if (!/^[0-9+\-*/().\s]+$/.test(expr)) {
+            return '#ERR!';
+          }
+          const result = Function(`"use strict"; return (${expr});`)();
+          if (typeof result !== 'number' || !isFinite(result)) return '#DIV/0!';
+          return Number.isInteger(result) ? result : Number(result.toFixed(2));
+        } catch (e) {
+          return '#ERR!';
+        }
+      },
+      getDisplayCellValue(row, colKey) {
+        const raw = this.getCellValue(row, colKey);
+        if (raw === null || raw === undefined) return '';
+        if (this.isFormulaValue(raw)) {
+          return this.evaluateFormula(raw, 0);
+        }
+        return raw;
       },
 
       init() {
