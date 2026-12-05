@@ -52,6 +52,17 @@
       position: relative;
       z-index: 2;
     }
+    .cell-sel-range:focus-within,
+    .frozen-column-cell.cell-sel-range:focus-within {
+      background-color: #ffffff !important;
+    }
+    .cell-sel-range input.cell-input:focus {
+      background: transparent !important;
+      box-shadow: none !important;
+    }
+    .cell-sel-range select.cell-input:focus {
+      box-shadow: none !important;
+    }
     .cell-input::placeholder {
       color: #cbd5e1;
     }
