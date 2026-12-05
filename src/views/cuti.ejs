@@ -642,23 +642,23 @@
         <div class="hidden md:block overflow-x-auto">
           <table class="w-full text-left text-xs border-collapse">
             <thead>
-              <tr class="border-b border-slate-200 bg-slate-50/80 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
-                <th class="py-3 px-3 w-10 text-center">No</th>
-                <th class="py-3 px-3.5">Pegawai & Unit Kerja</th>
-                <th class="py-3 px-3 whitespace-nowrap">Tanggal Cuti</th>
-                <th class="py-3 px-3 whitespace-nowrap">Jenis Cuti</th>
-                <th class="py-3 px-3">Keterangan</th>
-                <th class="py-3 px-3 text-center whitespace-nowrap">Status</th>
-                <th class="py-3 px-3 text-center whitespace-nowrap">Aksi & Dokumen</th>
+              <tr class="border-b border-slate-200 bg-slate-50/80 text-slate-600 font-semibold uppercase tracking-wider text-[10px]">
+                <th class="py-2.5 px-2 w-9 text-center">No</th>
+                <th class="py-2.5 px-2.5">Pegawai & Unit Kerja</th>
+                <th class="py-2.5 px-2">Tanggal Cuti</th>
+                <th class="py-2.5 px-2 whitespace-nowrap">Jenis Cuti</th>
+                <th class="py-2.5 px-2">Keterangan</th>
+                <th class="py-2.5 px-2 text-center whitespace-nowrap">Status</th>
+                <th class="py-2.5 px-2 text-center whitespace-nowrap">Aksi & Dokumen</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
               <% cutiList.forEach((item, index) => { %>
                 <tr class="hover:bg-slate-50/70 transition-colors">
-                  <td class="py-3 px-3 text-center font-medium text-slate-400 tabular-nums"><%= index + 1 %></td>
+                  <td class="py-2.5 px-2 text-center font-medium text-slate-400 tabular-nums"><%= index + 1 %></td>
 
                   <!-- Pegawai & Unit Kerja (3 Baris Rapi: Nama, NIP, Unit Kerja) -->
-                  <td class="py-3 px-3.5 min-w-[210px] max-w-[260px]">
+                  <td class="py-2.5 px-2.5 min-w-[175px] max-w-[220px]">
                     <div class="space-y-0.5">
                       <div class="font-bold text-slate-900 text-xs leading-snug hover:text-indigo-600 transition-colors truncate">
                         <a href="/cuti?nip=<%= item.employeeNip %>" title="<%= item.employeeName %>">
@@ -675,9 +675,9 @@
                   </td>
 
                   <!-- Tanggal Cuti Rapi & Durasi -->
-                  <td class="py-3 px-3 whitespace-nowrap">
-                    <div class="flex items-center gap-1.5">
-                      <span class="font-bold text-slate-900 text-xs"><%= item.tanggalRapi %></span>
+                  <td class="py-2.5 px-2 max-w-[145px]">
+                    <div class="flex flex-col items-start gap-1">
+                      <span class="font-bold text-slate-900 text-[11px] leading-tight"><%= item.tanggalRapi %></span>
                       <span class="inline-flex items-center px-1.5 py-0.5 rounded-md font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px]">
                         <%= item.jumlahHari %> Hari
                       </span>
@@ -685,7 +685,7 @@
                   </td>
 
                   <!-- Jenis Cuti -->
-                  <td class="py-3 px-3 whitespace-nowrap">
+                  <td class="py-2.5 px-2 whitespace-nowrap">
                     <% 
                       let bColor = 'bg-slate-100 text-slate-700 border-slate-200';
                       const jl = (item.jenisCuti || '').toLowerCase();
@@ -696,71 +696,71 @@
                       else if (jl.includes('penting')) bColor = 'bg-amber-50 text-amber-700 border-amber-200';
                       else if (jl.includes('besar')) bColor = 'bg-purple-50 text-purple-700 border-purple-200';
                     %>
-                    <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap <%= bColor %>">
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap <%= bColor %>">
                       <%= item.jenisCuti %>
                     </span>
                   </td>
 
                   <!-- Alasan -->
-                  <td class="py-3 px-3 max-w-[170px]">
-                    <div class="text-slate-700 truncate" title="<%= item.alasan %>"><%= item.alasan || '-' %></div>
+                  <td class="py-2.5 px-2 max-w-[125px]">
+                    <div class="text-slate-700 truncate text-[11px]" title="<%= item.alasan %>"><%= item.alasan || '-' %></div>
                     <% if (item.catatanAdmin && item.catatanAdmin !== '-') { %>
                       <div class="text-[10px] text-indigo-600 mt-0.5 truncate" title="<%= item.catatanAdmin %>"><%= item.catatanAdmin %></div>
                     <% } %>
                   </td>
 
                   <!-- Status Surat -->
-                  <td class="py-3 px-3 text-center whitespace-nowrap">
+                  <td class="py-2.5 px-2 text-center whitespace-nowrap">
                     <% if (item.fileSuratUrl || item.statusSurat === 'TERBIT') { %>
-                      <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <i data-lucide="file-check-2" class="w-3.5 h-3.5 text-emerald-600"></i>
-                        <span>Surat Terbit</span>
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <i data-lucide="file-check-2" class="w-3 h-3 text-emerald-600"></i>
+                        <span>Terbit</span>
                       </span>
                     <% } else { %>
-                      <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
-                        <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-500"></i>
+                      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                        <i data-lucide="clock" class="w-3 h-3 text-amber-500"></i>
                         <span>Menunggu</span>
                       </span>
                     <% } %>
                   </td>
 
                   <!-- Aksi & Dokumen -->
-                  <td class="py-3 px-3 text-center whitespace-nowrap">
+                  <td class="py-2.5 px-2 text-center whitespace-nowrap">
                     <div class="inline-flex items-center gap-1 justify-center">
                       <!-- Tombol Detail Pengajuan Cuti -->
                       <button type="button" 
                               @click="openDetailById('<%= item.id %>')" 
-                              class="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+                              class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
                               title="Lihat Detail Lengkap Pengajuan"
                               aria-label="Detail Pengajuan">
-                        <i data-lucide="info" class="w-4 h-4 text-slate-600"></i>
+                        <i data-lucide="info" class="w-3.5 h-3.5 text-slate-600"></i>
                       </button>
 
                       <% if (item.fileSuratUrl) { %>
                         <button type="button" 
                                 @click="openPdf('<%= item.fileSuratUrl %>', 'Surat Cuti <%= item.jenisCuti %> - <%= (item.employeeName || "").replace(/'/g, "\\'") %>', '<%= (item.fileSuratName || "Surat_Cuti.pdf").replace(/'/g, "\\'") %>')" 
-                                class="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors cursor-pointer"
+                                class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors cursor-pointer"
                                 title="Lihat Berkas Surat"
                                 aria-label="Lihat Berkas Surat">
-                          <i data-lucide="eye" class="w-4 h-4"></i>
+                          <i data-lucide="eye" class="w-3.5 h-3.5"></i>
                         </button>
 
                         <a href="<%= item.fileSuratUrl %>" 
                            download="<%= item.fileSuratName || 'Surat_Cuti.pdf' %>" 
-                           class="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors"
+                           class="w-7 h-7 inline-flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors"
                            title="Unduh Salinan Surat"
                            aria-label="Unduh Salinan Surat">
-                          <i data-lucide="download" class="w-4 h-4"></i>
+                          <i data-lucide="download" class="w-3.5 h-3.5"></i>
                         </a>
                       <% } %>
 
                       <% if (typeof canUploadSurat !== 'undefined' && canUploadSurat) { %>
                         <button type="button"
                                 @click="openUploadById('<%= item.id %>')"
-                                class="w-8 h-8 inline-flex items-center justify-center rounded-xl <%= item.fileSuratUrl ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200' : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs' %> transition-colors cursor-pointer"
+                                class="w-7 h-7 inline-flex items-center justify-center rounded-lg <%= item.fileSuratUrl ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200' : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs' %> transition-colors cursor-pointer"
                                 title="<%= item.fileSuratUrl ? 'Ganti Berkas Surat Cuti' : 'Upload Berkas Surat Cuti' %>"
                                 aria-label="<%= item.fileSuratUrl ? 'Ganti Berkas Surat Cuti' : 'Upload Berkas Surat Cuti' %>">
-                          <i data-lucide="upload" class="w-4 h-4"></i>
+                          <i data-lucide="upload" class="w-3.5 h-3.5"></i>
                         </button>
                       <% } %>
                     </div>
