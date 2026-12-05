@@ -1492,7 +1492,7 @@
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">Tipe Data</label>
           <select x-model="activeCol.type" 
-                  @change="if(activeCol.type === 'file' && !activeCol.allowedExtensions) { activeCol.allowedExtensions = '.pdf,.jpg,.jpeg,.png'; } if(activeCol.type === 'select' && (!activeCol.options || activeCol.options.length === 0)) { activeColOptionsText = 'PNS, PPPK, HONORER'; updateActiveColOptions(); } triggerAutoSave(true);" 
+                  @change="if(activeCol.type === 'select' && (!activeCol.options || activeCol.options.length === 0)) { activeColOptionsText = 'PNS, PPPK, HONORER'; updateActiveColOptions(); } triggerAutoSave(true);" 
                   class="w-full px-3 py-1.5 border border-slate-300 rounded-xl text-xs focus:border-indigo-500 outline-none">
             <option value="text">Teks Bebas</option>
             <option value="nip">NIP / Identitas (Kunci)</option>
@@ -1501,13 +1501,12 @@
           </select>
         </div>
 
-        <!-- Link cepat ke Sidebar Validasi & Pengaturan Lanjut (Select / Upload File) -->
-        <div x-show="activeCol.type === 'select' || activeCol.type === 'file'" class="p-3 bg-slate-100/80 border border-slate-300 rounded-xl space-y-2">
+        <!-- Link cepat ke Sidebar Validasi khusus Dropdown -->
+        <div x-show="activeCol.type === 'select'" class="p-3 bg-slate-100/80 border border-slate-300 rounded-xl">
           <div class="flex items-center justify-between gap-2">
             <div>
-              <span class="block text-xs font-bold text-slate-800" x-text="activeCol.type === 'file' ? 'Pengaturan Upload & Penamaan File' : 'Pilihan Dropdown & Warna'"></span>
-              <span class="block text-[10.5px] text-slate-500 mt-0.5"
-                    x-text="activeCol.type === 'file' ? ('Format: ' + (activeCol.allowedExtensions || '.pdf,.jpg,.jpeg,.png') + (activeCol.fileNamingPattern ? ' • Rename aktif' : '')) : (((activeCol.options || []).length) + ' pilihan tersedia')"></span>
+              <span class="block text-xs font-bold text-slate-800">Pilihan Dropdown &amp; Warna</span>
+              <span class="block text-[10.5px] text-slate-500 mt-0.5" x-text="((activeCol.options || []).length) + ' pilihan tersedia'"></span>
             </div>
             <button type="button" 
                     @click="openValidationSidebar(activeCol.id)"
@@ -2445,14 +2444,14 @@
     </div>
   </div>
 
-  <!-- Floating Color Picker Balloon Popup (Independent dari overflow sidebar agar tidak memanjang ke bawah) -->
+  <!-- Floating Color Picker Balloon Popup (20 Warna + Canvas Manual Geser) -->
   <div x-show="showValidationSidebar && validationColorPopover.open"
        x-cloak
        @click.outside="if (!$event.target.closest('[data-color-trigger]')) validationColorPopover.open = false"
        x-transition:enter="transition ease-out duration-120"
        x-transition:enter-start="opacity-0 scale-95"
        x-transition:enter-end="opacity-100 scale-100"
-       class="fixed z-[80] w-52 bg-white rounded-2xl shadow-2xl border border-slate-300 p-3 space-y-2 select-none"
+       class="fixed z-[80] w-64 bg-white rounded-2xl shadow-2xl border border-slate-300 p-3 space-y-2.5 select-none"
        :style="`top: ${validationColorPopover.y}px; left: ${validationColorPopover.x}px;`">
     <!-- Balloon Pointer Arrow -->
     <div x-show="validationColorPopover.arrow === 'right'"
@@ -2463,24 +2462,61 @@
          :style="`left: ${validationColorPopover.arrowOffset}px;`"></div>
 
     <div class="flex items-center justify-between px-0.5">
-      <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Pilih Warna Chip</span>
+      <span class="text-[10.5px] font-bold text-slate-600 uppercase tracking-wider">Pilih Warna Chip</span>
       <button type="button" @click="validationColorPopover.open = false" class="text-slate-400 hover:text-slate-600 cursor-pointer">
-        <i data-lucide="x" class="w-3 h-3"></i>
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
       </button>
     </div>
+
+    <!-- 20 Preset Warna Terkurasi -->
     <div class="grid grid-cols-5 gap-1.5 relative z-10">
       <template x-for="cPreset in VALIDATION_COLORS_LIST" :key="cPreset.id">
         <button type="button"
                 @click="selectColorFromBalloon(cPreset.id)"
-                class="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer hover:scale-110 transition shadow-2xs relative"
+                class="w-full h-7 rounded-lg border flex items-center justify-center cursor-pointer hover:scale-105 transition shadow-2xs relative"
                 :style="`background-color: ${cPreset.bg}; border-color: ${cPreset.border};`"
                 :title="cPreset.name">
-          <span class="w-3.5 h-3.5 rounded-full" :style="`background-color: ${cPreset.dot};`"></span>
+          <span class="w-3 h-3 rounded-full" :style="`background-color: ${cPreset.dot};`"></span>
           <span x-show="validationItems[validationColorPopover.idx]?.color === cPreset.id"
-                class="absolute inset-0 flex items-center justify-center text-xs font-black"
+                class="absolute inset-0 flex items-center justify-center text-[11px] font-black"
                 :style="`color: ${cPreset.text};`">✓</span>
         </button>
       </template>
+    </div>
+
+    <!-- Pemilih Warna Manual (Canvas 2D + Hue Slider Geser) -->
+    <div class="pt-2 border-t border-slate-200 space-y-2 relative z-10">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Warna Kustom (Geser)</span>
+        <span class="text-[10px] font-mono font-bold text-slate-700 uppercase" x-text="customPicker.hex"></span>
+      </div>
+
+      <!-- 2D Saturation & Value Canvas -->
+      <div class="relative w-full h-[104px] rounded-xl overflow-hidden border border-slate-300 cursor-crosshair touch-none"
+           @mousedown="startCanvasColorDrag($event)"
+           @touchstart.prevent="startCanvasColorDrag($event)">
+        <canvas x-ref="colorCanvas" width="232" height="104" class="w-full h-full block"></canvas>
+        <div class="absolute w-3.5 h-3.5 rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(15,23,42,0.55)] -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+             :style="`left: ${customPicker.s * 100}%; top: ${(1 - customPicker.v) * 100}%; background-color: ${customPicker.hex};`"></div>
+      </div>
+
+      <!-- Hue Rainbow Slider + Live Hex Preview -->
+      <div class="flex items-center gap-2">
+        <div class="w-6 h-6 rounded-lg border border-slate-300 shrink-0 shadow-2xs"
+             :style="`background-color: ${customPicker.hex};`"></div>
+        <div class="relative flex-1 h-3.5 rounded-full border border-slate-300 cursor-ew-resize touch-none"
+             style="background: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);"
+             @mousedown="startHueDrag($event)"
+             @touchstart.prevent="startHueDrag($event)">
+          <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-700 shadow-xs pointer-events-none"
+               :style="`left: ${(customPicker.h / 360) * 100}%;`"></div>
+        </div>
+        <button type="button"
+                @click="validationColorPopover.open = false"
+                class="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10.5px] font-bold cursor-pointer shrink-0">
+          Pakai
+        </button>
+      </div>
     </div>
   </div>
 
@@ -5651,6 +5687,150 @@
           arrow: 'right',
           arrowOffset: 18
         },
+        customPicker: {
+          h: 230,
+          s: 0.72,
+          v: 0.92,
+          hex: '#4261eb',
+          draggingCanvas: false,
+          draggingHue: false
+        },
+
+        hsvToHex(h, s, v) {
+          const c = v * s;
+          const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+          const m = v - c;
+          let r = 0, g = 0, b = 0;
+          if (h < 60) { r = c; g = x; }
+          else if (h < 120) { r = x; g = c; }
+          else if (h < 180) { g = c; b = x; }
+          else if (h < 240) { g = x; b = c; }
+          else if (h < 300) { r = x; b = c; }
+          else { r = c; b = x; }
+          const toHex = n => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+          return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+        },
+
+        hexToHsv(hex) {
+          if (!/^#[0-9a-fA-F]{6}$/.test(hex || '')) return { h: 230, s: 0.72, v: 0.92 };
+          const r = parseInt(hex.slice(1, 3), 16) / 255;
+          const g = parseInt(hex.slice(3, 5), 16) / 255;
+          const b = parseInt(hex.slice(5, 7), 16) / 255;
+          const max = Math.max(r, g, b), min = Math.min(r, g, b);
+          const d = max - min;
+          let h = 0;
+          if (d !== 0) {
+            if (max === r) h = 60 * (((g - b) / d) % 6);
+            else if (max === g) h = 60 * ((b - r) / d + 2);
+            else h = 60 * ((r - g) / d + 4);
+          }
+          if (h < 0) h += 360;
+          const s = max === 0 ? 0 : d / max;
+          return { h, s, v: max };
+        },
+
+        drawColorCanvas() {
+          const canvas = this.$refs.colorCanvas;
+          if (!canvas) return;
+          const ctx = canvas.getContext('2d');
+          const w = canvas.width;
+          const h = canvas.height;
+
+          ctx.fillStyle = `hsl(${Math.round(this.customPicker.h)}, 100%, 50%)`;
+          ctx.fillRect(0, 0, w, h);
+
+          const whiteGrad = ctx.createLinearGradient(0, 0, w, 0);
+          whiteGrad.addColorStop(0, '#ffffff');
+          whiteGrad.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = whiteGrad;
+          ctx.fillRect(0, 0, w, h);
+
+          const blackGrad = ctx.createLinearGradient(0, 0, 0, h);
+          blackGrad.addColorStop(0, 'rgba(0,0,0,0)');
+          blackGrad.addColorStop(1, '#000000');
+          ctx.fillStyle = blackGrad;
+          ctx.fillRect(0, 0, w, h);
+        },
+
+        syncCustomPickerFromColor(colorId) {
+          const preset = this.getColorPreset(colorId);
+          const hex = /^#[0-9a-fA-F]{6}$/.test(preset.dot || '') ? preset.dot : '#4f46e5';
+          const hsv = this.hexToHsv(hex);
+          this.customPicker.h = hsv.h;
+          this.customPicker.s = hsv.s;
+          this.customPicker.v = hsv.v;
+          this.customPicker.hex = hex;
+          this.$nextTick(() => this.drawColorCanvas());
+        },
+
+        updateColorFromCanvasClient(clientX, clientY) {
+          const canvas = this.$refs.colorCanvas;
+          if (!canvas) return;
+          const rect = canvas.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          const s = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+          const v = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+          this.customPicker.s = s;
+          this.customPicker.v = v;
+          this.customPicker.hex = this.hsvToHex(this.customPicker.h, s, v);
+          const idx = this.validationColorPopover.idx;
+          if (idx >= 0 && this.validationItems[idx]) {
+            this.validationItems[idx].color = this.customPicker.hex;
+          }
+        },
+
+        updateHueFromClient(clientX, barEl) {
+          if (!barEl) return;
+          const rect = barEl.getBoundingClientRect();
+          if (!rect.width) return;
+          const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+          this.customPicker.h = ratio * 360;
+          this.customPicker.hex = this.hsvToHex(this.customPicker.h, this.customPicker.s, this.customPicker.v);
+          this.drawColorCanvas();
+          const idx = this.validationColorPopover.idx;
+          if (idx >= 0 && this.validationItems[idx]) {
+            this.validationItems[idx].color = this.customPicker.hex;
+          }
+        },
+
+        startCanvasColorDrag(event) {
+          const pt = event.touches ? event.touches[0] : event;
+          this.updateColorFromCanvasClient(pt.clientX, pt.clientY);
+          const onMove = (ev) => {
+            const p = ev.touches ? ev.touches[0] : ev;
+            this.updateColorFromCanvasClient(p.clientX, p.clientY);
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            window.removeEventListener('touchmove', onMove);
+            window.removeEventListener('touchend', onUp);
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+          window.addEventListener('touchmove', onMove, { passive: true });
+          window.addEventListener('touchend', onUp);
+        },
+
+        startHueDrag(event) {
+          const barEl = event.currentTarget;
+          const pt = event.touches ? event.touches[0] : event;
+          this.updateHueFromClient(pt.clientX, barEl);
+          const onMove = (ev) => {
+            const p = ev.touches ? ev.touches[0] : ev;
+            this.updateHueFromClient(p.clientX, barEl);
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+            window.removeEventListener('touchmove', onMove);
+            window.removeEventListener('touchend', onUp);
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+          window.addEventListener('touchmove', onMove, { passive: true });
+          window.addEventListener('touchend', onUp);
+        },
 
         openColorBalloon(idx, event) {
           if (this.validationColorPopover.open && this.validationColorPopover.idx === idx) {
@@ -5659,24 +5839,29 @@
           }
           const btn = event.currentTarget;
           const rect = btn.getBoundingClientRect();
-          const popW = 208;
-          const popH = 122;
+          const popW = 256;
+          const popH = 328;
 
           if (rect.left - popW - 14 >= 12) {
             // Muncul sebagai balon di sebelah kiri tombol (melayang di luar area list)
             const x = rect.left - popW - 12;
-            const idealY = rect.top + (rect.height / 2) - 24;
+            const idealY = rect.top + (rect.height / 2) - 42;
             const y = Math.min(Math.max(12, idealY), Math.max(12, window.innerHeight - popH - 12));
-            const arrowOffset = Math.min(Math.max(14, (rect.top + rect.height / 2) - y - 7), popH - 22);
+            const arrowOffset = Math.min(Math.max(16, (rect.top + rect.height / 2) - y - 7), popH - 24);
             this.validationColorPopover = { open: true, idx, x, y, arrow: 'right', arrowOffset };
           } else {
-            // Layar sempit / mobile: muncul di atas tombol
+            // Layar sempit / mobile: muncul di atas/bawah dengan aman
             const x = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - popW - 12));
             const y = Math.max(12, rect.top - popH - 10);
-            const arrowOffset = Math.min(Math.max(14, (rect.left + rect.width / 2) - x - 7), popW - 22);
+            const arrowOffset = Math.min(Math.max(16, (rect.left + rect.width / 2) - x - 7), popW - 24);
             this.validationColorPopover = { open: true, idx, x, y, arrow: 'bottom', arrowOffset };
           }
-          this.$nextTick(() => { if (window.lucide) window.lucide.createIcons(); });
+          const currentItem = this.validationItems[idx];
+          this.syncCustomPickerFromColor(currentItem ? currentItem.color : 'gray');
+          this.$nextTick(() => {
+            this.drawColorCanvas();
+            if (window.lucide) window.lucide.createIcons();
+          });
         },
 
         selectColorFromBalloon(colorId) {
@@ -5688,19 +5873,41 @@
         },
 
         VALIDATION_COLORS_LIST: [
-          { id: 'gray',   name: 'Abu-abu (Netral)', bg: '#f1f5f9', text: '#334155', border: '#cbd5e1', dot: '#94a3b8' },
-          { id: 'green',  name: 'Hijau Muda',       bg: '#dcfce7', text: '#15803d', border: '#86efac', dot: '#22c55e' },
-          { id: 'yellow', name: 'Kuning',           bg: '#fef9c3', text: '#a16207', border: '#fde047', dot: '#eab308' },
-          { id: 'orange', name: 'Oranye',           bg: '#ffedd5', text: '#c2410c', border: '#fdba74', dot: '#f97316' },
-          { id: 'red',    name: 'Merah Muda',       bg: '#fee2e2', text: '#b91c1c', border: '#fca5a5', dot: '#ef4444' },
-          { id: 'blue',   name: 'Biru Muda',        bg: '#dbeafe', text: '#1d4ed8', border: '#93c5fd', dot: '#3b82f6' },
-          { id: 'purple', name: 'Ungu Muda',        bg: '#f3e8ff', text: '#7e22ce', border: '#d8b4fe', dot: '#a855f7' },
-          { id: 'teal',   name: 'Toska (Teal)',     bg: '#ccfbf1', text: '#0f766e', border: '#5eead4', dot: '#14b8a6' },
-          { id: 'pink',   name: 'Merah Muda (Pink)',bg: '#fce7f3', text: '#be185d', border: '#f472b6', dot: '#ec4899' },
-          { id: 'indigo', name: 'Nila (Indigo)',    bg: '#e0e7ff', text: '#4338ca', border: '#a5b4fc', dot: '#6366f1' },
+          { id: 'gray',    name: 'Abu-abu Netral',  bg: '#f1f5f9', text: '#334155', border: '#cbd5e1', dot: '#64748b' },
+          { id: 'slate',   name: 'Slate Gelap',     bg: '#e2e8f0', text: '#0f172a', border: '#94a3b8', dot: '#334155' },
+          { id: 'red',     name: 'Merah Muda',      bg: '#fee2e2', text: '#b91c1c', border: '#fca5a5', dot: '#ef4444' },
+          { id: 'rose',    name: 'Rose',            bg: '#ffe4e6', text: '#be123c', border: '#fda4af', dot: '#f43f5e' },
+          { id: 'pink',    name: 'Pink',            bg: '#fce7f3', text: '#be185d', border: '#f9a8d4', dot: '#ec4899' },
+          { id: 'orange',  name: 'Oranye',          bg: '#ffedd5', text: '#c2410c', border: '#fdba74', dot: '#f97316' },
+          { id: 'amber',   name: 'Amber',           bg: '#fef3c7', text: '#b45309', border: '#fcd34d', dot: '#f59e0b' },
+          { id: 'yellow',  name: 'Kuning',          bg: '#fef9c3', text: '#a16207', border: '#fde047', dot: '#eab308' },
+          { id: 'lime',    name: 'Hijau Lime',      bg: '#ecfccb', text: '#4d7c0f', border: '#bef264', dot: '#84cc16' },
+          { id: 'green',   name: 'Hijau',           bg: '#dcfce7', text: '#15803d', border: '#86efac', dot: '#22c55e' },
+          { id: 'emerald', name: 'Zamrud (Emerald)',bg: '#d1fae5', text: '#047857', border: '#6ee7b7', dot: '#10b981' },
+          { id: 'teal',    name: 'Toska (Teal)',    bg: '#ccfbf1', text: '#0f766e', border: '#5eead4', dot: '#14b8a6' },
+          { id: 'cyan',    name: 'Cyan',            bg: '#cffafe', text: '#0e7490', border: '#67e8f9', dot: '#06b6d4' },
+          { id: 'sky',     name: 'Biru Langit',     bg: '#e0f2fe', text: '#0369a1', border: '#7dd3fc', dot: '#0ea5e9' },
+          { id: 'blue',    name: 'Biru',            bg: '#dbeafe', text: '#1d4ed8', border: '#93c5fd', dot: '#3b82f6' },
+          { id: 'indigo',  name: 'Indigo',          bg: '#e0e7ff', text: '#4338ca', border: '#a5b4fc', dot: '#6366f1' },
+          { id: 'violet',  name: 'Violet',          bg: '#ede9fe', text: '#6d28d9', border: '#c4b5fd', dot: '#8b5cf6' },
+          { id: 'purple',  name: 'Ungu',            bg: '#f3e8ff', text: '#7e22ce', border: '#d8b4fe', dot: '#a855f7' },
+          { id: 'fuchsia', name: 'Fuchsia',         bg: '#fae8ff', text: '#a21caf', border: '#f0abfc', dot: '#d946ef' },
+          { id: 'stone',   name: 'Cokelat / Sand',  bg: '#f5f5f4', text: '#44403c', border: '#d6d3d1', dot: '#78716c' },
         ],
 
         getColorPreset(colorId) {
+          if (typeof colorId === 'string' && /^#[0-9a-fA-F]{6}$/.test(colorId.trim())) {
+            const hex = colorId.trim().toLowerCase();
+            const r = parseInt(hex.slice(1, 3), 16);
+            const g = parseInt(hex.slice(3, 5), 16);
+            const b = parseInt(hex.slice(5, 7), 16);
+            const lum = (0.299 * r + 0.587 * g + 0.114 * b);
+            const text = lum > 158 ? '#0f172a' : '#ffffff';
+            const border = lum > 158
+              ? `rgb(${Math.max(0, r - 38)}, ${Math.max(0, g - 38)}, ${Math.max(0, b - 38)})`
+              : hex;
+            return { id: hex, name: hex.toUpperCase(), bg: hex, text, border, dot: hex };
+          }
           return this.VALIDATION_COLORS_LIST.find(c => c.id === colorId) || this.VALIDATION_COLORS_LIST[0];
         },
 
