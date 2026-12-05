@@ -847,8 +847,12 @@ export const smartSheetController = {
       }
 
       // HANYA SUPER ADMIN yang diizinkan mengubah metadata, struktur kolom & merge sel
-      if (isSuperAdmin && (isFullSync || title !== undefined || description !== undefined || columns !== undefined || mergedCells !== undefined)) {
+      const allowPublicAddRow = req.body.allowPublicAddRow;
+      if (isSuperAdmin && (isFullSync || title !== undefined || description !== undefined || columns !== undefined || mergedCells !== undefined || allowPublicAddRow !== undefined)) {
         const updateSheetData: any = {};
+        if (typeof allowPublicAddRow === 'boolean' && allowPublicAddRow !== (existingSheet as any).allowPublicAddRow) {
+          updateSheetData.allowPublicAddRow = allowPublicAddRow;
+        }
         if (title !== undefined && typeof title === 'string' && title.trim() && title.trim() !== existingSheet.title) {
           updateSheetData.title = title.trim();
         }

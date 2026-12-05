@@ -6456,6 +6456,7 @@
               payload.description = this.sheetData.description || '';
               payload.columns = this.sheetData.columns;
               payload.mergedCells = this.sheetData.mergedCells || [];
+              payload.allowPublicAddRow = !!this.sheetData.allowPublicAddRow;
             }
 
             const endpoint = this.isSuperAdmin 
