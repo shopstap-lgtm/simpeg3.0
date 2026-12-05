@@ -3168,6 +3168,7 @@
           description: raw.description || '',
           slug: raw.slug || '',
           status: raw.status || 'ACTIVE',
+          allowPublicAddRow: !!raw.allowPublicAddRow,
           columns: (raw.columns || []).map(c => ({
             id: c.id,
             name: c.name || 'Kolom',

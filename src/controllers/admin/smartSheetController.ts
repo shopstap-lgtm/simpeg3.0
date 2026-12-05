@@ -990,7 +990,7 @@ export const smartSheetController = {
                 `
               );
             }
-          } else if (isSuperAdmin || (r.data && Object.keys(r.data).some(k => r.data[k]))) {
+          } else if (isSuperAdmin || (existingSheet as any).allowPublicAddRow || (r.data && Object.keys(r.data).some(k => r.data[k]))) {
             // Tambah baris baru jika Super Admin atau jika publik mengisi baris baru yang memiliki data
             queries.push(
               prisma.smartSheetRow.create({
