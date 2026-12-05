@@ -715,6 +715,46 @@
       </div>
     </template>
 
+    <!-- Formula Bar (Bilah Rumus / Isi Sel Aktif) -->
+    <div class="bg-white border-b border-slate-300 px-3 sm:px-4 py-1.5 flex items-center gap-2 shrink-0 z-20">
+      <div class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-300 text-[11px] font-mono font-bold text-slate-700 min-w-[78px] text-center shrink-0 truncate max-w-[150px]"
+           :title="activeFormulaCell ? `${activeFormulaCell.colLetter}${activeFormulaCell.rowNumber} · ${activeFormulaCell.colLabel}` : 'Belum ada sel dipilih'"
+           x-text="activeFormulaCell ? `${activeFormulaCell.colLetter}${activeFormulaCell.rowNumber}` : 'Sel: -'">
+      </div>
+
+      <div class="flex items-center gap-1 bg-slate-50 p-0.5 rounded-lg border border-slate-300 shrink-0">
+        <button type="button"
+                @click="cancelFormulaBar()"
+                :disabled="!formulaBarDirty"
+                :class="formulaBarDirty ? 'text-rose-600 hover:bg-rose-50 cursor-pointer' : 'text-slate-300 cursor-not-allowed'"
+                class="w-6 h-6 inline-flex items-center justify-center rounded transition-colors"
+                title="Batal perubahan (Esc)">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+        <button type="button"
+                @click="commitFormulaBar()"
+                :disabled="!formulaBarDirty"
+                :class="formulaBarDirty ? 'text-emerald-600 hover:bg-emerald-50 cursor-pointer' : 'text-slate-300 cursor-not-allowed'"
+                class="w-6 h-6 inline-flex items-center justify-center rounded transition-colors"
+                title="Simpan ke sel (Enter)">
+          <i data-lucide="check" class="w-3.5 h-3.5"></i>
+        </button>
+        <span class="w-px h-4 bg-slate-200 mx-0.5"></span>
+        <span class="px-1.5 text-xs font-serif italic font-bold text-indigo-600 select-none" title="Formula Bar">fx</span>
+      </div>
+
+      <input type="text"
+             x-model="formulaBarValue"
+             @keydown.enter.prevent="commitFormulaBar()"
+             @keydown.escape.prevent="cancelFormulaBar()"
+             :readonly="!activeFormulaCell || !activeFormulaCell.editable"
+             :placeholder="activeFormulaCell ? (activeFormulaCell.editable ? 'Ketik nilai atau rumus (=SUM, =AVERAGE, dll) lalu tekan Enter...' : 'Sel ini hanya dapat dibaca (Read-only)') : 'Klik sel pada tabel untuk melihat atau mengedit isinya...'"
+             class="flex-1 min-w-0 h-7 px-2.5 rounded-lg border text-xs font-medium outline-none transition-all"
+             :class="activeFormulaCell && activeFormulaCell.editable
+               ? 'bg-white border-slate-300 text-slate-800 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-500/20'
+               : 'bg-slate-50 border-slate-200 text-slate-500 cursor-default'">
+    </div>
+
     <!-- Accessible Scrollable Grid Region -->
     <div x-ref="gridScroller" role="region" aria-label="Tabel Data Spreadsheet" tabindex="0" class="flex-1 overflow-auto grid-scroller relative bg-slate-200/75 outline-none">
       <table class="border-collapse table-fixed bg-white transition-all duration-150 border-b border-r border-slate-300 shadow-xs"
@@ -735,6 +775,16 @@
 
         <!-- Table Headers (1 baris normal, atau 2 baris jika ada Header Induk + Sub-Kolom) -->
         <thead class="sticky top-0 z-35 bg-slate-200 select-none">
+          <!-- BARIS REFERENSI KOLOM: A, B, C, ... -->
+          <tr class="bg-slate-100 border-b border-slate-300 text-[10px] font-mono font-bold text-slate-600">
+            <th class="py-1 border-r border-slate-300 text-center bg-slate-100 sticky left-0 z-30"></th>
+            <template x-for="(col, colIdx) in visibleColumns" :key="'colref_' + col.id">
+              <th class="py-1 px-2 border-r border-slate-300 text-center bg-slate-100" x-text="getColLetter(colIdx)"></th>
+            </template>
+            <template x-if="isSuperAdmin">
+              <th class="py-1 border-r border-slate-300 text-center bg-slate-100"></th>
+            </template>
+          </tr>
           <!-- BARIS HEADER 1 -->
           <tr>
             <!-- Row Index Corner Header -->
@@ -3163,6 +3213,135 @@
         _dragStartPos: { x: 0, y: 0 },
         clipboardToast: '',
         clipboardToastTimer: null,
+
+        // Formula Bar & Excel Formula Evaluator
+        activeFormulaCell: null,
+        formulaBarValue: '',
+        get formulaBarDirty() {
+          return !!(this.activeFormulaCell && this.activeFormulaCell.editable && String(this.formulaBarValue ?? '') !== String(this.activeFormulaCell.originalValue ?? ''));
+        },
+        getColLetter(index) {
+          let n = Number(index);
+          let s = '';
+          while (n >= 0) {
+            s = String.fromCharCode((n % 26) + 65) + s;
+            n = Math.floor(n / 26) - 1;
+          }
+          return s;
+        },
+        isFormulaValue(val) {
+          return typeof val === 'string' && val.trim().startsWith('=');
+        },
+        colLetterToIndex(letters) {
+          let idx = 0;
+          const up = String(letters || '').toUpperCase();
+          for (let i = 0; i < up.length; i++) {
+            idx = idx * 26 + (up.charCodeAt(i) - 64);
+          }
+          return idx - 1;
+        },
+        getCellNumericValue(colIdx, rowIdx1Based, depth = 0) {
+          if (depth > 10) return 0;
+          const col = this.visibleColumns[colIdx];
+          const row = this.filteredRows[rowIdx1Based - 1];
+          if (!col || !row) return 0;
+          let raw = (row.cells && row.cells[col.id] !== undefined) ? row.cells[col.id] : '';
+          if (this.isFormulaValue(raw)) {
+            raw = this.evaluateFormula(raw, depth + 1);
+          }
+          if (raw === null || raw === undefined || raw === '') return 0;
+          const cleaned = String(raw).replace(/[^0-9.\-]/g, '');
+          const num = parseFloat(cleaned);
+          return isNaN(num) ? 0 : num;
+        },
+        resolveRangeValues(argStr, depth = 0) {
+          const vals = [];
+          const parts = String(argStr || '').split(',').map(s => s.trim()).filter(Boolean);
+          for (const part of parts) {
+            const rangeMatch = part.match(/^([A-Z]+)(\d+)\s*:\s*([A-Z]+)(\d+)$/i);
+            if (rangeMatch) {
+              const c1 = this.colLetterToIndex(rangeMatch[1]);
+              const r1 = parseInt(rangeMatch[2], 10);
+              const c2 = this.colLetterToIndex(rangeMatch[3]);
+              const r2 = parseInt(rangeMatch[4], 10);
+              const minC = Math.min(c1, c2), maxC = Math.max(c1, c2);
+              const minR = Math.min(r1, r2), maxR = Math.max(r1, r2);
+              for (let r = minR; r <= maxR; r++) {
+                for (let c = minC; c <= maxC; c++) {
+                  vals.push(this.getCellNumericValue(c, r, depth));
+                }
+              }
+            } else {
+              const cellMatch = part.match(/^([A-Z]+)(\d+)$/i);
+              if (cellMatch) {
+                vals.push(this.getCellNumericValue(this.colLetterToIndex(cellMatch[1]), parseInt(cellMatch[2], 10), depth));
+              } else {
+                const num = parseFloat(part);
+                if (!isNaN(num)) vals.push(num);
+              }
+            }
+          }
+          return vals;
+        },
+        evaluateFormula(formulaStr, depth = 0) {
+          if (depth > 10) return '#REF!';
+          try {
+            let expr = String(formulaStr || '').trim().slice(1).trim();
+            if (!expr) return '';
+            expr = expr.replace(/\b(SUM|AVERAGE|AVG|COUNT|MIN|MAX)\s*\(([^()]*)\)/gi, (_m, fn, args) => {
+              const nums = this.resolveRangeValues(args, depth + 1);
+              const f = fn.toUpperCase();
+              if (f === 'SUM') return String(nums.reduce((a, b) => a + b, 0));
+              if (f === 'AVERAGE' || f === 'AVG') return nums.length ? String(nums.reduce((a, b) => a + b, 0) / nums.length) : '0';
+              if (f === 'COUNT') return String(nums.length);
+              if (f === 'MIN') return nums.length ? String(Math.min(...nums)) : '0';
+              if (f === 'MAX') return nums.length ? String(Math.max(...nums)) : '0';
+              return '0';
+            });
+            expr = expr.replace(/\b([A-Z]+)(\d+)\b/gi, (_m, colL, rowN) => {
+              return String(this.getCellNumericValue(this.colLetterToIndex(colL), parseInt(rowN, 10), depth + 1));
+            });
+            if (!/^[0-9+\-*/().\s]+$/.test(expr)) return '#ERR!';
+            const result = Function(`"use strict"; return (${expr});`)();
+            if (typeof result !== 'number' || !isFinite(result)) return '#DIV/0!';
+            return Number.isInteger(result) ? result : Number(result.toFixed(2));
+          } catch (e) {
+            return '#ERR!';
+          }
+        },
+        syncFormulaBarFromAnchor() {
+          if (!this.cellSelAnchor) return;
+          const row = this.paginatedRows[this.cellSelAnchor.rowIdx];
+          const col = this.visibleColumns[this.cellSelAnchor.colIdx];
+          if (!row || !col) return;
+          const raw = (row.cells && row.cells[col.id] !== undefined && row.cells[col.id] !== null) ? String(row.cells[col.id]) : '';
+          const editable = typeof this.canEditCell === 'function' ? this.canEditCell(row, col) : true;
+          this.activeFormulaCell = {
+            row,
+            col,
+            colId: col.id,
+            colLetter: this.getColLetter(this.cellSelAnchor.colIdx),
+            colLabel: col.label || col.id,
+            rowNumber: (this.currentPage - 1) * this.pageSize + this.cellSelAnchor.rowIdx + 1,
+            editable,
+            originalValue: raw
+          };
+          this.formulaBarValue = raw;
+        },
+        commitFormulaBar() {
+          if (!this.activeFormulaCell || !this.activeFormulaCell.editable) return;
+          const { row, colId } = this.activeFormulaCell;
+          if (!row.cells) row.cells = {};
+          row.cells[colId] = this.formulaBarValue;
+          this.activeFormulaCell.originalValue = this.formulaBarValue;
+          if (typeof this.onCellInput === 'function') {
+            this.onCellInput(row, colId, this.formulaBarValue);
+          }
+        },
+        cancelFormulaBar() {
+          if (!this.activeFormulaCell) return;
+          this.formulaBarValue = this.activeFormulaCell.originalValue;
+        },
         cellContextMenu: {
           open: false,
           x: 0,
@@ -5522,6 +5701,7 @@
           } catch(e) {}
 
           this.$watch('searchQuery', () => { this.currentPage = 1; this.clearCellSelection(); });
+          this.$watch('cellSelAnchor', () => { this.syncFormulaBarFromAnchor(); });
           this.$watch('currentPage', () => { this.clearCellSelection(); });
           this.$watch('pageSize', () => { this.clearCellSelection(); });
 
