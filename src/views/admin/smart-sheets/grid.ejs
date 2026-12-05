@@ -2278,40 +2278,20 @@
           </div>
 
           <!-- List of Options with Color Picker -->
-          <div class="space-y-2 max-h-[46vh] overflow-y-auto pr-1">
+          <div @scroll="validationColorPopover.open = false" class="space-y-2 max-h-[46vh] overflow-y-auto pr-1">
             <template x-for="(item, idx) in validationItems" :key="item.id || idx">
               <div class="flex items-center gap-2 p-1.5 bg-slate-50/70 hover:bg-slate-50 border border-slate-200/90 rounded-xl transition group">
                 
-                <!-- Color Picker Trigger Button -->
-                <div class="relative" x-data="{ openColorMenu: false }">
-                  <button type="button" 
-                          @click="openColorMenu = !openColorMenu"
-                          class="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer shadow-2xs hover:scale-105 transition"
-                          :style="`background-color: ${getColorPreset(item.color).bg}; border-color: ${getColorPreset(item.color).border};`"
-                          :title="`Ubah warna: ${getColorPreset(item.color).name}`">
-                    <span class="w-3.5 h-3.5 rounded-full" :style="`background-color: ${getColorPreset(item.color).dot};`"></span>
-                  </button>
-
-                  <!-- Floating Color Palette Popover -->
-                  <div x-show="openColorMenu" 
-                       @click.outside="openColorMenu = false" 
-                       x-cloak 
-                       class="absolute left-0 mt-1.5 w-52 bg-white rounded-2xl shadow-2xl border border-slate-200 p-2.5 z-50 space-y-2 animate-in fade-in zoom-in-95 duration-100">
-                    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">Pilih Warna Chip:</div>
-                    <div class="grid grid-cols-5 gap-1.5">
-                      <template x-for="cPreset in VALIDATION_COLORS_LIST" :key="cPreset.id">
-                        <button type="button" 
-                                @click="item.color = cPreset.id; openColorMenu = false;"
-                                class="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer hover:scale-110 transition shadow-2xs relative"
-                                :style="`background-color: ${cPreset.bg}; border-color: ${cPreset.border};`"
-                                :title="cPreset.name">
-                          <span class="w-3.5 h-3.5 rounded-full" :style="`background-color: ${cPreset.dot};`"></span>
-                          <span x-show="item.color === cPreset.id" class="absolute inset-0 flex items-center justify-center text-xs font-black" :style="`color: ${cPreset.text};`">✓</span>
-                        </button>
-                      </template>
-                    </div>
-                  </div>
-                </div>
+                <!-- Color Picker Trigger Button (Opens Floating Balloon Popup) -->
+                <button type="button" 
+                        data-color-trigger="1"
+                        @click.stop="openColorBalloon(idx, $event)"
+                        class="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer shadow-2xs hover:scale-105 transition"
+                        :class="validationColorPopover.open && validationColorPopover.idx === idx ? 'ring-2 ring-indigo-500 ring-offset-1' : ''"
+                        :style="`background-color: ${getColorPreset(item.color).bg}; border-color: ${getColorPreset(item.color).border};`"
+                        :title="`Ubah warna: ${getColorPreset(item.color).name}`">
+                  <span class="w-3.5 h-3.5 rounded-full" :style="`background-color: ${getColorPreset(item.color).dot};`"></span>
+                </button>
 
                 <!-- Input Text Opsi -->
                 <input type="text" 
@@ -2462,6 +2442,45 @@
           </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Floating Color Picker Balloon Popup (Independent dari overflow sidebar agar tidak memanjang ke bawah) -->
+  <div x-show="showValidationSidebar && validationColorPopover.open"
+       x-cloak
+       @click.outside="if (!$event.target.closest('[data-color-trigger]')) validationColorPopover.open = false"
+       x-transition:enter="transition ease-out duration-120"
+       x-transition:enter-start="opacity-0 scale-95"
+       x-transition:enter-end="opacity-100 scale-100"
+       class="fixed z-[80] w-52 bg-white rounded-2xl shadow-2xl border border-slate-300 p-3 space-y-2 select-none"
+       :style="`top: ${validationColorPopover.y}px; left: ${validationColorPopover.x}px;`">
+    <!-- Balloon Pointer Arrow -->
+    <div x-show="validationColorPopover.arrow === 'right'"
+         class="absolute -right-2 w-3.5 h-3.5 bg-white border-t border-r border-slate-300 rotate-45"
+         :style="`top: ${validationColorPopover.arrowOffset}px;`"></div>
+    <div x-show="validationColorPopover.arrow === 'bottom'"
+         class="absolute -bottom-2 w-3.5 h-3.5 bg-white border-b border-r border-slate-300 rotate-45"
+         :style="`left: ${validationColorPopover.arrowOffset}px;`"></div>
+
+    <div class="flex items-center justify-between px-0.5">
+      <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Pilih Warna Chip</span>
+      <button type="button" @click="validationColorPopover.open = false" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+        <i data-lucide="x" class="w-3 h-3"></i>
+      </button>
+    </div>
+    <div class="grid grid-cols-5 gap-1.5 relative z-10">
+      <template x-for="cPreset in VALIDATION_COLORS_LIST" :key="cPreset.id">
+        <button type="button"
+                @click="selectColorFromBalloon(cPreset.id)"
+                class="w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer hover:scale-110 transition shadow-2xs relative"
+                :style="`background-color: ${cPreset.bg}; border-color: ${cPreset.border};`"
+                :title="cPreset.name">
+          <span class="w-3.5 h-3.5 rounded-full" :style="`background-color: ${cPreset.dot};`"></span>
+          <span x-show="validationItems[validationColorPopover.idx]?.color === cPreset.id"
+                class="absolute inset-0 flex items-center justify-center text-xs font-black"
+                :style="`color: ${cPreset.text};`">✓</span>
+        </button>
+      </template>
     </div>
   </div>
 
@@ -4763,6 +4782,10 @@
           // Keyboard shortcut: Esc, Arrow, Shift+Arrow, Tab, Enter/F2, Delete, Ctrl+A, & Ketik Langsung
           window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+              if (this.validationColorPopover.open) {
+                this.validationColorPopover.open = false;
+                return;
+              }
               if (this.cellContextMenu.open) {
                 this.cellContextMenu.open = false;
                 return;
@@ -5620,6 +5643,49 @@
         validationDisplayStyle: 'chip',
         validationAllowedExtensions: '.pdf,.jpg,.jpeg,.png',
         validationFileNamingPattern: '',
+        validationColorPopover: {
+          open: false,
+          idx: -1,
+          x: 0,
+          y: 0,
+          arrow: 'right',
+          arrowOffset: 18
+        },
+
+        openColorBalloon(idx, event) {
+          if (this.validationColorPopover.open && this.validationColorPopover.idx === idx) {
+            this.validationColorPopover.open = false;
+            return;
+          }
+          const btn = event.currentTarget;
+          const rect = btn.getBoundingClientRect();
+          const popW = 208;
+          const popH = 122;
+
+          if (rect.left - popW - 14 >= 12) {
+            // Muncul sebagai balon di sebelah kiri tombol (melayang di luar area list)
+            const x = rect.left - popW - 12;
+            const idealY = rect.top + (rect.height / 2) - 24;
+            const y = Math.min(Math.max(12, idealY), Math.max(12, window.innerHeight - popH - 12));
+            const arrowOffset = Math.min(Math.max(14, (rect.top + rect.height / 2) - y - 7), popH - 22);
+            this.validationColorPopover = { open: true, idx, x, y, arrow: 'right', arrowOffset };
+          } else {
+            // Layar sempit / mobile: muncul di atas tombol
+            const x = Math.min(Math.max(12, rect.left), Math.max(12, window.innerWidth - popW - 12));
+            const y = Math.max(12, rect.top - popH - 10);
+            const arrowOffset = Math.min(Math.max(14, (rect.left + rect.width / 2) - x - 7), popW - 22);
+            this.validationColorPopover = { open: true, idx, x, y, arrow: 'bottom', arrowOffset };
+          }
+          this.$nextTick(() => { if (window.lucide) window.lucide.createIcons(); });
+        },
+
+        selectColorFromBalloon(colorId) {
+          const idx = this.validationColorPopover.idx;
+          if (idx >= 0 && this.validationItems[idx]) {
+            this.validationItems[idx].color = colorId;
+          }
+          this.validationColorPopover.open = false;
+        },
 
         VALIDATION_COLORS_LIST: [
           { id: 'gray',   name: 'Abu-abu (Netral)', bg: '#f1f5f9', text: '#334155', border: '#cbd5e1', dot: '#94a3b8' },
@@ -5685,6 +5751,7 @@
         },
 
         openValidationSidebar(colId) {
+          this.validationColorPopover.open = false;
           if (!colId && this.visibleColumns.length > 0) {
             colId = this.visibleColumns[0].id;
           }
@@ -5703,6 +5770,7 @@
         },
 
         loadValidationColData(colId) {
+          this.validationColorPopover.open = false;
           const col = this.sheetData.columns.find(c => c.id === colId);
           if (!col) return;
           this.validationCriteria = col.type || 'text';
@@ -5828,6 +5896,7 @@
         },
 
         closeValidationSidebar() {
+          this.validationColorPopover.open = false;
           this.showValidationSidebar = false;
         },
 
