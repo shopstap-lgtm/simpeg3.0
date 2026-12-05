@@ -419,42 +419,42 @@
                   </td>
 
                   <!-- Aksi & Dokumen -->
-                  <td class="py-3.5 px-4 text-center">
-                    <div class="inline-flex items-center gap-1.5 justify-center">
+                  <td class="py-3 px-3 text-center whitespace-nowrap">
+                    <div class="inline-flex items-center gap-1 justify-center">
                       <!-- Tombol Detail Pengajuan Cuti -->
                       <button type="button" 
                               @click="openDetailById('<%= item.id %>')" 
-                              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
-                              title="Lihat Detail Lengkap Pengajuan">
-                        <i data-lucide="info" class="w-3.5 h-3.5 text-slate-600"></i>
-                        <span>Detail</span>
+                              class="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+                              title="Lihat Detail Lengkap Pengajuan"
+                              aria-label="Detail Pengajuan">
+                        <i data-lucide="info" class="w-4 h-4 text-slate-600"></i>
                       </button>
 
                       <% if (item.fileSuratUrl) { %>
                         <button type="button" 
                                 @click="openPdf('<%= item.fileSuratUrl %>', 'Surat Cuti <%= item.jenisCuti %> - <%= (item.employeeName || "").replace(/'/g, "\\'") %>', '<%= (item.fileSuratName || "Surat_Cuti.pdf").replace(/'/g, "\\'") %>')" 
-                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold border border-indigo-200 transition-colors"
-                                title="Lihat Berkas Surat">
-                          <i data-lucide="eye" class="w-3.5 h-3.5"></i>
-                          <span>Lihat</span>
+                                class="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors cursor-pointer"
+                                title="Lihat Berkas Surat"
+                                aria-label="Lihat Berkas Surat">
+                          <i data-lucide="eye" class="w-4 h-4"></i>
                         </button>
 
                         <a href="<%= item.fileSuratUrl %>" 
                            download="<%= item.fileSuratName || 'Surat_Cuti.pdf' %>" 
-                           class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors"
-                           title="Unduh Salinan Surat">
-                          <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                          <span>Unduh</span>
+                           class="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors"
+                           title="Unduh Salinan Surat"
+                           aria-label="Unduh Salinan Surat">
+                          <i data-lucide="download" class="w-4 h-4"></i>
                         </a>
                       <% } %>
 
                       <% if (typeof canUploadSurat !== 'undefined' && canUploadSurat) { %>
                         <button type="button"
                                 @click="openUploadById('<%= item.id %>')"
-                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl <%= item.fileSuratUrl ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200' : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs' %> text-xs font-semibold transition-colors cursor-pointer"
-                                title="<%= item.fileSuratUrl ? 'Ganti Berkas Surat Cuti' : 'Upload Berkas Surat Cuti' %>">
-                          <i data-lucide="upload" class="w-3.5 h-3.5"></i>
-                          <span><%= item.fileSuratUrl ? 'Ganti' : 'Upload' %></span>
+                                class="w-8 h-8 inline-flex items-center justify-center rounded-xl <%= item.fileSuratUrl ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200' : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs' %> transition-colors cursor-pointer"
+                                title="<%= item.fileSuratUrl ? 'Ganti Berkas Surat Cuti' : 'Upload Berkas Surat Cuti' %>"
+                                aria-label="<%= item.fileSuratUrl ? 'Ganti Berkas Surat Cuti' : 'Upload Berkas Surat Cuti' %>">
+                          <i data-lucide="upload" class="w-4 h-4"></i>
                         </button>
                       <% } %>
                     </div>
@@ -726,41 +726,41 @@
 
                   <!-- Aksi & Dokumen -->
                   <td class="py-3 px-3 text-center whitespace-nowrap">
-                    <div class="inline-flex items-center gap-1.5 justify-center">
+                    <div class="inline-flex items-center gap-1 justify-center">
                       <!-- Tombol Detail Pengajuan Cuti -->
                       <button type="button" 
                               @click="openDetailById('<%= item.id %>')" 
-                              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors"
-                              title="Lihat Detail Lengkap Pengajuan">
-                        <i data-lucide="info" class="w-3.5 h-3.5 text-slate-600"></i>
-                        <span>Detail</span>
+                              class="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+                              title="Lihat Detail Lengkap Pengajuan"
+                              aria-label="Detail Pengajuan">
+                        <i data-lucide="info" class="w-4 h-4 text-slate-600"></i>
                       </button>
 
                       <% if (item.fileSuratUrl) { %>
                         <button type="button" 
                                 @click="openPdf('<%= item.fileSuratUrl %>', 'Surat Cuti <%= item.jenisCuti %> - <%= (item.employeeName || "").replace(/'/g, "\\'") %>', '<%= (item.fileSuratName || "Surat_Cuti.pdf").replace(/'/g, "\\'") %>')" 
-                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold border border-indigo-200 transition-colors"
-                                title="Lihat Berkas Surat">
-                          <i data-lucide="eye" class="w-3.5 h-3.5"></i>
-                          <span>Lihat</span>
+                                class="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-colors cursor-pointer"
+                                title="Lihat Berkas Surat"
+                                aria-label="Lihat Berkas Surat">
+                          <i data-lucide="eye" class="w-4 h-4"></i>
                         </button>
 
                         <a href="<%= item.fileSuratUrl %>" 
                            download="<%= item.fileSuratName || 'Surat_Cuti.pdf' %>" 
-                           class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors"
-                           title="Unduh Salinan Surat">
-                          <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                          <span>Unduh</span>
+                           class="w-8 h-8 inline-flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors"
+                           title="Unduh Salinan Surat"
+                           aria-label="Unduh Salinan Surat">
+                          <i data-lucide="download" class="w-4 h-4"></i>
                         </a>
                       <% } %>
 
                       <% if (typeof canUploadSurat !== 'undefined' && canUploadSurat) { %>
                         <button type="button"
                                 @click="openUploadById('<%= item.id %>')"
-                                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl <%= item.fileSuratUrl ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200' : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs' %> text-xs font-semibold transition-colors cursor-pointer"
-                                title="<%= item.fileSuratUrl ? 'Ganti Berkas Surat Cuti' : 'Upload Berkas Surat Cuti' %>">
-                          <i data-lucide="upload" class="w-3.5 h-3.5"></i>
-                          <span><%= item.fileSuratUrl ? 'Ganti' : 'Upload' %></span>
+                                class="w-8 h-8 inline-flex items-center justify-center rounded-xl <%= item.fileSuratUrl ? 'bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200' : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs' %> transition-colors cursor-pointer"
+                                title="<%= item.fileSuratUrl ? 'Ganti Berkas Surat Cuti' : 'Upload Berkas Surat Cuti' %>"
+                                aria-label="<%= item.fileSuratUrl ? 'Ganti Berkas Surat Cuti' : 'Upload Berkas Surat Cuti' %>">
+                          <i data-lucide="upload" class="w-4 h-4"></i>
                         </button>
                       <% } %>
                     </div>
