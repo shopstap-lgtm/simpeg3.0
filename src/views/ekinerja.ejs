@@ -429,6 +429,9 @@
         <div class="flex items-start justify-between gap-3">
           <div>
             <h3 class="font-bold text-sm text-slate-900"><%= item.employee.nama %></h3>
+            <% if (isAdmin && item.employee.nip) { %>
+              <p class="text-[11px] font-mono text-slate-500 mt-0.5">NIP: <%= item.employee.nip %></p>
+            <% } %>
             <p class="text-[11px] text-indigo-600 font-medium mt-0.5"><%= item.employee.unitNama %></p>
           </div>
 
@@ -599,11 +602,16 @@
         %>
           <tr class="hover:bg-slate-50/80 transition-colors">
             
-            <!-- Pegawai (NIP & Status Kepegawaian Hidden) -->
+            <!-- Pegawai (NIP khusus Admin, Publik disembunyikan) -->
             <td class="px-5 py-3.5">
               <div class="font-bold text-slate-900 text-xs">
                 <%= item.employee.nama %>
               </div>
+              <% if (isAdmin && item.employee.nip) { %>
+                <div class="text-[10.5px] font-mono text-slate-500 mt-0.5">
+                  <%= item.employee.nip %>
+                </div>
+              <% } %>
             </td>
 
             <!-- Unit Kerja -->
@@ -800,6 +808,12 @@
                      required
                      @change="
                        const f = $event.target.files[0];
+                       if (f && !f.name.toLowerCase().endsWith('.pdf')) {
+                         alert('Format File Laporan Harian harus berupa PDF (.pdf)!');
+                         $event.target.value = '';
+                         fileHarianName = '';
+                         return;
+                       }
                        if (f && f.size > 1024 * 1024) {
                          alert('Ukuran File Laporan Harian melebihi batas maksimal 1MB!');
                          $event.target.value = '';
@@ -829,6 +843,12 @@
                      required
                      @change="
                        const f = $event.target.files[0];
+                       if (f && !f.name.toLowerCase().endsWith('.pdf')) {
+                         alert('Format File Laporan Bulanan harus berupa PDF (.pdf)!');
+                         $event.target.value = '';
+                         fileBulananName = '';
+                         return;
+                       }
                        if (f && f.size > 1024 * 1024) {
                          alert('Ukuran File Laporan Bulanan melebihi batas maksimal 1MB!');
                          $event.target.value = '';

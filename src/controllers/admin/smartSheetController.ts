@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as zlib from 'zlib';
 import { prisma } from '../../lib/prisma';
 import { updateSheetSocketStatus, broadcastFullSheetSync } from '../../sockets/smartSheetSocket';
+import { isGenuinePdfMulterFile } from '../../utils/fileValidation';
 
 function slugifySheetTitle(text: string): string {
   const cleaned = String(text || '')
@@ -1040,9 +1041,13 @@ export const smartSheetController = {
         const cols = (sheet?.columns as any[]) || [];
         const col = cols.find(c => c.id === colId);
 
-        // 1. Validate allowed extensions if colId provided
+        // 1. Validate allowed extensions & genuine PDF magic bytes if colId provided
         if (col && col.allowedExtensions && col.allowedExtensions.trim() !== '' && col.allowedExtensions.trim() !== '*') {
-          const allowed = col.allowedExtensions.split(',').map((e: string) => e.trim().toLowerCase());
+          const allowed = col.allowedExtensions
+            .split(',')
+            .map((e: string) => e.trim().toLowerCase())
+            .filter(Boolean)
+            .map((e: string) => (e.startsWith('.') ? e : '.' + e));
           const originalExt = '.' + (req.file.originalname.split('.').pop() || '').toLowerCase();
           if (!allowed.includes(originalExt)) {
             if (req.file.path && fs.existsSync(req.file.path)) {
@@ -1051,6 +1056,16 @@ export const smartSheetController = {
             return res.status(400).json({
               success: false,
               message: `Format file ${originalExt} tidak diizinkan. Ekstensi yang diperbolehkan: ${col.allowedExtensions}`
+            });
+          }
+
+          if (originalExt === '.pdf' && !isGenuinePdfMulterFile(req.file)) {
+            if (req.file.path && fs.existsSync(req.file.path)) {
+              try { fs.unlinkSync(req.file.path); } catch (e) {}
+            }
+            return res.status(400).json({
+              success: false,
+              message: 'Berkas bukan dokumen PDF yang valid. Pastikan file benar-benar berformat PDF.'
             });
           }
         }

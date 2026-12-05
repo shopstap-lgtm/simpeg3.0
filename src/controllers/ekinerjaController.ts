@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
 import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
+import { isGenuinePdfMulterFile } from '../utils/fileValidation';
 const buildEkinerjaRedirectUrl = (req: Request, fallbackBulan?: number, fallbackTahun?: number) => {
   const unit = (req.body?.filterUnit || req.query?.unit || '') as string;
   const bulan = req.body?.bulan || req.body?.filterBulan || req.query?.bulan || fallbackBulan || '';
@@ -283,6 +284,16 @@ export const ekinerjaController = {
           };
         }
         return res.redirect('/ekinerja');
+      }
+
+      if ((fileHarian && !isGenuinePdfMulterFile(fileHarian)) || (fileBulanan && !isGenuinePdfMulterFile(fileBulanan))) {
+        if ((req as any).session) {
+          (req as any).session.toast = {
+            type: 'error',
+            message: 'Format berkas tidak valid! Hanya dokumen PDF asli (.pdf) yang diperbolehkan.'
+          };
+        }
+        return res.redirect(buildEkinerjaRedirectUrl(req, b, t));
       }
 
       // Fetch employee + unit info for filename generation

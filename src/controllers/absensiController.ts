@@ -4,6 +4,7 @@ import prisma from '../lib/prisma';
 import { holidayService } from '../services/holidayService';
 import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
 import { invalidateDashboardStatsCache } from '../services/statsService';
+import { isGenuinePdfMulterFile } from '../utils/fileValidation';
 
 const BULAN_NAMES = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
@@ -890,8 +891,8 @@ export const absensiController = {
         }
       }
 
-      if (!file) {
-        const msg = 'Wajib mengunggah berkas bukti klarifikasi berupa dokumen PDF!';
+      if (!file || !isGenuinePdfMulterFile(file)) {
+        const msg = 'Wajib mengunggah berkas bukti klarifikasi berupa dokumen PDF asli (.pdf)!';
         if (isAjax) {
           return res.status(400).json({ success: false, message: msg });
         }

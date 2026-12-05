@@ -1091,6 +1091,11 @@
                                     <h3 class="font-bold text-sm text-slate-900 leading-snug break-words">
                                       <%= item.employee.nama %>
                                     </h3>
+                                    <% if (isAdmin && item.employee.nip) { %>
+                                      <p class="text-[11px] font-mono text-slate-500 mt-0.5">
+                                        NIP: <%= item.employee.nip %>
+                                      </p>
+                                    <% } %>
                                     <p class="text-[11px] text-indigo-600 font-medium truncate mt-0.5">
                                       <%= item.employee.unitNama %>
                                     </p>
@@ -1320,6 +1325,11 @@
                                           <div class="font-bold text-slate-900 text-xs leading-snug break-words">
                                             <%= item.employee.nama %>
                                           </div>
+                                          <% if (isAdmin && item.employee.nip) { %>
+                                            <div class="text-[10.5px] font-mono text-slate-500 mt-0.5">
+                                              <%= item.employee.nip %>
+                                            </div>
+                                          <% } %>
                                         </td>
 
                                         <!-- Unit Kerja (Full Uncut Name) -->
