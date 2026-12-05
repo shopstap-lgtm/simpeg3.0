@@ -139,8 +139,8 @@
                   </span>
                 <% } %>
                 <span class="text-slate-300 hidden sm:inline">•</span>
-                <span class="font-mono text-[11px] text-slate-500 truncate max-w-[220px] sm:max-w-xs" title="/smart-sheet/<%= sheet.slug %>">
-                  /smart-sheet/<%= sheet.slug %>
+                <span class="font-mono text-[11px] text-indigo-600/90 bg-indigo-50/70 border border-indigo-100 px-2 py-0.5 rounded-md truncate max-w-[220px] sm:max-w-xs" title="/s/<%= sheet.slug %>">
+                  /s/<%= sheet.slug %>
                 </span>
                 <span class="text-slate-300 hidden sm:inline">•</span>
                 <span class="text-slate-400"><%= new Date(sheet.createdAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
@@ -170,7 +170,7 @@
               </button>
 
               <!-- Buka Tampilan Publik -->
-              <a href="/smart-sheet/<%= sheet.slug %>" target="_blank"
+              <a href="/s/<%= sheet.slug %>" target="_blank"
                  class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-50 text-slate-600 hover:text-indigo-600 border border-slate-200 transition cursor-pointer"
                  title="Lihat tampilan publik di tab baru">
                 <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
@@ -308,7 +308,7 @@
       },
 
       copyLink(slug) {
-        const url = window.location.origin + '/smart-sheet/' + slug;
+        const url = window.location.origin + '/s/' + slug;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(url).then(() => {
             this.copiedSlug = slug;

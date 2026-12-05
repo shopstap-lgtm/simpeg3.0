@@ -2,8 +2,40 @@ import { Request, Response } from 'express';
 import * as XLSX from 'xlsx';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as zlib from 'zlib';
 import { prisma } from '../../lib/prisma';
 import { updateSheetSocketStatus } from '../../sockets/smartSheetSocket';
+
+function slugifySheetTitle(text: string): string {
+  const cleaned = String(text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return cleaned || 'spreadsheet';
+}
+
+async function generateUniqueSheetSlug(baseText: string, excludeId?: string): Promise<string> {
+  const base = slugifySheetTitle(baseText);
+  let candidate = base;
+  let counter = 2;
+  while (true) {
+    const existing = await prisma.smartSheet.findFirst({
+      where: excludeId ? { slug: candidate, NOT: { id: excludeId } } : { slug: candidate },
+      select: { id: true }
+    });
+    if (!existing) return candidate;
+    candidate = `${base}-${counter++}`;
+  }
+}
+
+function readBackupFileJson(fPath: string): any {
+  if (fPath.endsWith('.gz')) {
+    return JSON.parse(zlib.gunzipSync(fs.readFileSync(fPath)).toString('utf8'));
+  }
+  return JSON.parse(fs.readFileSync(fPath, 'utf8'));
+}
 
 function sanitizeForFilename(val: any): string {
   if (val === null || val === undefined) return '';
@@ -237,7 +269,7 @@ export const smartSheetController = {
       }
 
       const { title, description } = req.body;
-      const slug = (title || 'spreadsheet').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Date.now();
+      const slug = await generateUniqueSheetSlug(title || 'spreadsheet');
       
       const newSheet = await prisma.smartSheet.create({
         data: {
@@ -337,17 +369,64 @@ export const smartSheetController = {
     }
   },
 
+  // 3c. Update Custom Short Link Slug (Super Admin Only)
+  updateSlug: async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).session?.user;
+      if (user?.role !== 'SUPER_ADMIN') {
+        return res.status(403).json({ success: false, message: 'Hanya Super Admin yang dapat mengubah link spreadsheet.' });
+      }
+
+      const { id } = req.params;
+      const rawSlug = typeof req.body?.slug === 'string' ? req.body.slug : '';
+      const cleanSlug = slugifySheetTitle(rawSlug);
+
+      const sheet = await prisma.smartSheet.findUnique({ where: { id }, select: { id: true, slug: true } });
+      if (!sheet) {
+        return res.status(404).json({ success: false, message: 'Spreadsheet tidak ditemukan.' });
+      }
+
+      if (cleanSlug === sheet.slug) {
+        return res.json({ success: true, slug: sheet.slug });
+      }
+
+      const conflict = await prisma.smartSheet.findFirst({
+        where: { slug: cleanSlug, NOT: { id } },
+        select: { id: true }
+      });
+      if (conflict) {
+        return res.status(409).json({
+          success: false,
+          message: `Link "/s/${cleanSlug}" sudah dipakai spreadsheet lain. Silakan gunakan nama link lain.`
+        });
+      }
+
+      const updated = await prisma.smartSheet.update({
+        where: { id },
+        data: { slug: cleanSlug },
+        select: { slug: true }
+      });
+
+      return res.json({ success: true, slug: updated.slug });
+    } catch (error: any) {
+      console.error('[smartSheetController.updateSlug] Error:', error);
+      return res.status(500).json({ success: false, message: error.message });
+    }
+  },
+
   // 4. View Grid UI
   viewGrid: async (req: Request, res: Response) => {
     try {
       const { slug } = req.params;
+      const isPublicUrl = req.originalUrl.startsWith('/s/') || req.originalUrl.startsWith('/smart-sheet/');
+      const queryIdx = req.originalUrl.indexOf('?');
+      const querySuffix = queryIdx >= 0 ? req.originalUrl.slice(queryIdx) : '';
 
       // Redirect fallback jika slug lama dibuka agar link tetap bekerja
       if (slug === 'fdfsdfs-1791517564941') {
-        const isPublic = req.originalUrl.startsWith('/smart-sheet/');
-        const targetPath = isPublic 
-          ? `/smart-sheet/data-tte-kec-cibitung-1791517564941` 
-          : `/admin/smart-sheets/data-tte-kec-cibitung-1791517564941`;
+        const targetPath = isPublicUrl
+          ? `/s/data-tte-kec-cibitung${querySuffix}`
+          : `/admin/smart-sheets/data-tte-kec-cibitung${querySuffix}`;
         return res.redirect(301, targetPath);
       }
 
@@ -360,7 +439,29 @@ export const smartSheetController = {
         }
       });
 
-      if (!sheet) return res.status(404).send('Spreadsheet tidak ditemukan');
+      if (!sheet) {
+        // Fallback otomatis untuk link lama yang masih berakhiran timestamp (mis. nama-sheet-1791517564941)
+        const legacyMatch = slug.match(/^(.+)-(\d{10,14})$/);
+        if (legacyMatch) {
+          const cleanCandidate = legacyMatch[1];
+          const matched = await prisma.smartSheet.findUnique({
+            where: { slug: cleanCandidate },
+            select: { slug: true }
+          });
+          if (matched) {
+            const targetPath = isPublicUrl
+              ? `/s/${matched.slug}${querySuffix}`
+              : `/admin/smart-sheets/${matched.slug}${querySuffix}`;
+            return res.redirect(301, targetPath);
+          }
+        }
+        return res.status(404).send('Spreadsheet tidak ditemukan');
+      }
+
+      // Redirect path publik lama /smart-sheet/:slug ke shorten link /s/:slug
+      if (req.originalUrl.startsWith('/smart-sheet/')) {
+        return res.redirect(301, `/s/${sheet.slug}${querySuffix}`);
+      }
 
       // Default Sort: Jika ada kolom unit kerja, urutkan berdasarkan Unit Kerja dulu, lalu Pegawai
       const columns = (sheet.columns as any[]) || [];
@@ -1029,14 +1130,17 @@ export const smartSheetController = {
       const versions: any[] = [];
       const backupDir = '/var/backups/smart-sheets';
 
-      // 1. Ambil dari file backup server jika ada
+      // 1. Ambil dari file backup server jika ada (.json maupun .json.gz)
       if (fs.existsSync(backupDir)) {
-        const files = fs.readdirSync(backupDir).filter(f => f.startsWith(`sheet_${sheet.slug}_`) && f.endsWith('.json'));
+        const files = fs.readdirSync(backupDir).filter(
+          f => f.startsWith(`sheet_${sheet.slug}_`) && (f.endsWith('.json') || f.endsWith('.json.gz'))
+        );
         for (const file of files) {
           try {
             const fPath = path.join(backupDir, file);
             const stat = fs.statSync(fPath);
-            const parts = file.replace(`sheet_${sheet.slug}_`, '').replace('.json', '').split('_');
+            const cleanName = file.replace(`sheet_${sheet.slug}_`, '').replace(/\.json(\.gz)?$/, '');
+            const parts = cleanName.split('_');
             const datePart = parts[0];
             const timePart = parts[1] || '0000';
             const formattedTime = `${timePart.substring(0, 2)}:${timePart.substring(2, 4)}`;
@@ -1099,18 +1203,18 @@ export const smartSheetController = {
     try {
       const { id, versionId } = req.params;
       if (versionId.startsWith('file_')) {
-        const filename = versionId.replace('file_', '');
+        const filename = path.basename(versionId.replace('file_', ''));
         const fPath = path.join('/var/backups/smart-sheets', filename);
         if (!fs.existsSync(fPath)) {
           return res.status(404).json({ success: false, message: 'File backup tidak ditemukan' });
         }
-        const fileContent = JSON.parse(fs.readFileSync(fPath, 'utf8'));
+        const fileContent = readBackupFileJson(fPath);
         return res.json({
           success: true,
           version: {
             id: versionId,
             label: filename,
-            createdAt: fileContent.savedAt,
+            createdAt: fileContent.savedAt || fileContent.backupTimestamp,
             columnsSnapshot: fileContent.columns,
             rowsSnapshot: fileContent.rows
           }
@@ -1210,12 +1314,12 @@ export const smartSheetController = {
       let versionLabel = '';
 
       if (versionId.startsWith('file_')) {
-        const filename = versionId.replace('file_', '');
+        const filename = path.basename(versionId.replace('file_', ''));
         const fPath = path.join('/var/backups/smart-sheets', filename);
         if (!fs.existsSync(fPath)) {
           return res.status(404).json({ success: false, message: 'File backup tidak ditemukan' });
         }
-        const fileContent = JSON.parse(fs.readFileSync(fPath, 'utf8'));
+        const fileContent = readBackupFileJson(fPath);
         targetColumns = fileContent.columns || [];
         targetRows = fileContent.rows || [];
         versionLabel = filename;

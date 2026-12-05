@@ -1108,19 +1108,57 @@
         </button>
       </div>
 
-      <div class="p-5 space-y-3">
-        <p class="text-xs text-slate-500">Tautan akses pengisian publik untuk lembar kerja ini:</p>
-        <div class="flex items-center gap-2">
-          <input type="text" readonly :value="shareUrl" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-700 select-all outline-none focus:border-indigo-500">
-          <button type="button" @click="copyShareLink()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shrink-0 cursor-pointer">
-            <i :data-lucide="copied ? 'check' : 'copy'" class="w-3.5 h-3.5"></i>
-            <span x-text="copied ? 'Tersalin' : 'Salin Link'"></span>
-          </button>
+      <div class="p-5 space-y-4">
+        <div class="space-y-2">
+          <p class="text-xs text-slate-500">Tautan singkat akses pengisian publik untuk lembar kerja ini:</p>
+          <div class="flex items-center gap-2">
+            <input type="text" readonly :value="shareUrl" class="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-slate-700 select-all outline-none focus:border-indigo-500">
+            <button type="button" @click="copyShareLink()" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shrink-0 cursor-pointer">
+              <i :data-lucide="copied ? 'check' : 'copy'" class="w-3.5 h-3.5"></i>
+              <span x-text="copied ? 'Tersalin' : 'Salin Link'"></span>
+            </button>
+          </div>
+          <div x-show="copied" x-transition class="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
+            <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+            <span>Tautan berhasil disalin ke clipboard!</span>
+          </div>
         </div>
-        <div x-show="copied" x-transition class="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
-          <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
-          <span>Tautan berhasil disalin ke clipboard!</span>
-        </div>
+
+        <!-- Custom Short Link Editor (Super Admin Only) -->
+        <template x-if="isSuperAdmin">
+          <div class="pt-3.5 border-t border-slate-100 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <i data-lucide="link-2" class="w-3.5 h-3.5 text-indigo-600"></i>
+                <span>Ubah Nama Link Singkat</span>
+              </label>
+              <button type="button"
+                      @click="fillSlugFromTitle()"
+                      class="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer">
+                Sesuaikan Judul
+              </button>
+            </div>
+            <form @submit.prevent="saveCustomSlug()" class="flex items-center gap-2">
+              <div class="flex items-center flex-1 min-w-0 rounded-xl border border-slate-300 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/15 bg-white overflow-hidden">
+                <span class="px-2.5 py-2 bg-slate-100 border-r border-slate-200 text-xs font-mono font-semibold text-slate-500 shrink-0 select-none">/s/</span>
+                <input type="text"
+                       x-model="slugForm.value"
+                       @input="slugForm.error = ''; slugForm.success = ''"
+                       placeholder="nama-link-singkat"
+                       class="w-full min-w-0 px-2.5 py-2 text-xs font-mono text-slate-800 outline-none bg-transparent"
+                       required>
+              </div>
+              <button type="submit"
+                      :disabled="slugForm.saving"
+                      class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition shrink-0 cursor-pointer">
+                <span x-text="slugForm.saving ? 'Menyimpan...' : 'Simpan'"></span>
+              </button>
+            </form>
+            <p class="text-[10.5px] text-slate-400 leading-relaxed">Gunakan huruf kecil, angka, atau tanda hubung (<code class="font-mono">-</code>) tanpa spasi.</p>
+            <div x-show="slugForm.error" x-transition class="text-[11px] text-rose-600 font-semibold" x-text="slugForm.error"></div>
+            <div x-show="slugForm.success" x-transition class="text-[11px] text-emerald-600 font-semibold" x-text="slugForm.success"></div>
+          </div>
+        </template>
       </div>
     </div>
   </div>
@@ -3318,6 +3356,12 @@
         previewVersion: null,
         originalStateBeforePreview: null,
         showShareModal: false,
+        slugForm: {
+          value: '',
+          saving: false,
+          error: '',
+          success: ''
+        },
         copied: false,
         showImportModal: false,
         isImporting: false,
@@ -3355,7 +3399,7 @@
         activeColIdx: -1,
 
         get shareUrl() {
-          return window.location.origin + '/smart-sheet/' + (this.sheetData.slug || '');
+          return window.location.origin + '/s/' + (this.sheetData.slug || '');
         },
 
         // Computed Filtered & Searched Rows (Instant in-memory lookup)
@@ -4112,9 +4156,61 @@
         // SHARE MODAL
         // ==========================================
         openShareModal() {
+          this.slugForm.value = this.sheetData.slug || '';
+          this.slugForm.error = '';
+          this.slugForm.success = '';
           this.showShareModal = true;
           this.copyShareLink();
           this.$nextTick(() => { if (window.lucide) window.lucide.createIcons(); });
+        },
+
+        fillSlugFromTitle() {
+          const clean = String(this.sheetData.title || '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+          this.slugForm.value = clean || 'spreadsheet';
+          this.slugForm.error = '';
+          this.slugForm.success = '';
+        },
+
+        async saveCustomSlug() {
+          if (!this.isSuperAdmin || this.slugForm.saving) return;
+          const rawVal = (this.slugForm.value || '').trim();
+          if (!rawVal) {
+            this.slugForm.error = 'Nama link tidak boleh kosong.';
+            return;
+          }
+          this.slugForm.saving = true;
+          this.slugForm.error = '';
+          this.slugForm.success = '';
+          try {
+            const res = await fetch(`/admin/smart-sheets/${this.sheetData.id}/slug`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ slug: rawVal })
+            });
+            const data = await res.json();
+            if (data.success && data.slug) {
+              this.sheetData.slug = data.slug;
+              this.slugForm.value = data.slug;
+              this.slugForm.success = `Link berhasil diperbarui ke /s/${data.slug}`;
+              if (window.location.pathname.startsWith('/admin/smart-sheets/')) {
+                window.history.replaceState({}, '', `/admin/smart-sheets/${data.slug}`);
+              } else if (window.location.pathname.startsWith('/s/')) {
+                window.history.replaceState({}, '', `/s/${data.slug}`);
+              }
+              this.copyShareLink();
+            } else {
+              this.slugForm.error = data.message || 'Gagal memperbarui link.';
+            }
+          } catch (e) {
+            this.slugForm.error = 'Terjadi kesalahan koneksi saat menyimpan link.';
+          } finally {
+            this.slugForm.saving = false;
+          }
         },
 
         async copyShareLink() {
