@@ -796,6 +796,7 @@
                     @mousedown="onCellMouseDown(rowIdx, colIdx, $event)"
                     @mouseenter="onCellMouseEnter(rowIdx, colIdx)"
                     @dblclick="enterCellEdit(rowIdx, colIdx, true)"
+                    @contextmenu="openCellContextMenu(rowIdx, colIdx, $event)"
                     class="grid-cell-td border-b border-r border-slate-200/80 p-0 transition-colors" 
                     :class="[
                       {
@@ -828,7 +829,7 @@
                     <!-- KONDISI 2: CELL NORMAL -->
                     <template x-if="!isCellMasked(row, col)">
                       <div class="w-full h-full flex items-center">
-                        <!-- 1. Text & NIP Type -->
+        <!-- 1. Text & NIP Type -->
                         <template x-if="col.type === 'text' || col.type === 'nip'">
                           <div class="w-full h-full flex items-center" 
                                @click="if(!isClosed && !canEditCell(row, col) && hasCredentialLock && !isRowUnlocked(row)) openRowAuthModal(row)">
@@ -843,7 +844,7 @@
                                    @keydown.escape.prevent="exitCellEdit(rowIdx, colIdx)"
                                    class="cell-input" 
                                    :class="{
-                                     'pointer-events-none': !isMobile && editingCellId !== `${row.id}:${col.id}`,
+                                     'pointer-events-none': !isTouchDevice && editingCellId !== `${row.id}:${col.id}`,
                                      'cell-input-nip font-mono tabular-nums tracking-wider text-slate-800': col.type === 'nip' || (col.name || '').toLowerCase().includes('nip') || (col.id || '').toLowerCase().includes('nip'),
                                      'cell-readonly': !canEditCell(row, col), 
                                      'cursor-pointer hover:bg-amber-50/40': !isClosed && !canEditCell(row, col) && hasCredentialLock && !isRowUnlocked(row)
@@ -859,12 +860,14 @@
                                @click="if(!isClosed && !canEditCell(row, col) && hasCredentialLock && !isRowUnlocked(row)) openRowAuthModal(row)">
                             <div class="relative w-full flex items-center">
                               <select x-model="row.data[col.id]" 
-                                      @change="onCellInput(row, col.id); saveImmediately();" 
+                                      @change="onCellInput(row, col.id); saveImmediately(); activeSelectCellKey = null;" 
+                                      @blur="if(activeSelectCellKey === `${row.id}:${col.id}`) activeSelectCellKey = null"
                                       class="cell-input !h-7 !py-0.5 !px-2 !pr-5 rounded-md border text-xs font-semibold appearance-none outline-none transition-all truncate" 
                                       :style="getOptionChipStyle(col, row.data[col.id])"
                                       :disabled="!canEditCell(row, col)"
                                       :class="{
-                                        'opacity-70 bg-slate-50 pointer-events-none': !canEditCell(row, col),
+                                        'pointer-events-none': (!isTouchDevice && activeSelectCellKey !== `${row.id}:${col.id}`) || !canEditCell(row, col),
+                                        'opacity-70 bg-slate-50': !canEditCell(row, col),
                                         'cursor-pointer': canEditCell(row, col)
                                       }">
                                 <option value="" class="bg-white text-slate-400 font-normal">- Pilih -</option>
@@ -1008,36 +1011,7 @@
           </span>
         </template>
 
-        <!-- Cell Block Selection Pill + Quick Actions -->
-        <template x-if="cellSelectionCount > 0">
-          <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10.5px] font-semibold">
-            <span class="tabular-nums" x-text="cellSelectionLabel"></span>
-            <button type="button"
-                    @click="copySelectedCells()"
-                    class="px-1.5 py-0.5 rounded bg-white hover:bg-indigo-600 hover:text-white border border-indigo-200 text-indigo-700 font-bold transition cursor-pointer"
-                    title="Salin blok sel (Ctrl+C)">
-              Salin
-            </button>
-            <template x-if="!isClosed">
-              <button type="button"
-                      @click="pasteFromClipboardButton()"
-                      class="px-1.5 py-0.5 rounded bg-white hover:bg-indigo-600 hover:text-white border border-indigo-200 text-indigo-700 font-bold transition cursor-pointer"
-                      title="Tempel dari clipboard (Ctrl+V)">
-                Tempel
-              </button>
-            </template>
-            <template x-if="!isClosed">
-              <button type="button"
-                      @click="clearSelectedCells()"
-                      class="px-1.5 py-0.5 rounded bg-white hover:bg-rose-600 hover:text-white border border-rose-200 text-rose-700 font-bold transition cursor-pointer"
-                      title="Kosongkan sel terpilih (Delete)">
-                Hapus
-              </button>
-            </template>
-          </div>
-        </template>
-
-        <!-- Clipboard Feedback Toast -->
+        <!-- Clipboard Feedback Toast (Muncul singkat hanya setelah aksi Salin/Potong/Tempel) -->
         <template x-if="clipboardToast">
           <span x-transition class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-[10.5px]" x-text="clipboardToast"></span>
         </template>
@@ -1076,6 +1050,63 @@
       </div>
     </footer>
   </main>
+
+  <!-- Cell Right-Click Context Menu (Hanya muncul saat klik kanan) -->
+  <div x-show="cellContextMenu.open"
+       x-cloak
+       @click.outside="cellContextMenu.open = false"
+       @contextmenu.prevent
+       class="fixed z-[60] bg-white rounded-xl shadow-2xl border border-slate-200/90 w-52 py-1.5 text-xs select-none"
+       :style="`top: ${cellContextMenu.y}px; left: ${cellContextMenu.x}px;`">
+    <div class="px-3 py-1 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
+      <span class="truncate" x-text="cellSelectionLabel || 'Aksi Sel'"></span>
+    </div>
+    <button type="button"
+            @click="contextCopy()"
+            class="w-full px-3 py-2 text-left hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 flex items-center justify-between gap-2 transition cursor-pointer">
+      <span class="inline-flex items-center gap-2 font-semibold">
+        <i data-lucide="copy" class="w-3.5 h-3.5 text-slate-400"></i>
+        <span>Salin</span>
+      </span>
+      <span class="text-[10px] font-mono text-slate-400">Ctrl+C</span>
+    </button>
+    <template x-if="!isClosed">
+      <button type="button"
+              @click="contextCut()"
+              class="w-full px-3 py-2 text-left hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 flex items-center justify-between gap-2 transition cursor-pointer">
+        <span class="inline-flex items-center gap-2 font-semibold">
+          <i data-lucide="scissors" class="w-3.5 h-3.5 text-slate-400"></i>
+          <span>Potong (Cut)</span>
+        </span>
+        <span class="text-[10px] font-mono text-slate-400">Ctrl+X</span>
+      </button>
+    </template>
+    <template x-if="!isClosed">
+      <button type="button"
+              @click="contextPaste()"
+              class="w-full px-3 py-2 text-left hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 flex items-center justify-between gap-2 transition cursor-pointer">
+        <span class="inline-flex items-center gap-2 font-semibold">
+          <i data-lucide="clipboard-paste" class="w-3.5 h-3.5 text-slate-400"></i>
+          <span>Tempel (Paste)</span>
+        </span>
+        <span class="text-[10px] font-mono text-slate-400">Ctrl+V</span>
+      </button>
+    </template>
+    <template x-if="!isClosed">
+      <div class="my-1 border-t border-slate-100"></div>
+    </template>
+    <template x-if="!isClosed">
+      <button type="button"
+              @click="contextClear()"
+              class="w-full px-3 py-2 text-left hover:bg-rose-50 hover:text-rose-700 text-slate-700 flex items-center justify-between gap-2 transition cursor-pointer">
+        <span class="inline-flex items-center gap-2 font-semibold">
+          <i data-lucide="eraser" class="w-3.5 h-3.5 text-rose-400"></i>
+          <span>Kosongkan Sel</span>
+        </span>
+        <span class="text-[10px] font-mono text-slate-400">Del</span>
+      </button>
+    </template>
+  </div>
 
   <!-- ==========================================
        VERSION HISTORY DRAWER / SIDEBAR (Google Sheets Style)
@@ -2532,12 +2563,23 @@
         lastClickedColIdx: null,
 
         // Cell Range Selection & Clipboard (Excel / Google Sheets Style)
+        isTouchDevice: (typeof window !== 'undefined' && window.matchMedia)
+          ? window.matchMedia('(hover: none) and (pointer: coarse)').matches
+          : false,
+        activeSelectCellKey: null,
         cellSelAnchor: null, // { rowIdx, colIdx }
         cellSelFocus: null,  // { rowIdx, colIdx }
         isDraggingCells: false,
         _clickWasSoleAnchor: false,
+        _dragStartedMoved: false,
+        _dragStartPos: { x: 0, y: 0 },
         clipboardToast: '',
         clipboardToastTimer: null,
+        cellContextMenu: {
+          open: false,
+          x: 0,
+          y: 0
+        },
 
         get cellSelectionRange() {
           if (!this.cellSelAnchor || !this.cellSelFocus) return null;
@@ -2608,7 +2650,10 @@
         },
 
         onCellMouseDown(rowIdx, colIdx, event) {
-          if (!event || event.button !== 0) return;
+          if (!event) return;
+          if (event.button !== 0) return;
+          this.cellContextMenu.open = false;
+
           const row = this.paginatedRows[rowIdx];
           const col = this.visibleColumns[colIdx];
           if (!row || !col) return;
@@ -2629,8 +2674,8 @@
             return;
           }
 
-          // Pada perangkat sentuh/mobile, biarkan tap langsung memfokuskan input agar keyboard virtual muncul
-          if (this.isMobile) {
+          const isTouchInput = (event.sourceCapabilities && event.sourceCapabilities.firesTouchEvents) || this.isTouchDevice;
+          if (isTouchInput) {
             this.cellSelAnchor = { rowIdx, colIdx };
             this.cellSelFocus = { rowIdx, colIdx };
             return;
@@ -2659,14 +2704,13 @@
           }
 
           this.isDraggingCells = true;
+          this._dragStartedMoved = false;
+          this._dragStartPos = { x: event.clientX || 0, y: event.clientY || 0 };
 
-          // Untuk kolom text/nip/masked, cegah native text highlight saat klik-drag agar blok multi-sel mulus
-          const isSelectControl = event.target && event.target.tagName === 'SELECT';
-          if (!isSelectControl) {
-            event.preventDefault();
-            if (this.$refs.gridScroller && typeof this.$refs.gridScroller.focus === 'function') {
-              this.$refs.gridScroller.focus({ preventScroll: true });
-            }
+          // Cegah native browser selection & native select popup agar drag blok rentang Excel mulus pada klik pertama
+          event.preventDefault();
+          if (this.$refs.gridScroller && typeof this.$refs.gridScroller.focus === 'function') {
+            this.$refs.gridScroller.focus({ preventScroll: true });
           }
         },
 
@@ -2674,8 +2718,73 @@
           if (!this.isDraggingCells || !this.cellSelAnchor) return;
           if (!this.cellSelFocus || this.cellSelFocus.rowIdx !== rowIdx || this.cellSelFocus.colIdx !== colIdx) {
             this._clickWasSoleAnchor = false;
+            this._dragStartedMoved = true;
             this.cellSelFocus = { rowIdx, colIdx };
           }
+        },
+
+        openCellContextMenu(rowIdx, colIdx, event) {
+          const row = this.paginatedRows[rowIdx];
+          const col = this.visibleColumns[colIdx];
+          if (!row || !col) return;
+          const cellKey = `${row.id}:${col.id}`;
+
+          // Jika sedang mengetik teks di dalam sel, biarkan menu konteks native browser bekerja
+          if (this.editingCellId === cellKey) {
+            return;
+          }
+
+          event.preventDefault();
+          if (this.selectedRowCount > 0) this.clearRowSelection();
+          if (this.selectedColCount > 0) this.clearColSelection();
+
+          // Jika klik kanan di luar blok sel aktif, jadikan sel yang diklik kanan sebagai sel terpilih
+          const rng = this.cellSelectionRange;
+          const isInsideRange = rng &&
+            rowIdx >= rng.minRow && rowIdx <= rng.maxRow &&
+            colIdx >= rng.minCol && colIdx <= rng.maxCol;
+
+          if (!isInsideRange) {
+            this.cellSelAnchor = { rowIdx, colIdx };
+            this.cellSelFocus = { rowIdx, colIdx };
+          }
+
+          const menuW = 216;
+          const menuH = this.isClosed ? 96 : 196;
+          const x = Math.min(Math.max(8, event.clientX), Math.max(8, window.innerWidth - menuW - 8));
+          const y = Math.min(Math.max(8, event.clientY), Math.max(8, window.innerHeight - menuH - 8));
+
+          this.cellContextMenu = { open: true, x, y };
+          this.$nextTick(() => {
+            if (window.lucide) window.lucide.createIcons();
+          });
+        },
+
+        async contextCopy() {
+          this.cellContextMenu.open = false;
+          await this.copySelectedCells();
+        },
+
+        async contextCut() {
+          this.cellContextMenu.open = false;
+          if (this.isClosed) return;
+          const ok = await this.copySelectedCells(true);
+          if (ok) {
+            const cleared = this.clearSelectedCells(true);
+            this.showClipboardToast(cleared > 0 ? `Dipotong ${cleared} sel` : 'Disalin ke clipboard');
+          }
+        },
+
+        async contextPaste() {
+          this.cellContextMenu.open = false;
+          if (this.isClosed) return;
+          await this.pasteFromClipboardButton();
+        },
+
+        contextClear() {
+          this.cellContextMenu.open = false;
+          if (this.isClosed) return;
+          this.clearSelectedCells();
         },
 
         enterCellEdit(rowIdx, colIdx, selectAllText = false, replaceChar = null) {
@@ -2896,7 +3005,7 @@
           return { tsv: '', count: 0 };
         },
 
-        async copySelectedCells() {
+        async copySelectedCells(silent = false) {
           const { tsv, count } = this.buildSelectedTsv();
           if (count === 0) return false;
           try {
@@ -2912,7 +3021,7 @@
               document.execCommand('copy');
               document.body.removeChild(ta);
             }
-            this.showClipboardToast(`Tersalin ${count} sel`);
+            if (!silent) this.showClipboardToast(`Tersalin ${count} sel`);
             return true;
           } catch (e) {
             console.warn('[SmartSheet] Clipboard copy failed:', e);
@@ -4194,21 +4303,86 @@
             if (this.saveState === 'dirty') e.returnValue = 'Menyimpan perubahan...';
           });
 
+          // Track drag rentang Excel secara halus di seluruh grid (termasuk auto-scroll tepi)
+          window.addEventListener('mousemove', (e) => {
+            if (!this.isDraggingCells || !this.cellSelAnchor) return;
+            if (typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
+              this.isDraggingCells = false;
+              this._clickWasSoleAnchor = false;
+              this._dragStartedMoved = false;
+              return;
+            }
+
+            if (!this._dragStartedMoved) {
+              const dist = Math.hypot((e.clientX || 0) - this._dragStartPos.x, (e.clientY || 0) - this._dragStartPos.y);
+              if (dist > 4) {
+                this._dragStartedMoved = true;
+                this._clickWasSoleAnchor = false;
+              }
+            }
+
+            const el = document.elementFromPoint(e.clientX, e.clientY);
+            const td = el && el.closest ? el.closest('td[data-rc]') : null;
+            if (td && td.dataset.rc) {
+              const parts = td.dataset.rc.split('_');
+              const rIdx = parseInt(parts[0], 10);
+              const cIdx = parseInt(parts[1], 10);
+              if (!isNaN(rIdx) && !isNaN(cIdx)) {
+                if (!this.cellSelFocus || this.cellSelFocus.rowIdx !== rIdx || this.cellSelFocus.colIdx !== cIdx) {
+                  if (rIdx !== this.cellSelAnchor.rowIdx || cIdx !== this.cellSelAnchor.colIdx) {
+                    this._clickWasSoleAnchor = false;
+                    this._dragStartedMoved = true;
+                  }
+                  this.cellSelFocus = { rowIdx: rIdx, colIdx: cIdx };
+                }
+              }
+            }
+
+            const scroller = this.$refs.gridScroller;
+            if (scroller && this._dragStartedMoved) {
+              const rect = scroller.getBoundingClientRect();
+              const pad = 26;
+              if (e.clientY < rect.top + pad) scroller.scrollTop -= 14;
+              else if (e.clientY > rect.bottom - pad) scroller.scrollTop += 14;
+              if (e.clientX < rect.left + pad) scroller.scrollLeft -= 18;
+              else if (e.clientX > rect.right - pad) scroller.scrollLeft += 18;
+            }
+          });
+
           // Akhiri drag selection saat mouse dilepas di mana saja
           window.addEventListener('mouseup', (e) => {
             if (this.isDraggingCells) {
               const wasSole = this._clickWasSoleAnchor;
+              const didDrag = this._dragStartedMoved;
               this.isDraggingCells = false;
               this._clickWasSoleAnchor = false;
+              this._dragStartedMoved = false;
 
-              // Klik ke-2 pada sel yang sudah aktif tunggal -> masuk mode edit teks
-              if (wasSole && e.button === 0 && this.cellSelAnchor && !e.shiftKey && !this.isMobile) {
-                const target = e.target;
+              if (e.button === 0 && !didDrag && this.cellSelAnchor && !e.shiftKey && !this.isTouchDevice) {
+                const target = document.elementFromPoint(e.clientX, e.clientY) || e.target;
                 const td = target && target.closest ? target.closest('td[data-rc]') : null;
                 if (td && td.dataset.rc === `${this.cellSelAnchor.rowIdx}_${this.cellSelAnchor.colIdx}`) {
+                  const selRow = this.paginatedRows[this.cellSelAnchor.rowIdx];
                   const selCol = this.visibleColumns[this.cellSelAnchor.colIdx];
-                  if (selCol && (selCol.type === 'text' || selCol.type === 'nip')) {
-                    this.enterCellEdit(this.cellSelAnchor.rowIdx, this.cellSelAnchor.colIdx, false);
+                  if (selRow && selCol) {
+                    const cellKey = `${selRow.id}:${selCol.id}`;
+                    if (selCol.type === 'select' && this.canEditCell(selRow, selCol) && !this.isCellMasked(selRow, selCol)) {
+                      // Klik tunggal tanpa drag pada dropdown -> langsung buka picker dropdown
+                      this.activeSelectCellKey = cellKey;
+                      this.$nextTick(() => {
+                        const sel = td.querySelector('select');
+                        if (sel) {
+                          sel.style.pointerEvents = 'auto';
+                          sel.focus();
+                          try {
+                            if (typeof sel.showPicker === 'function') sel.showPicker();
+                          } catch(err) {}
+                        }
+                      });
+                    } else if (wasSole && (selCol.type === 'text' || selCol.type === 'nip')) {
+                      // Klik ke-2 pada sel teks yang sudah aktif tunggal -> masuk mode edit teks
+                      this.enterCellEdit(this.cellSelAnchor.rowIdx, this.cellSelAnchor.colIdx, false);
+                    }
                   }
                 }
               }
@@ -4218,7 +4392,15 @@
           window.addEventListener('blur', () => {
             this.isDraggingCells = false;
             this._clickWasSoleAnchor = false;
+            this._dragStartedMoved = false;
+            this.cellContextMenu.open = false;
           });
+
+          if (this.$refs.gridScroller) {
+            this.$refs.gridScroller.addEventListener('scroll', () => {
+              if (this.cellContextMenu.open) this.cellContextMenu.open = false;
+            }, { passive: true });
+          }
 
           // Native Clipboard Copy / Cut / Paste (Kompatibel Excel & Google Sheets)
           window.addEventListener('copy', (e) => {
@@ -4255,6 +4437,10 @@
           // Keyboard shortcut: Esc, Arrow, Shift+Arrow, Tab, Enter/F2, Delete, Ctrl+A, & Ketik Langsung
           window.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
+              if (this.cellContextMenu.open) {
+                this.cellContextMenu.open = false;
+                return;
+              }
               if (this.showBulkEditModal) {
                 this.showBulkEditModal = false;
                 return;
