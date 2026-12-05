@@ -7,7 +7,8 @@
   <link rel="icon" type="image/png" href="/img/logo-emblem.png?v=4">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,600&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="/css/styles.css?v=20261205_smartsheet_v2">
   <script defer src="/js/lucide.min.js"></script>
   <script src="/socket.io/socket.io.js"></script>
@@ -5166,8 +5167,19 @@
           const normExpected = isNip ? expectedVal.replace(/\D/g, '') : expectedVal;
           const normInput = isNip ? inputVal.replace(/\D/g, '') : inputVal;
           if (normExpected && normInput && normExpected === normInput) {
-            const rowKey = String(this.authModalRow.id || this.authModalRow._localId);
-            this.unlockedRowIds.add(rowKey);
+            const clickedKey = String(this.authModalRow.id || this.authModalRow._localId);
+            this.unlockedRowIds.add(clickedKey);
+            let unlockedCount = 0;
+            (this.rows || []).forEach(r => {
+              const rKey = String(r.id || r._localId || '');
+              if (!rKey) return;
+              const rawVal = (r.data?.[targetCol.id] || '').toString().trim().toLowerCase();
+              const normVal = isNip ? rawVal.replace(/\D/g, '') : rawVal;
+              if (normVal && normVal === normInput) {
+                this.unlockedRowIds.add(rKey);
+                unlockedCount++;
+              }
+            });
             try {
               sessionStorage.setItem('sheet_unlocked_' + this.sheetData.id, JSON.stringify(Array.from(this.unlockedRowIds)));
             } catch(e) {}
@@ -5175,6 +5187,9 @@
             this.authModalRow = null;
             this.authInput = '';
             this.authError = '';
+            if (unlockedCount > 1 && typeof this.showClipboardToast === 'function') {
+              this.showClipboardToast(`Akses dibuka untuk ${unlockedCount} baris`);
+            }
             this.$nextTick(() => { if (window.lucide) window.lucide.createIcons(); });
           } else {
             this.authError = `${targetCol.name} yang dimasukkan tidak sesuai!`;

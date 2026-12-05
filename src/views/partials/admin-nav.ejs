@@ -30,6 +30,9 @@
     scrollbar-width: thin;
     scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
   }
+  html.sidebar-is-collapsed aside.admin-desktop-sidebar {
+    width: 5rem;
+  }
 </style>
 
 <div x-data="{
@@ -39,6 +42,7 @@
        toggleSidebar() {
          this.sidebarCollapsed = !this.sidebarCollapsed;
          localStorage.setItem('simpeg_sidebar_collapsed', this.sidebarCollapsed);
+         document.documentElement.classList.toggle('sidebar-is-collapsed', this.sidebarCollapsed);
        }
      }" 
      class="h-full w-full flex bg-slate-50 text-slate-800 font-sans antialiased overflow-hidden">
@@ -221,7 +225,7 @@
        2. DESKTOP COLLAPSIBLE LEFT SIDEBAR (GUARANTEED 100VH FULL WINDOW)
        ========================================================= -->
   <aside :class="sidebarCollapsed ? 'w-20' : 'w-64'" 
-         class="hidden lg:flex flex-col h-full shrink-0 bg-slate-900 text-slate-200 border-r border-slate-800/80 transition-[width] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] select-none shadow-xl justify-between overflow-hidden">
+         class="admin-desktop-sidebar hidden lg:flex flex-col h-full shrink-0 bg-slate-900 text-slate-200 border-r border-slate-800/80 transition-[width] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] select-none shadow-xl justify-between overflow-hidden">
     
     <!-- Top Part (Header + Menus) -->
     <div class="flex flex-col flex-1 min-h-0 overflow-hidden">
@@ -284,7 +288,7 @@
                 <div class="relative w-5 h-5 flex items-center justify-center shrink-0">
                   <i data-lucide="check-square" class="w-4 h-4 <%= (typeof page !== 'undefined' && page === 'admin-klarifikasi') ? 'text-white' : 'text-indigo-400 group-hover:text-indigo-300' %>"></i>
                   <% if (typeof pendingClarificationsCount !== 'undefined' && pendingClarificationsCount > 0) { %>
-                    <span x-show="sidebarCollapsed" class="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-400 rounded-full ring-2 ring-slate-900 animate-pulse"></span>
+                    <span x-show="sidebarCollapsed" style="display: none;" class="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-400 rounded-full ring-2 ring-slate-900 animate-pulse"></span>
                   <% } %>
                 </div>
                 
@@ -324,7 +328,7 @@
                 <div class="relative w-5 h-5 flex items-center justify-center shrink-0">
                   <i data-lucide="file-check-2" class="w-4 h-4 <%= (typeof page !== 'undefined' && page === 'admin-ekinerja') ? 'text-white' : 'text-emerald-400 group-hover:text-emerald-300' %>"></i>
                   <% if (typeof pendingEkinerjaCount !== 'undefined' && pendingEkinerjaCount > 0) { %>
-                    <span x-show="sidebarCollapsed" class="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full ring-2 ring-slate-900 animate-pulse"></span>
+                    <span x-show="sidebarCollapsed" style="display: none;" class="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full ring-2 ring-slate-900 animate-pulse"></span>
                   <% } %>
                 </div>
                 
@@ -846,7 +850,9 @@
         return {
           online: { total: 1, admin: 1, public: 0 },
           initTracker() {
-            this.fetchOnline();
+            setTimeout(() => {
+              if (!document.hidden) this.fetchOnline();
+            }, 600);
             // Polling ringan setiap 30 detik hanya saat tab aktif/terlihat
             setInterval(() => {
               if (!document.hidden) this.fetchOnline();

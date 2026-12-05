@@ -3,7 +3,7 @@ import prisma from '../lib/prisma';
 import { getMenuPermissions, canRoleAccessMenu } from '../services/menuPermissionService';
 
 let sidebarCountsCache: { clarifications: number; ekinerja: number; expiresAt: number } | null = null;
-const SIDEBAR_COUNTS_TTL_MS = 20 * 1000; // 20 detik
+const SIDEBAR_COUNTS_TTL_MS = 30 * 1000; // 30 detik
 
 export function invalidateAdminSidebarCache(): void {
   sidebarCountsCache = null;
@@ -37,11 +37,13 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
     return res.redirect('/admin/login');
   }
 
-  // Invalidate sidebar badge cache after any state-changing request completes
+  // Invalidate sidebar badge cache only when mutations affect klarifikasi / ekinerja counts
   if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.on('finish', () => {
-      sidebarCountsCache = null;
-    });
+    if (req.path.includes('klarifikasi') || req.path.includes('ekinerja')) {
+      res.on('finish', () => {
+        sidebarCountsCache = null;
+      });
+    }
     return next();
   }
 
