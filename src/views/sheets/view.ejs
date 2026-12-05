@@ -231,6 +231,49 @@
       </div>
     </div>
 
+    <!-- Formula Bar (Bilah Rumus / Isi Sel Aktif) -->
+    <div class="bg-white px-3 py-2 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center gap-2">
+      <!-- Name Box (Posisi Sel Aktif) -->
+      <div class="px-2.5 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-[11px] font-mono font-bold text-slate-700 min-w-[78px] text-center shrink-0 truncate max-w-[140px]"
+           :title="activeCell ? `${activeCell.colLabel} (Baris ${activeCell.rowNumber})` : 'Belum ada sel dipilih'"
+           x-text="activeCell ? `B${activeCell.rowNumber} · ${activeCell.colLabel}` : 'Sel: -'">
+      </div>
+
+      <!-- Tombol Aksi Formula Bar (Batal, Simpan, fx) -->
+      <div class="flex items-center gap-1 bg-slate-50 p-1 rounded-xl border border-slate-200 shrink-0">
+        <button type="button"
+                @click="cancelFormulaBar()"
+                :disabled="!formulaBarDirty"
+                :class="formulaBarDirty ? 'text-rose-600 hover:bg-rose-50 cursor-pointer' : 'text-slate-300 cursor-not-allowed'"
+                class="w-6 h-6 inline-flex items-center justify-center rounded-lg transition-colors"
+                title="Batal perubahan (Esc)">
+          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        </button>
+        <button type="button"
+                @click="commitFormulaBar()"
+                :disabled="!formulaBarDirty"
+                :class="formulaBarDirty ? 'text-emerald-600 hover:bg-emerald-50 cursor-pointer' : 'text-slate-300 cursor-not-allowed'"
+                class="w-6 h-6 inline-flex items-center justify-center rounded-lg transition-colors"
+                title="Simpan ke sel (Enter)">
+          <i data-lucide="check" class="w-3.5 h-3.5"></i>
+        </button>
+        <span class="w-px h-4 bg-slate-200 mx-0.5"></span>
+        <span class="px-1.5 text-xs font-serif italic font-bold text-indigo-600 select-none" title="Formula Bar">fx</span>
+      </div>
+
+      <!-- Input Isi Sel -->
+      <input type="text"
+             x-model="formulaBarValue"
+             @keydown.enter.prevent="commitFormulaBar()"
+             @keydown.escape.prevent="cancelFormulaBar()"
+             :readonly="!activeCell || !activeCell.editable"
+             :placeholder="activeCell ? (activeCell.editable ? 'Ketik nilai sel lalu tekan Enter...' : 'Sel ini hanya dapat dibaca (Read-only)') : 'Klik sel pada tabel untuk melihat atau mengedit isinya...'"
+             class="flex-1 min-w-0 px-3 py-1.5 rounded-xl border text-xs font-medium outline-none transition-all"
+             :class="activeCell && activeCell.editable
+               ? 'bg-white border-slate-200 text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20'
+               : 'bg-slate-50 border-slate-200/80 text-slate-500 cursor-default'">
+    </div>
+
     <!-- Spreadsheet Data Table Grid -->
     <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col">
       <!-- TOP HORIZONTAL SCROLLBAR: Scroll horizontal di atas di bawah header -->
@@ -422,9 +465,12 @@
                 <!-- Dynamic Columns (Filtered by Column Visibility) -->
                 <template x-for="col in visibleColumns" :key="col.key">
                   <td class="py-1 px-2 border-r border-slate-200 relative transition-colors"
+                      @click="selectCell(row, col, rowIdx)"
+                      @focusin="selectCell(row, col, rowIdx)"
                       :class="{ 
                         'bg-amber-50/20': col.isProtected,
-                        'bg-emerald-50/50': !col.isProtected && isCellFilled(row, col.key) 
+                        'bg-emerald-50/50': !col.isProtected && isCellFilled(row, col.key),
+                        'ring-2 ring-inset ring-indigo-500 bg-indigo-50/30': activeCell && activeCell.rowId === row.id && activeCell.colKey === col.key
                       }"
                       :data-row-id="row.id"
                       :data-col-key="col.key">
@@ -1013,6 +1059,39 @@
       tableScrollWidth: 0,
       tableClientWidth: 0,
       _isSyncingScroll: false,
+
+      // Formula Bar State
+      activeCell: null,
+      formulaBarValue: '',
+      get formulaBarDirty() {
+        return !!(this.activeCell && this.activeCell.editable && String(this.formulaBarValue ?? '') !== String(this.activeCell.originalValue ?? ''));
+      },
+      selectCell(row, col, rowIdx) {
+        const raw = this.getCellValue(row, col.key);
+        const val = raw === null || raw === undefined ? '' : String(raw);
+        const editable = this.canEditCell(row, col) && col.type !== 'file' && col.type !== 'checkbox';
+        this.activeCell = {
+          rowId: row.id,
+          row,
+          col,
+          colKey: col.key,
+          colLabel: col.label || col.key,
+          rowNumber: (this.startRowNumber || 1) + (rowIdx || 0),
+          editable,
+          originalValue: val
+        };
+        this.formulaBarValue = val;
+      },
+      async commitFormulaBar() {
+        if (!this.activeCell || !this.activeCell.editable) return;
+        const val = this.formulaBarValue;
+        await this.updateCell(this.activeCell.row, this.activeCell.colKey, val);
+        this.activeCell.originalValue = val;
+      },
+      cancelFormulaBar() {
+        if (!this.activeCell) return;
+        this.formulaBarValue = this.activeCell.originalValue;
+      },
 
       init() {
         this.windowWidth = window.innerWidth;
