@@ -144,6 +144,11 @@ const syncAttendanceCuti = async (cutiItem: {
 };
 
 const buildRedirectUrl = (req: Request) => {
+  const returnTo = typeof req.body?.returnTo === 'string' ? req.body.returnTo.trim() : '';
+  if (returnTo && returnTo.startsWith('/cuti') && !returnTo.startsWith('//')) {
+    return returnTo;
+  }
+
   const unit = (req.query.unit as string) || (req.body?.filterUnit as string) || '';
   const bulan = (req.query.bulan as string) || (req.body?.filterBulan as string) || '';
   const tahun = (req.query.tahun as string) || (req.body?.filterTahun as string) || '';
@@ -577,12 +582,15 @@ export const cutiAdminController = {
         safeDeleteLocalFile(existing.fileSuratUrl);
       }
 
+      const rawCatatan = typeof req.body?.catatanAdmin === 'string' ? req.body.catatanAdmin.trim() : '';
+
       const updatedCuti = await prisma.cuti.update({
         where: { id },
         data: {
           fileSuratUrl: `/uploads/${file.filename}`,
           fileSuratName: file.originalname,
           statusSurat: 'TERBIT',
+          ...(rawCatatan ? { catatanAdmin: rawCatatan } : {}),
           uploadedBy: user?.namaLengkap || 'Admin',
           uploadedAt: new Date()
         }

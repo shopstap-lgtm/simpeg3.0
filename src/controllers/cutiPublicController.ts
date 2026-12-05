@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
 import { formatTanggalCutiRapi } from './admin/cutiAdminController';
 import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
+import { getMenuPermissions, canRoleAccessMenu } from '../services/menuPermissionService';
 
 const BULAN_NAMES = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -41,6 +42,15 @@ export const cutiPublicController = {
 
       const sessionUser = (req as any).session?.user || (res.locals as any)?.user || null;
       const isAdmin = !!sessionUser;
+      let canUploadSurat = false;
+      if (sessionUser) {
+        try {
+          const menuPermissions = await getMenuPermissions();
+          canUploadSurat = canRoleAccessMenu(menuPermissions, sessionUser.role, 'cuti');
+        } catch {
+          canUploadSurat = sessionUser.role === 'SUPER_ADMIN';
+        }
+      }
 
       const rawNip = (req.query.nip as string) || '';
       const cleanNip = rawNip.replace(/\s+/g, '').trim();
@@ -255,6 +265,11 @@ export const cutiPublicController = {
       // Ambil daftar tahun unik yang pernah ada cuti untuk dropdown
       const availableYears = [currentYear + 1, currentYear, currentYear - 1, currentYear - 2];
 
+      const toast = (req as any).session?.toast || null;
+      if ((req as any).session) {
+        delete (req as any).session.toast;
+      }
+
       return res.render('cuti', {
         page: 'cuti',
         title: 'Rekap Cuti Pegawai - SIMPEG Korwil Cibitung',
@@ -274,6 +289,8 @@ export const cutiPublicController = {
         JENIS_CUTI_LIST,
         cmsConfig: cms,
         isAdmin,
+        canUploadSurat,
+        toast,
         user: sessionUser || null
       });
     } catch (error) {
