@@ -55,7 +55,7 @@
         <div class="text-center space-y-1">
           <h4 class="text-sm font-extrabold text-slate-900">Verifikasi Pegawai</h4>
           <p class="text-xs text-slate-500 leading-relaxed">
-            Masukkan <b>NIP</b> Anda yang terdaftar di SIMPEG untuk mulai chat dengan Admin atau bergabung di Room Pegawai.
+            Masukkan NIP Anda Untuk Memulai Chat
           </p>
         </div>
 
@@ -125,7 +125,7 @@
                 <template x-if="msg.senderType === 'ADMIN'">
                   <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[9px] font-extrabold uppercase">Admin</span>
                 </template>
-                <span class="text-[10px] font-bold text-slate-600" x-text="isMyMessage(msg) ? 'Anda' : msg.senderName"></span>
+                <span class="text-[10px] font-bold text-slate-700" x-text="isMyMessage(msg) ? 'Anda' : (msg.senderType === 'ADMIN' ? ('Dijawab oleh ' + (msg.senderName || 'Admin')) : msg.senderName)"></span>
                 <template x-if="!isMyMessage(msg) && msg.senderUnit && msg.senderType !== 'ADMIN'">
                   <span class="text-[9.5px] text-slate-400 truncate max-w-[140px]" x-text="'• ' + msg.senderUnit"></span>
                 </template>

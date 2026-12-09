@@ -22,7 +22,6 @@
       </div>
       <div>
         <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">Live Chat Pegawai</h1>
-        <p class="text-xs text-slate-500">Balas pesan bantuan pegawai (CS) dan pantau Room Obrolan Pegawai secara real-time.</p>
       </div>
     </div>
 
@@ -117,8 +116,7 @@
 
         <template x-if="mode === 'GLOBAL'">
           <div>
-            <h2 class="text-sm font-extrabold text-slate-900">Room Obrolan Pegawai (Global)</h2>
-            <p class="text-[11px] text-slate-500">Semua pegawai yang sudah verifikasi NIP dapat melihat dan membalas di sini.</p>
+            <h2 class="text-sm font-extrabold text-slate-900">Room Obrolan Pegawai</h2>
           </div>
         </template>
       </div>
@@ -160,8 +158,8 @@
 
             <div class="max-w-[78%] px-3 py-1.5 rounded-2xl text-xs leading-snug shadow-2xs"
                  :class="msg.senderType === 'ADMIN'
-                   ? 'bg-indigo-600 text-white rounded-br-sm'
-                   : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm'">
+                   ? 'bg-indigo-50 text-indigo-950 border border-indigo-200 rounded-br-sm'
+                   : 'bg-indigo-600 text-white rounded-bl-sm'">
               <span class="whitespace-pre-wrap break-words" x-text="msg.message"></span>
             </div>
             <span class="text-[10px] text-slate-400 mt-0.5 px-1" x-text="formatDateTime(msg.createdAt)"></span>
