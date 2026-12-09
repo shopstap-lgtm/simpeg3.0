@@ -34,6 +34,20 @@ export function emitGlobalDelete(messageId: string) {
   ioInstance.to('chat_global').to('chat_admin').emit('chat:global-deleted', { messageId });
 }
 
+export function emitCsMessageDeleted(employeeId: string, threadId: string, messageId: string) {
+  if (!ioInstance) return;
+  const payload = { threadId, messageId };
+  ioInstance.to(`chat_emp_${employeeId}`).emit('chat:cs-deleted', payload);
+  ioInstance.to('chat_admin').emit('chat:cs-deleted', payload);
+}
+
+export function emitCsThreadDeleted(employeeId: string, threadId: string) {
+  if (!ioInstance) return;
+  const payload = { threadId };
+  ioInstance.to(`chat_emp_${employeeId}`).emit('chat:cs-thread-deleted', payload);
+  ioInstance.to('chat_admin').emit('chat:cs-thread-deleted', payload);
+}
+
 export function initLiveChatSocket(io: SocketIOServer) {
   ioInstance = io;
 

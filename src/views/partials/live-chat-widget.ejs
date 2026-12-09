@@ -371,6 +371,15 @@
               this.globalMessages = this.globalMessages.filter(m => m.id !== payload.messageId);
             }
           });
+          this.socket.on('chat:cs-deleted', (payload) => {
+            if (payload?.messageId) {
+              this.csMessages = this.csMessages.filter(m => m.id !== payload.messageId);
+            }
+          });
+          this.socket.on('chat:cs-thread-deleted', () => {
+            this.csMessages = [];
+            this.unreadCsCount = 0;
+          });
           this.socket.on('chat:typing', (payload) => {
             if (!payload || payload.roomType !== this.activeTab) return;
             if (!payload.isAdmin && payload.employeeId === this.employee?.id) return;

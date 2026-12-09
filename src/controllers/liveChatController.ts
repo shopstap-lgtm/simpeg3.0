@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
 import { invalidateAdminSidebarCache } from '../middleware/requireAdmin';
-import { emitCsMessage, emitGlobalDelete, emitGlobalMessage } from '../sockets/liveChatSocket';
+import { emitCsMessage, emitCsMessageDeleted, emitCsThreadDeleted, emitGlobalDelete, emitGlobalMessage } from '../sockets/liveChatSocket';
 
 function cleanNip(raw: any): string {
   return String(raw || '').replace(/\D/g, '');
@@ -331,6 +331,57 @@ export const liveChatController = {
       return res.json({ success: true });
     } catch (error) {
       return res.status(500).json({ success: false, message: 'Gagal menghapus pesan.' });
+    }
+  },
+
+  deleteCsMessage: async (req: Request, res: Response) => {
+    try {
+      const messageId = String(req.params.messageId || '');
+      const msg = await prisma.chatMessage.findUnique({
+        where: { id: messageId },
+        include: { thread: true }
+      });
+      if (!msg || msg.roomType !== 'CS') {
+        return res.status(404).json({ success: false, message: 'Pesan tidak ditemukan.' });
+      }
+      await prisma.chatMessage.delete({ where: { id: messageId } });
+
+      if (msg.threadId && msg.thread) {
+        const latest = await prisma.chatMessage.findFirst({
+          where: { threadId: msg.threadId, roomType: 'CS' },
+          orderBy: { createdAt: 'desc' }
+        });
+        await prisma.chatThread.update({
+          where: { id: msg.threadId },
+          data: {
+            lastMessage: latest ? latest.message.slice(0, 160) : null,
+            lastMessageAt: latest ? latest.createdAt : msg.thread.createdAt
+          }
+        });
+        emitCsMessageDeleted(msg.thread.employeeId, msg.threadId, messageId);
+      }
+
+      return res.json({ success: true });
+    } catch (error) {
+      console.error('[liveChatController.deleteCsMessage] Error:', error);
+      return res.status(500).json({ success: false, message: 'Gagal menghapus pesan.' });
+    }
+  },
+
+  deleteCsThread: async (req: Request, res: Response) => {
+    try {
+      const threadId = String(req.params.threadId || '');
+      const thread = await prisma.chatThread.findUnique({ where: { id: threadId } });
+      if (!thread) {
+        return res.status(404).json({ success: false, message: 'Percakapan tidak ditemukan.' });
+      }
+      await prisma.chatThread.delete({ where: { id: threadId } });
+      invalidateAdminSidebarCache();
+      emitCsThreadDeleted(thread.employeeId, threadId);
+      return res.json({ success: true });
+    } catch (error) {
+      console.error('[liveChatController.deleteCsThread] Error:', error);
+      return res.status(500).json({ success: false, message: 'Gagal menghapus percakapan.' });
     }
   }
 };

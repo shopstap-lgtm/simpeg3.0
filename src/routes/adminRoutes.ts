@@ -304,5 +304,7 @@ router.get('/live-chat', requireMenuAccess('live_chat'), liveChatController.show
 router.get('/live-chat/threads/:threadId', requireMenuAccess('live_chat'), liveChatController.getAdminThreadMessages);
 router.post('/live-chat/reply', requireMenuAccess('live_chat'), liveChatController.sendAdminReply);
 router.post('/live-chat/global/:messageId/delete', requireMenuAccess('live_chat'), liveChatController.deleteGlobalMessage);
+router.post('/live-chat/cs/:messageId/delete', requireMenuAccess('live_chat'), liveChatController.deleteCsMessage);
+router.post('/live-chat/threads/:threadId/delete', requireMenuAccess('live_chat'), liveChatController.deleteCsThread);
 
 export default router;
