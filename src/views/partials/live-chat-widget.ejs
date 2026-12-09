@@ -132,13 +132,13 @@
               </div>
 
               <!-- Bubble -->
-              <div class="max-w-[85%] px-3 py-1.5 rounded-2xl text-xs leading-snug whitespace-pre-wrap break-words shadow-2xs"
+              <div class="max-w-[85%] px-3 py-1.5 rounded-2xl text-xs leading-snug shadow-2xs"
                    :class="isMyMessage(msg)
                      ? 'bg-indigo-600 text-white rounded-br-sm'
                      : (msg.senderType === 'ADMIN'
                        ? 'bg-indigo-50 text-indigo-950 border border-indigo-200 rounded-bl-sm'
                        : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm')">
-                <span x-text="msg.message"></span>
+                <span class="whitespace-pre-wrap break-words" x-text="msg.message"></span>
               </div>
               <span class="text-[9px] text-slate-400 mt-0.5 px-1" x-text="formatTime(msg.createdAt)"></span>
             </div>
