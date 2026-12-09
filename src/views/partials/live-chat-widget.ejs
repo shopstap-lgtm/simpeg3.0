@@ -1,5 +1,5 @@
 <!-- Floating Live Chat Widget (CS Admin & Room Pegawai) -->
-<div x-data="liveChatWidget()" x-init="init()" x-cloak class="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-[60] font-sans">
+<div x-data="liveChatWidget()" x-init="init()" x-cloak style="position: fixed; bottom: 20px; right: 20px; z-index: 9999;" class="font-sans">
   <!-- Chat Window -->
   <div x-show="isOpen"
        x-transition:enter="transition ease-out duration-200"
@@ -171,7 +171,7 @@
   <!-- Floating Toggle Button -->
   <button type="button"
           @click="toggleWidget()"
-          class="ml-auto relative h-13 px-4 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-xl hover:shadow-2xl transition-all flex items-center gap-2.5 cursor-pointer group">
+          class="ml-auto relative h-12 px-4 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-xl hover:shadow-2xl transition-all flex items-center gap-2.5 cursor-pointer group">
     <i data-lucide="message-circle" class="w-5 h-5 shrink-0"></i>
     <span class="text-xs font-extrabold tracking-tight hidden sm:inline">Live Chat</span>
     <span x-show="unreadCsCount > 0"
