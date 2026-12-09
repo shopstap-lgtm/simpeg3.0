@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 import { Server as SocketIOServer } from 'socket.io';
 import { createApp } from './app';
 import { initSmartSheetSocket } from './sockets/smartSheetSocket';
+import { initLiveChatSocket } from './sockets/liveChatSocket';
 
 dotenv.config();
 
@@ -18,8 +19,9 @@ if (process.env.NODE_ENV !== 'test') {
     }
   });
 
-  // Inisialisasi WebSocket khusus Smart Sheets
+  // Inisialisasi WebSocket khusus Smart Sheets & Live Chat
   initSmartSheetSocket(io);
+  initLiveChatSocket(io);
 
   const startServer = (port: number) => {
     server.listen(port, () => {

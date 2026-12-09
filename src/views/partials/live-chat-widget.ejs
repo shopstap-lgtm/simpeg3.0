@@ -1,0 +1,440 @@
+<!-- Floating Live Chat Widget (CS Admin & Room Pegawai) -->
+<div x-data="liveChatWidget()" x-init="init()" x-cloak class="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-[60] font-sans">
+  <!-- Chat Window -->
+  <div x-show="isOpen"
+       x-transition:enter="transition ease-out duration-200"
+       x-transition:enter-start="opacity-0 translate-y-4 scale-95"
+       x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+       x-transition:leave="transition ease-in duration-150"
+       x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+       x-transition:leave-end="opacity-0 translate-y-4 scale-95"
+       class="mb-3 w-[calc(100vw-2rem)] sm:w-[390px] h-[530px] max-h-[82vh] bg-white rounded-3xl shadow-2xl border border-slate-200/90 flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <div class="bg-gradient-to-r from-indigo-600 via-indigo-600 to-violet-600 px-4 py-3 text-white flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+          <i data-lucide="message-circle" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <h3 class="text-sm font-extrabold tracking-tight truncate">Live Chat SIMPEG</h3>
+            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-[9.5px] font-bold text-emerald-100 shrink-0">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse"></span>
+              <span x-text="onlineCount > 0 ? onlineCount + ' online' : 'Online'"></span>
+            </span>
+          </div>
+          <p class="text-[10.5px] text-indigo-100 truncate" x-text="employee ? (employee.nama + ' • ' + employee.unitNama) : 'Verifikasi NIP Pegawai SIMPEG'"></p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1 shrink-0">
+        <template x-if="employee">
+          <button type="button"
+                  @click="logoutNip()"
+                  class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-semibold text-white transition cursor-pointer"
+                  title="Ganti NIP Pegawai">
+            Ganti NIP
+          </button>
+        </template>
+        <button type="button"
+                @click="isOpen = false"
+                class="w-7 h-7 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition cursor-pointer"
+                title="Tutup Chat">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- SCREEN 1: Verifikasi NIP -->
+    <template x-if="!employee">
+      <div class="flex-1 p-5 flex flex-col justify-center bg-slate-50/70 space-y-4">
+        <div class="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center mx-auto">
+          <i data-lucide="shield-check" class="w-6 h-6"></i>
+        </div>
+        <div class="text-center space-y-1">
+          <h4 class="text-sm font-extrabold text-slate-900">Verifikasi Pegawai</h4>
+          <p class="text-xs text-slate-500 leading-relaxed">
+            Masukkan <b>NIP</b> Anda yang terdaftar di SIMPEG untuk mulai chat dengan Admin atau bergabung di Room Pegawai.
+          </p>
+        </div>
+
+        <form @submit.prevent="verifyNip()" class="space-y-3">
+          <div>
+            <input type="text"
+                   x-model="nipInput"
+                   inputmode="numeric"
+                   placeholder="Masukkan NIP (18 digit)..."
+                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none">
+          </div>
+
+          <template x-if="verifyError">
+            <div class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold" x-text="verifyError"></div>
+          </template>
+
+          <button type="submit"
+                  :disabled="isVerifying"
+                  class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition cursor-pointer flex items-center justify-center gap-2">
+            <i data-lucide="log-in" class="w-4 h-4"></i>
+            <span x-text="isVerifying ? 'Memverifikasi...' : 'Verifikasi & Masuk Chat'"></span>
+          </button>
+        </form>
+      </div>
+    </template>
+
+    <!-- SCREEN 2: Tabs & Chat Body -->
+    <template x-if="employee">
+      <div class="flex-1 flex flex-col min-h-0">
+        <!-- Tab Switcher -->
+        <div class="grid grid-cols-2 bg-slate-100 p-1 border-b border-slate-200 shrink-0">
+          <button type="button"
+                  @click="switchTab('CS')"
+                  :class="activeTab === 'CS' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-800 font-semibold'"
+                  class="py-2 px-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+            <i data-lucide="headset" class="w-3.5 h-3.5"></i>
+            <span>Chat Admin (CS)</span>
+            <span x-show="unreadCsCount > 0"
+                  class="px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9.5px] font-extrabold"
+                  x-text="unreadCsCount"></span>
+          </button>
+
+          <button type="button"
+                  @click="switchTab('GLOBAL')"
+                  :class="activeTab === 'GLOBAL' ? 'bg-white text-indigo-700 shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-800 font-semibold'"
+                  class="py-2 px-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5 cursor-pointer">
+            <i data-lucide="users" class="w-3.5 h-3.5"></i>
+            <span>Room Pegawai</span>
+          </button>
+        </div>
+
+        <!-- Messages List -->
+        <div x-ref="chatMessagesBox" class="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-slate-50/80">
+          <!-- Empty State -->
+          <template x-if="currentMessages.length === 0">
+            <div class="h-full flex flex-col items-center justify-center text-center px-4 py-8 text-slate-400 space-y-1.5">
+              <i data-lucide="messages-square" class="w-8 h-8 text-slate-300"></i>
+              <p class="text-xs font-bold text-slate-600" x-text="activeTab === 'CS' ? 'Belum ada chat dengan Admin' : 'Room Pegawai masih sepi'"></p>
+              <p class="text-[11px] text-slate-400" x-text="activeTab === 'CS' ? 'Kirim pertanyaan atau kendala Anda, Admin akan segera membalas.' : 'Mulai obrolan dengan sesama pegawai Korwil Cibitung.'"></p>
+            </div>
+          </template>
+
+          <template x-for="msg in currentMessages" :key="msg.id">
+            <div class="flex flex-col" :class="isMyMessage(msg) ? 'items-end' : 'items-start'">
+              <!-- Sender Info -->
+              <div class="flex items-center gap-1.5 mb-0.5 px-1">
+                <template x-if="msg.senderType === 'ADMIN'">
+                  <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 text-[9px] font-extrabold uppercase">Admin</span>
+                </template>
+                <span class="text-[10px] font-bold text-slate-600" x-text="isMyMessage(msg) ? 'Anda' : msg.senderName"></span>
+                <template x-if="!isMyMessage(msg) && msg.senderUnit && msg.senderType !== 'ADMIN'">
+                  <span class="text-[9.5px] text-slate-400 truncate max-w-[140px]" x-text="'• ' + msg.senderUnit"></span>
+                </template>
+              </div>
+
+              <!-- Bubble -->
+              <div class="max-w-[85%] px-3 py-2 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap break-words shadow-2xs"
+                   :class="isMyMessage(msg)
+                     ? 'bg-indigo-600 text-white rounded-br-sm'
+                     : (msg.senderType === 'ADMIN'
+                       ? 'bg-indigo-50 text-indigo-950 border border-indigo-200 rounded-bl-sm'
+                       : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm')">
+                <span x-text="msg.message"></span>
+              </div>
+              <span class="text-[9px] text-slate-400 mt-0.5 px-1" x-text="formatTime(msg.createdAt)"></span>
+            </div>
+          </template>
+
+          <template x-if="typingLabel">
+            <div class="text-[10.5px] italic text-indigo-600 px-1" x-text="typingLabel"></div>
+          </template>
+        </div>
+
+        <!-- Input Form -->
+        <form @submit.prevent="sendMessage()" class="p-2.5 bg-white border-t border-slate-200 flex items-end gap-2 shrink-0">
+          <textarea x-model="messageInput"
+                    @input="emitTyping()"
+                    @keydown.enter.prevent="if(!$event.shiftKey) sendMessage()"
+                    rows="1"
+                    placeholder="Ketik pesan..."
+                    class="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 text-xs text-slate-800 outline-none resize-none max-h-24"></textarea>
+          <button type="submit"
+                  :disabled="isSending || !messageInput.trim()"
+                  class="w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white flex items-center justify-center shrink-0 transition cursor-pointer shadow-xs"
+                  title="Kirim Pesan">
+            <i data-lucide="send" class="w-4 h-4"></i>
+          </button>
+        </form>
+      </div>
+    </template>
+  </div>
+
+  <!-- Floating Toggle Button -->
+  <button type="button"
+          @click="toggleWidget()"
+          class="ml-auto relative h-13 px-4 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-xl hover:shadow-2xl transition-all flex items-center gap-2.5 cursor-pointer group">
+    <i data-lucide="message-circle" class="w-5 h-5 shrink-0"></i>
+    <span class="text-xs font-extrabold tracking-tight hidden sm:inline">Live Chat</span>
+    <span x-show="unreadCsCount > 0"
+          class="absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-white"
+          x-text="unreadCsCount"></span>
+  </button>
+</div>
+
+<script>
+  function liveChatWidget() {
+    return {
+      isOpen: false,
+      activeTab: 'CS',
+      nipInput: '',
+      isVerifying: false,
+      verifyError: '',
+      employee: null,
+      csMessages: [],
+      globalMessages: [],
+      unreadCsCount: 0,
+      onlineCount: 0,
+      messageInput: '',
+      isSending: false,
+      socket: null,
+      typingLabel: '',
+      typingTimer: null,
+      _lastTypingEmit: 0,
+
+      get currentMessages() {
+        return this.activeTab === 'CS' ? this.csMessages : this.globalMessages;
+      },
+
+      init() {
+        try {
+          const savedNip = localStorage.getItem('simpeg_chat_nip');
+          if (savedNip) {
+            this.nipInput = savedNip;
+            this.verifyNip(true);
+          }
+        } catch (e) {}
+      },
+
+      toggleWidget() {
+        this.isOpen = !this.isOpen;
+        if (this.isOpen) {
+          if (this.employee && this.activeTab === 'CS' && this.unreadCsCount > 0) {
+            this.markCsRead();
+          }
+          this.$nextTick(() => {
+            if (window.lucide) window.lucide.createIcons();
+            this.scrollToBottom();
+          });
+        }
+      },
+
+      switchTab(tab) {
+        this.activeTab = tab;
+        this.typingLabel = '';
+        if (tab === 'CS' && this.unreadCsCount > 0) {
+          this.markCsRead();
+        }
+        this.$nextTick(() => {
+          if (window.lucide) window.lucide.createIcons();
+          this.scrollToBottom();
+        });
+      },
+
+      isMyMessage(msg) {
+        if (!this.employee || !msg) return false;
+        return msg.senderType === 'EMPLOYEE' && msg.senderNip === this.employee.nip;
+      },
+
+      formatTime(iso) {
+        if (!iso) return '';
+        try {
+          const d = new Date(iso);
+          return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        } catch (e) {
+          return '';
+        }
+      },
+
+      scrollToBottom() {
+        const box = this.$refs.chatMessagesBox;
+        if (box) {
+          box.scrollTop = box.scrollHeight;
+        }
+      },
+
+      async verifyNip(silent = false) {
+        const clean = String(this.nipInput || '').replace(/\D/g, '');
+        if (clean.length < 8) {
+          if (!silent) this.verifyError = 'Masukkan NIP pegawai yang valid.';
+          return;
+        }
+        this.isVerifying = true;
+        this.verifyError = '';
+        try {
+          const res = await fetch('/api/live-chat/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nip: clean })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            if (!silent) this.verifyError = data.message || 'NIP tidak ditemukan.';
+            else localStorage.removeItem('simpeg_chat_nip');
+            return;
+          }
+          this.employee = data.employee;
+          this.csMessages = Array.isArray(data.csMessages) ? data.csMessages : [];
+          this.globalMessages = Array.isArray(data.globalMessages) ? data.globalMessages : [];
+          this.unreadCsCount = data.thread?.unreadEmployeeCount || 0;
+          try {
+            localStorage.setItem('simpeg_chat_nip', data.employee.nip);
+          } catch (e) {}
+
+          this.ensureSocketConnected();
+          this.$nextTick(() => {
+            if (window.lucide) window.lucide.createIcons();
+            this.scrollToBottom();
+          });
+        } catch (err) {
+          if (!silent) this.verifyError = 'Gagal terhubung ke server.';
+        } finally {
+          this.isVerifying = false;
+        }
+      },
+
+      logoutNip() {
+        try { localStorage.removeItem('simpeg_chat_nip'); } catch (e) {}
+        this.employee = null;
+        this.csMessages = [];
+        this.globalMessages = [];
+        this.unreadCsCount = 0;
+        this.nipInput = '';
+        if (this.socket) {
+          this.socket.disconnect();
+          this.socket = null;
+        }
+        this.$nextTick(() => { if (window.lucide) window.lucide.createIcons(); });
+      },
+
+      async markCsRead() {
+        if (!this.employee) return;
+        this.unreadCsCount = 0;
+        try {
+          await fetch('/api/live-chat/read-cs', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nip: this.employee.nip })
+          });
+        } catch (e) {}
+      },
+
+      ensureSocketConnected() {
+        if (!this.employee) return;
+        const connect = () => {
+          if (this.socket) {
+            this.socket.emit('chat:join-employee', { nip: this.employee.nip });
+            return;
+          }
+          this.socket = window.io();
+          this.socket.on('connect', () => {
+            if (this.employee) {
+              this.socket.emit('chat:join-employee', { nip: this.employee.nip });
+            }
+          });
+          this.socket.on('chat:online-count', (p) => {
+            if (p && typeof p.count === 'number') this.onlineCount = p.count;
+          });
+          this.socket.on('chat:cs-message', (payload) => {
+            const msg = payload?.message;
+            if (!msg) return;
+            if (!this.csMessages.some(m => m.id === msg.id)) {
+              this.csMessages.push(msg);
+              if (msg.senderType === 'ADMIN') {
+                if (this.isOpen && this.activeTab === 'CS') {
+                  this.markCsRead();
+                } else {
+                  this.unreadCsCount++;
+                }
+              }
+              this.$nextTick(() => this.scrollToBottom());
+            }
+          });
+          this.socket.on('chat:global-message', (payload) => {
+            const msg = payload?.message;
+            if (!msg) return;
+            if (!this.globalMessages.some(m => m.id === msg.id)) {
+              this.globalMessages.push(msg);
+              this.$nextTick(() => this.scrollToBottom());
+            }
+          });
+          this.socket.on('chat:global-deleted', (payload) => {
+            if (payload?.messageId) {
+              this.globalMessages = this.globalMessages.filter(m => m.id !== payload.messageId);
+            }
+          });
+          this.socket.on('chat:typing', (payload) => {
+            if (!payload || payload.roomType !== this.activeTab) return;
+            if (!payload.isAdmin && payload.employeeId === this.employee?.id) return;
+            this.typingLabel = payload.isTyping ? `${payload.senderName || 'Seseorang'} sedang mengetik...` : '';
+            clearTimeout(this.typingTimer);
+            if (payload.isTyping) {
+              this.typingTimer = setTimeout(() => { this.typingLabel = ''; }, 2500);
+            }
+          });
+        };
+
+        if (typeof window.io === 'function') {
+          connect();
+        } else {
+          const s = document.createElement('script');
+          s.src = '/socket.io/socket.io.js';
+          s.onload = connect;
+          document.head.appendChild(s);
+        }
+      },
+
+      emitTyping() {
+        if (!this.socket || !this.employee) return;
+        const now = Date.now();
+        if (now - this._lastTypingEmit < 1500) return;
+        this._lastTypingEmit = now;
+        this.socket.emit('chat:typing', {
+          roomType: this.activeTab,
+          employeeId: this.employee.id,
+          senderName: this.employee.nama,
+          isAdmin: false,
+          isTyping: true
+        });
+      },
+
+      async sendMessage() {
+        const text = (this.messageInput || '').trim();
+        if (!text || !this.employee || this.isSending) return;
+        this.isSending = true;
+        this.messageInput = '';
+        try {
+          const res = await fetch('/api/live-chat/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nip: this.employee.nip,
+              roomType: this.activeTab,
+              message: text
+            })
+          });
+          const data = await res.json();
+          if (data.success && data.message) {
+            const list = this.activeTab === 'CS' ? this.csMessages : this.globalMessages;
+            if (!list.some(m => m.id === data.message.id)) {
+              list.push(data.message);
+            }
+            this.$nextTick(() => this.scrollToBottom());
+          }
+        } catch (e) {
+          this.messageInput = text;
+        } finally {
+          this.isSending = false;
+        }
+      }
+    };
+  }
+</script>

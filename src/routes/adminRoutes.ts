@@ -18,6 +18,7 @@ import { formController } from '../controllers/admin/formController';
 import { sheetAdminController } from '../controllers/admin/sheetAdminController';
 import { smartSheetController } from '../controllers/admin/smartSheetController';
 import { cutiAdminController } from '../controllers/admin/cutiAdminController';
+import { liveChatController } from '../controllers/liveChatController';
 import { requireAdmin, requireSuperAdmin, requireSuperAdminOrDinas, requireNonDinas, requireMenuAccess } from '../middleware/requireAdmin';
 import { presenceService } from '../services/presenceService';
 
@@ -297,5 +298,11 @@ router.get('/api/online-users', (_req, res) => {
     ...presenceService.getOnlineStats()
   });
 });
+
+// 13. LIVE CHAT PEGAWAI (ADMIN)
+router.get('/live-chat', requireMenuAccess('live_chat'), liveChatController.showAdmin);
+router.get('/live-chat/threads/:threadId', requireMenuAccess('live_chat'), liveChatController.getAdminThreadMessages);
+router.post('/live-chat/reply', requireMenuAccess('live_chat'), liveChatController.sendAdminReply);
+router.post('/live-chat/global/:messageId/delete', requireMenuAccess('live_chat'), liveChatController.deleteGlobalMessage);
 
 export default router;

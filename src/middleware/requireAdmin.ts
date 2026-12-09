@@ -2,27 +2,29 @@ import { Request, Response, NextFunction } from 'express';
 import prisma from '../lib/prisma';
 import { getMenuPermissions, canRoleAccessMenu } from '../services/menuPermissionService';
 
-let sidebarCountsCache: { clarifications: number; ekinerja: number; expiresAt: number } | null = null;
+let sidebarCountsCache: { clarifications: number; ekinerja: number; liveChat: number; expiresAt: number } | null = null;
 const SIDEBAR_COUNTS_TTL_MS = 30 * 1000; // 30 detik
 
 export function invalidateAdminSidebarCache(): void {
   sidebarCountsCache = null;
 }
 
-async function getCachedSidebarCounts(): Promise<{ clarifications: number; ekinerja: number }> {
+async function getCachedSidebarCounts(): Promise<{ clarifications: number; ekinerja: number; liveChat: number }> {
   const now = Date.now();
   if (sidebarCountsCache && now < sidebarCountsCache.expiresAt) {
     return sidebarCountsCache;
   }
 
-  const [clarifications, ekinerja] = await Promise.all([
+  const [clarifications, ekinerja, liveChat] = await Promise.all([
     prisma.clarification.count({ where: { statusVerifikasi: 'PENDING' } }),
-    prisma.ekinerjaReport.count({ where: { statusReview: 'PENDING' } })
+    prisma.ekinerjaReport.count({ where: { statusReview: 'PENDING' } }),
+    prisma.chatThread.count({ where: { unreadAdminCount: { gt: 0 } } }).catch(() => 0)
   ]);
 
   sidebarCountsCache = {
     clarifications,
     ekinerja,
+    liveChat,
     expiresAt: now + SIDEBAR_COUNTS_TTL_MS
   };
   return sidebarCountsCache;
@@ -60,11 +62,13 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
     ]);
     res.locals.pendingClarificationsCount = counts.clarifications;
     res.locals.pendingEkinerjaCount = counts.ekinerja;
+    res.locals.unreadLiveChatCount = counts.liveChat;
     res.locals.menuPermissions = menuPermissions;
     res.locals.canAccessMenu = (menuId: string) => canRoleAccessMenu(menuPermissions, user.role, menuId);
   } catch (err) {
     res.locals.pendingClarificationsCount = 0;
     res.locals.pendingEkinerjaCount = 0;
+    res.locals.unreadLiveChatCount = 0;
     res.locals.menuPermissions = {};
     res.locals.canAccessMenu = (menuId: string) => user.role === 'SUPER_ADMIN';
   }

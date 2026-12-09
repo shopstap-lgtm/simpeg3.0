@@ -11,6 +11,7 @@ import { publicFormController } from '../controllers/publicFormController';
 import { sheetPublicController } from '../controllers/sheetPublicController';
 import { smartSheetController } from '../controllers/admin/smartSheetController';
 import { cutiPublicController } from '../controllers/cutiPublicController';
+import { liveChatController } from '../controllers/liveChatController';
 import { checkMaintenance } from '../middleware/maintenanceMiddleware';
 import { presenceService } from '../services/presenceService';
 
@@ -137,5 +138,10 @@ router.post('/api/presence/leave', (req, res) => {
   }
   res.json({ ok: true });
 });
+
+// Live Chat Publik (Verifikasi NIP Pegawai -> CS Admin & Room Pegawai)
+router.post('/api/live-chat/verify', liveChatController.verifyAndLoad);
+router.post('/api/live-chat/read-cs', liveChatController.markEmployeeCsRead);
+router.post('/api/live-chat/send', liveChatController.sendPublicMessage);
 
 export default router;

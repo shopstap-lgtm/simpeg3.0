@@ -46,6 +46,7 @@ model Employee {
   ekinerjaReports    EkinerjaReport[]
   ncrEmployeePages   NcrEmployeePage[]
   formResponses      FormResponse[]
+  chatThread         ChatThread?
 
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
@@ -423,4 +424,40 @@ model SmartSheetVersion {
   createdAt       DateTime    @default(now())
 
   @@index([sheetId, createdAt])
+}
+
+// ============================================================
+// LIVE CHAT (HELP DESK CS PEGAWAI & ROOM OBROLAN GLOBAL)
+// ============================================================
+
+model ChatThread {
+  id                  String        @id @default(cuid())
+  employeeId          String        @unique
+  employee            Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  lastMessage         String?
+  lastMessageAt       DateTime      @default(now())
+  unreadAdminCount    Int           @default(0)
+  unreadEmployeeCount Int           @default(0)
+  messages            ChatMessage[]
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  @@index([lastMessageAt])
+  @@index([unreadAdminCount])
+}
+
+model ChatMessage {
+  id         String      @id @default(cuid())
+  roomType   String      @default("CS") // "CS" | "GLOBAL"
+  threadId   String?
+  thread     ChatThread? @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderType String      // "EMPLOYEE" | "ADMIN"
+  senderNip  String?
+  senderName String
+  senderUnit String?
+  message    String
+  createdAt  DateTime    @default(now())
+
+  @@index([threadId, createdAt])
+  @@index([roomType, createdAt])
 }

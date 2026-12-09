@@ -59,6 +59,14 @@ export const ADMIN_MENU_CONFIG: AdminMenuItem[] = [
     defaultRoles: ['SUPER_ADMIN', 'ADMIN_KORWIL', 'ADMIN_DINAS'] 
   },
   { 
+    id: 'live_chat', 
+    label: 'Live Chat Pegawai', 
+    route: '/admin/live-chat', 
+    icon: 'message-circle', 
+    group: 'operasional', 
+    defaultRoles: ['SUPER_ADMIN', 'ADMIN_KORWIL'] 
+  },
+  { 
     id: 'pegawai', 
     label: 'Data Pegawai', 
     route: '/admin/pegawai', 
