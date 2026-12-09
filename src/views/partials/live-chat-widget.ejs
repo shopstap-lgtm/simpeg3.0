@@ -132,7 +132,7 @@
               </div>
 
               <!-- Bubble -->
-              <div class="max-w-[85%] px-3 py-2 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap break-words shadow-2xs"
+              <div class="max-w-[85%] px-3 py-1.5 rounded-2xl text-xs leading-snug whitespace-pre-wrap break-words shadow-2xs"
                    :class="isMyMessage(msg)
                      ? 'bg-indigo-600 text-white rounded-br-sm'
                      : (msg.senderType === 'ADMIN'
@@ -171,11 +171,11 @@
   <!-- Floating Toggle Button -->
   <button type="button"
           @click="toggleWidget()"
-          class="ml-auto relative h-12 px-4 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-xl hover:shadow-2xl transition-all flex items-center gap-2.5 cursor-pointer group">
-    <i data-lucide="message-circle" class="w-5 h-5 shrink-0"></i>
-    <span class="text-xs font-extrabold tracking-tight hidden sm:inline">Live Chat</span>
+          class="ml-auto relative py-2 px-3.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-lg hover:shadow-xl transition-all flex items-center gap-1.5 cursor-pointer group">
+    <i data-lucide="message-circle" class="w-4 h-4 shrink-0"></i>
+    <span class="text-xs font-bold tracking-tight hidden sm:inline">Live Chat</span>
     <span x-show="unreadCsCount > 0"
-          class="absolute -top-1 -right-1 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-white"
+          class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[9.5px] font-extrabold flex items-center justify-center ring-2 ring-white"
           x-text="unreadCsCount"></span>
   </button>
 </div>
