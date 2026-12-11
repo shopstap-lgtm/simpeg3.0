@@ -264,6 +264,7 @@ function streamTarArchive(
 ) {
   res.setHeader('Content-Type', 'application/gzip');
   res.setHeader('Content-Disposition', `attachment; filename="${archiveName}"`);
+  res.setHeader('X-Accel-Buffering', 'no');
 
   const tar = spawn('tar', ['-czf', '-', '-C', uploadsDir, '--null', '-T', '-']);
   tar.stdout.pipe(res);
