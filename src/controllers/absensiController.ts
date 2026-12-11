@@ -723,7 +723,7 @@ export const absensiController = {
   submitKlarifikasi: async (req: Request, res: Response) => {
     try {
       let { employeeId, tanggalAbsen, tanggalMulai, tanggalSelesai, isRentang, statusAwal, statusPengganti, alasan } = req.body;
-      const file = req.file;
+      let file = req.file;
       const isAjax = req.xhr || req.headers.accept?.includes('application/json') || req.headers['x-requested-with'] === 'XMLHttpRequest';
 
       if (isRentang === 'true' || isRentang === true) {
