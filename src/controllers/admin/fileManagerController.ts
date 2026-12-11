@@ -303,8 +303,11 @@ export const fileManagerController = {
       const search = (req.query.search as string || '').trim().toLowerCase();
       const filterBulan = req.query.bulan ? parseInt(req.query.bulan as string, 10) : 0;
       const filterTahun = req.query.tahun ? parseInt(req.query.tahun as string, 10) : 0;
-      const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
-      const limit = 20;
+      const rawLimit = ((req.query.limit as string) || '20').toLowerCase();
+      const isAllLimit = rawLimit === 'all';
+      const parsedLimit = parseInt(rawLimit, 10);
+      const limitValue = [20, 50, 100].includes(parsedLimit) ? parsedLimit : 20;
+      const page = isAllLimit ? 1 : Math.max(1, parseInt(req.query.page as string, 10) || 1);
 
       // 1. Filter by Window Tab
       let filtered = fileItems;
@@ -337,9 +340,10 @@ export const fileManagerController = {
 
       // Pagination
       const totalFiltered = filtered.length;
-      const totalPages = Math.ceil(totalFiltered / limit) || 1;
+      const limit = isAllLimit ? (totalFiltered || 1) : limitValue;
+      const totalPages = isAllLimit ? 1 : (Math.ceil(totalFiltered / limit) || 1);
       const startIndex = (page - 1) * limit;
-      const paginatedFiles = filtered.slice(startIndex, startIndex + limit);
+      const paginatedFiles = isAllLimit ? filtered : filtered.slice(startIndex, startIndex + limit);
 
       // Current Tab metadata
       let tabTitle = 'Berkas Laporan E-Kinerja';
@@ -375,7 +379,7 @@ export const fileManagerController = {
           currentPage: page,
           totalPages,
           totalRecords: totalFiltered,
-          limit,
+          limit: isAllLimit ? 'all' : limitValue,
           hasNextPage: page < totalPages,
           hasPrevPage: page > 1
         },
