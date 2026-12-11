@@ -5,6 +5,7 @@ import { holidayService } from '../services/holidayService';
 import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
 import { invalidateDashboardStatsCache } from '../services/statsService';
 import { isGenuinePdfMulterFile } from '../utils/fileValidation';
+import { convertMulterFileToPdf } from '../utils/pdfConverter';
 
 const BULAN_NAMES = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
@@ -891,8 +892,25 @@ export const absensiController = {
         }
       }
 
-      if (!file || !isGenuinePdfMulterFile(file)) {
-        const msg = 'Wajib mengunggah berkas bukti klarifikasi berupa dokumen PDF asli (.pdf)!';
+      if (!file) {
+        const msg = 'Wajib mengunggah berkas bukti klarifikasi (PDF, JPG/PNG, atau dokumen Office)!';
+        if (isAjax) {
+          return res.status(400).json({ success: false, message: msg });
+        }
+        if ((req as any).session) {
+          (req as any).session.toast = {
+            type: 'error',
+            message: msg
+          };
+          return (req as any).session.save(() => res.redirect(buildAbsensiRedirectUrl(req)));
+        }
+        return res.redirect(buildAbsensiRedirectUrl(req));
+      }
+
+      try {
+        file = await convertMulterFileToPdf(file);
+      } catch (convErr: any) {
+        const msg = convErr?.message || 'Gagal mengonversi berkas ke PDF. Pastikan format file valid.';
         if (isAjax) {
           return res.status(400).json({ success: false, message: msg });
         }

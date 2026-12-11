@@ -1975,7 +1975,7 @@
                                     </label>
                                     <div
                                       class="border-2 border-dashed border-slate-200 hover:border-indigo-400 rounded-2xl p-2.5 sm:p-3 text-center cursor-pointer transition-colors bg-slate-50 relative flex items-center justify-center gap-3">
-                                      <input type="file" name="file" id="fileProof" accept=".pdf" required @change="handleFileChange($event)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                                      <input type="file" name="file" id="fileProof" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.ppt,.pptx" required @change="handleFileChange($event)" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
                                       <div
                                         class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
                                         <template x-if="!isReadingFile">

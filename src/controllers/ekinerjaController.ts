@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
 import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
-import { isGenuinePdfMulterFile } from '../utils/fileValidation';
+import { convertMulterFileToPdf } from '../utils/pdfConverter';
 const buildEkinerjaRedirectUrl = (req: Request, fallbackBulan?: number, fallbackTahun?: number) => {
   const unit = (req.body?.filterUnit || req.query?.unit || '') as string;
   const bulan = req.body?.bulan || req.body?.filterBulan || req.query?.bulan || fallbackBulan || '';
@@ -262,8 +262,8 @@ export const ekinerjaController = {
       const b = parseInt(bulan);
       const t = parseInt(tahun);
 
-      const fileHarian = files?.fileHarian?.[0];
-      const fileBulanan = files?.fileBulanan?.[0];
+      let fileHarian = files?.fileHarian?.[0];
+      let fileBulanan = files?.fileBulanan?.[0];
 
       if (!fileHarian && !fileBulanan) {
         if ((req as any).session) {
@@ -286,11 +286,18 @@ export const ekinerjaController = {
         return res.redirect('/ekinerja');
       }
 
-      if ((fileHarian && !isGenuinePdfMulterFile(fileHarian)) || (fileBulanan && !isGenuinePdfMulterFile(fileBulanan))) {
+      try {
+        if (fileHarian) {
+          fileHarian = await convertMulterFileToPdf(fileHarian);
+        }
+        if (fileBulanan) {
+          fileBulanan = await convertMulterFileToPdf(fileBulanan);
+        }
+      } catch (convErr: any) {
         if ((req as any).session) {
           (req as any).session.toast = {
             type: 'error',
-            message: 'Format berkas tidak valid! Hanya dokumen PDF asli (.pdf) yang diperbolehkan.'
+            message: convErr?.message || 'Format berkas tidak valid atau gagal dikonversi ke PDF.'
           };
         }
         return res.redirect(buildEkinerjaRedirectUrl(req, b, t));

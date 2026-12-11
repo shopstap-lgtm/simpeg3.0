@@ -251,6 +251,36 @@ async function getAllEnrichedFiles(): Promise<FileItem[]> {
   return fileItems;
 }
 
+/**
+ * Streams a list of files as a .tar.gz archive using stdin (--null -T -)
+ * to avoid OS argument length limits (E2BIG) when archiving thousands of files.
+ */
+function streamTarArchive(
+  res: Response,
+  uploadsDir: string,
+  files: string[],
+  archiveName: string,
+  logLabel: string
+) {
+  res.setHeader('Content-Type', 'application/gzip');
+  res.setHeader('Content-Disposition', `attachment; filename="${archiveName}"`);
+
+  const tar = spawn('tar', ['-czf', '-', '-C', uploadsDir, '--null', '-T', '-']);
+  tar.stdout.pipe(res);
+  tar.stderr.on('data', d => console.error(`[${logLabel}]:`, d.toString()));
+  tar.on('error', err => {
+    console.error(`[${logLabel} Spawn Error]:`, err);
+    if (!res.headersSent) {
+      res.status(500).send('Gagal membuat arsip unduhan.');
+    } else {
+      res.end();
+    }
+  });
+
+  tar.stdin.write(files.join('\0'));
+  tar.stdin.end();
+}
+
 export const fileManagerController = {
   /**
    * GET /admin/files
@@ -618,12 +648,7 @@ export const fileManagerController = {
       const prefix = activeTab === 'all' ? 'semua-berkas' : `berkas-${activeTab}`;
       const archiveName = `simpeg-${prefix}-${dateStr}.tar.gz`;
 
-      res.setHeader('Content-Type', 'application/gzip');
-      res.setHeader('Content-Disposition', `attachment; filename="${archiveName}"`);
-
-      const tar = spawn('tar', ['-czf', '-', '-C', uploadsDir, ...targetFiles]);
-      tar.stdout.pipe(res);
-      tar.stderr.on('data', d => console.error('[Tar Download All Error]:', d.toString()));
+      streamTarArchive(res, uploadsDir, targetFiles, archiveName, 'Tar Download All Error');
     } catch (error) {
       console.error('[FileManager] Download all error:', error);
       res.status(500).send('Gagal membuat arsip unduhan.');
@@ -665,12 +690,7 @@ export const fileManagerController = {
       const prefix = activeTab === 'all' ? 'berkas' : `berkas-${activeTab}`;
       const archiveName = `simpeg-${prefix}-${tahun}-${bulan < 10 ? '0' + bulan : bulan}.tar.gz`;
 
-      res.setHeader('Content-Type', 'application/gzip');
-      res.setHeader('Content-Disposition', `attachment; filename="${archiveName}"`);
-
-      const tar = spawn('tar', ['-czf', '-', '-C', uploadsDir, ...matchedFiles]);
-      tar.stdout.pipe(res);
-      tar.stderr.on('data', d => console.error('[Tar Download Month Error]:', d.toString()));
+      streamTarArchive(res, uploadsDir, matchedFiles, archiveName, 'Tar Download Month Error');
     } catch (error) {
       console.error('[FileManager] Download by month error:', error);
       res.status(500).send('Gagal mengunduh berkas periode pengajuan.');
@@ -713,12 +733,7 @@ export const fileManagerController = {
       const dateStr = new Date().toISOString().slice(0, 10);
       const archiveName = `simpeg-berkas-terpilih-${dateStr}.tar.gz`;
 
-      res.setHeader('Content-Type', 'application/gzip');
-      res.setHeader('Content-Disposition', `attachment; filename="${archiveName}"`);
-
-      const tar = spawn('tar', ['-czf', '-', '-C', uploadsDir, ...validFiles]);
-      tar.stdout.pipe(res);
-      tar.stderr.on('data', d => console.error('[Tar Download Selected Error]:', d.toString()));
+      streamTarArchive(res, uploadsDir, validFiles, archiveName, 'Tar Download Selected Error');
     } catch (error) {
       console.error('[FileManager] Download selected error:', error);
       res.status(500).send('Gagal mengunduh berkas terpilih.');
