@@ -1140,7 +1140,7 @@
                                    class="cell-input" 
                                    :class="{
                                      'pointer-events-none': !isTouchDevice && editingCellId !== `${row.id}:${col.id}`,
-                                     'cell-input-nip font-mono tabular-nums tracking-wider text-slate-800': col.type === 'nip' || (col.name || '').toLowerCase().includes('nip') || (col.id || '').toLowerCase().includes('nip'),
+                                     'cell-input-nip font-mono tabular-nums tracking-wider text-slate-800': col.type === 'nip' || (col.name || '').toLowerCase().includes('nip') || (col.id || '').toLowerCase().includes('nip') || /^\s*\d[\d\s.,-]*$/.test(String(row.data[col.id] || '')),
                                      'cell-readonly': !canEditCell(row, col), 
                                      'cursor-pointer hover:bg-amber-50/40': !isClosed && !canEditCell(row, col) && hasCredentialLock && !isRowUnlocked(row)
                                    }"
