@@ -44,6 +44,43 @@
     .feat-switch input:checked + .feat-slider::before {
       transform: translateX(16px);
     }
+    .pusat-layout {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      align-items: flex-start;
+      width: 100%;
+    }
+    .pusat-aside {
+      width: 100%;
+    }
+    .pusat-panel {
+      width: 100%;
+      min-width: 0;
+    }
+    .pusat-feat-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+    @media (min-width: 768px) {
+      .pusat-feat-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (min-width: 1024px) {
+      .pusat-layout {
+        flex-direction: row;
+      }
+      .pusat-aside {
+        width: 260px;
+        flex: 0 0 260px;
+      }
+      .pusat-panel {
+        flex: 1 1 0%;
+        width: auto;
+      }
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 antialiased min-h-screen">
@@ -80,9 +117,9 @@
       </div>
     <% } %>
 
-    <div class="flex flex-col lg:flex-row gap-5 items-start w-full">
+    <div class="pusat-layout">
       <!-- Sidebar Pemilih Target Kecamatan -->
-      <aside class="w-full lg:w-64 shrink-0 bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <aside class="pusat-aside bg-white rounded-xl border border-slate-200 overflow-hidden">
         <div class="p-3 border-b border-slate-100">
           <input type="text" placeholder="Filter kecamatan..."
                  oninput="const q = this.value.toLowerCase(); document.querySelectorAll('.kec-nav-item').forEach(el => { el.style.display = el.dataset.name.includes(q) ? '' : 'none'; });"
@@ -111,7 +148,7 @@
       </aside>
 
       <!-- Panel Pengaturan Fitur -->
-      <section class="flex-1 min-w-0 w-full bg-white rounded-xl border border-slate-200">
+      <section class="pusat-panel bg-white rounded-xl border border-slate-200">
         <form action="/pusat/fitur/<%= isAllMode ? 'all' : selectedKec.slug %>"
               method="POST"
               id="featureForm"
@@ -136,7 +173,7 @@
             </div>
           </div>
 
-          <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="p-5 pusat-feat-grid">
             <!-- Group 1: Menu Publik -->
             <div class="space-y-2.5">
               <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-1">Menu Publik</h2>
