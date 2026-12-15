@@ -101,21 +101,27 @@ export const pusatController = {
       delete (req as any).session.pusatToast;
     }
 
-    const kecStats = await Promise.all(
-      KECAMATAN_LIST.map(async (kec) => {
-        try {
-          const db = getPrismaForTenant(kec.slug);
-          const [units, employees, admins] = await Promise.all([
-            db.unit.count(),
-            db.employee.count({ where: { aktif: true } }),
-            db.adminUser.count(),
-          ]);
-          return { ...kec, units, employees, admins, ready: true };
-        } catch {
-          return { ...kec, units: 0, employees: 0, admins: 0, ready: false };
-        }
-      })
-    );
+    const kecStats = [];
+    const BATCH_SIZE = 4;
+    for (let i = 0; i < KECAMATAN_LIST.length; i += BATCH_SIZE) {
+      const batch = KECAMATAN_LIST.slice(i, i + BATCH_SIZE);
+      const batchResults = await Promise.all(
+        batch.map(async (kec) => {
+          try {
+            const db = getPrismaForTenant(kec.slug);
+            const [units, employees, admins] = await Promise.all([
+              db.unit.count(),
+              db.employee.count({ where: { aktif: true } }),
+              db.adminUser.count(),
+            ]);
+            return { ...kec, units, employees, admins, ready: true };
+          } catch {
+            return { ...kec, units: 0, employees: 0, admins: 0, ready: false };
+          }
+        })
+      );
+      kecStats.push(...batchResults);
+    }
 
     res.render('pusat/dashboard', {
       title: 'Dashboard Superadmin Pusat - 23 Kecamatan',
