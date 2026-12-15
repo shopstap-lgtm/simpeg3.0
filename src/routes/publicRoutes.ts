@@ -55,7 +55,7 @@ const sheetCellUpload = withTenantMulter(multer({
     }
   }),
   limits: { fileSize: 50 * 1024 * 1024 }
-});
+}));
 
 // Public Menus
 router.get('/ping', (req, res) => {
