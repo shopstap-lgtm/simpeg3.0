@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'async_hooks';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { Request } from 'express';
+import { Request, RequestHandler } from 'express';
 import { KecamatanInfo, getKecamatanBySlug } from '../config/kecamatan';
 
 export const TENANT_COOKIE_NAME = 'simpeg_tenant';
@@ -13,24 +13,61 @@ export function runWithTenant<T>(tenant: KecamatanInfo, fn: () => T): T {
   return tenantStorage.run(tenant, fn);
 }
 
-export function getCurrentTenant(): KecamatanInfo | null {
-  return tenantStorage.getStore() || null;
+export function setRequestTenant(req: Request, tenant: KecamatanInfo): void {
+  (req as any).__tenant = tenant;
 }
 
-export function getCurrentTenantSlug(): string {
-  return getCurrentTenant()?.slug || 'default';
+export function getRequestTenant(req?: Request): KecamatanInfo | null {
+  return ((req as any)?.__tenant as KecamatanInfo) || null;
 }
 
-export function getKecamatanName(): string {
-  return getCurrentTenant()?.nama || 'Kab. Bekasi';
+export function getCurrentTenant(req?: Request): KecamatanInfo | null {
+  return tenantStorage.getStore() || getRequestTenant(req) || null;
+}
+
+export function getCurrentTenantSlug(req?: Request): string {
+  return getCurrentTenant(req)?.slug || 'default';
+}
+
+export function getKecamatanName(req?: Request): string {
+  return getCurrentTenant(req)?.nama || 'Kab. Bekasi';
+}
+
+/**
+ * Wraps an Express middleware (such as Multer) so AsyncLocalStorage tenant
+ * context is preserved after stream/callback parsing finishes.
+ */
+export function preserveTenant(mw: RequestHandler): RequestHandler {
+  return (req, res, next) => {
+    const tenant = getCurrentTenant(req);
+    return mw(req, res, (err?: any) => {
+      if (tenant) {
+        return runWithTenant(tenant, () => next(err));
+      }
+      return next(err);
+    });
+  };
+}
+
+/**
+ * Wraps a Multer instance's .single(), .array(), .fields(), .any() methods
+ * so every upload route preserves the active tenant AsyncLocalStorage context.
+ */
+export function withTenantMulter<T extends { single: any; array: any; fields: any; any: any }>(m: T): T {
+  return {
+    single: (...args: any[]) => preserveTenant(m.single(...args)),
+    array: (...args: any[]) => preserveTenant(m.array(...args)),
+    fields: (...args: any[]) => preserveTenant(m.fields(...args)),
+    any: (...args: any[]) => preserveTenant(m.any(...args)),
+  } as T;
 }
 
 /**
  * Resolves the isolated upload directory for the active kecamatan.
  * Configurable via TENANT_STORAGE_ROOT (e.g., an external USB/SD drive).
  */
-export function getTenantUploadsDir(subDir?: string): string {
-  const slug = getCurrentTenantSlug();
+export function getTenantUploadsDir(subDir?: string, req?: Request): string {
+  const slug = getCurrentTenantSlug(req);
   const storageRoot =
     process.env.TENANT_STORAGE_ROOT ||
     path.resolve(process.cwd(), 'storage', 'tenants');

@@ -15,23 +15,23 @@ import { liveChatController } from '../controllers/liveChatController';
 import { checkMaintenance } from '../middleware/maintenanceMiddleware';
 import { requireFeature } from '../middleware/featureMiddleware';
 import { presenceService } from '../services/presenceService';
-import { getTenantUploadsDir } from '../lib/tenantContext';
+import { getTenantUploadsDir, withTenantMulter } from '../lib/tenantContext';
 
 const router = Router();
 
-const getUploadDir = () => getTenantUploadsDir();
+const getUploadDir = (req?: any) => getTenantUploadsDir(undefined, req);
 
 // Configure multer for memory storage (Max 1MB per berkas)
-const upload = multer({
+const upload = withTenantMulter(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 1 * 1024 * 1024 } // 1MB
-});
+}));
 
 // Configure multer for form file uploads (disk storage, up to 10MB)
-const formDiskUpload = multer({
+const formDiskUpload = withTenantMulter(multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
-      cb(null, getUploadDir());
+      cb(null, getUploadDir(req));
     },
     filename: (req, file, cb) => {
       const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
@@ -39,13 +39,13 @@ const formDiskUpload = multer({
     }
   }),
   limits: { fileSize: 10 * 1024 * 1024 }
-});
+}));
 
 // Configure multer for sheet cell file uploads (disk storage, up to 50MB ceiling)
-const sheetCellUpload = multer({
+const sheetCellUpload = withTenantMulter(multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
-      cb(null, getUploadDir());
+      cb(null, getUploadDir(req));
     },
     filename: (req, file, cb) => {
       const ext = path.extname(file.originalname).toLowerCase();

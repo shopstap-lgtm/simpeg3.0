@@ -21,15 +21,15 @@ import { cutiAdminController } from '../controllers/admin/cutiAdminController';
 import { liveChatController } from '../controllers/liveChatController';
 import { requireAdmin, requireSuperAdmin, requireSuperAdminOrDinas, requireNonDinas, requireMenuAccess } from '../middleware/requireAdmin';
 import { presenceService } from '../services/presenceService';
-import { getTenantUploadsDir } from '../lib/tenantContext';
+import { getTenantUploadsDir, withTenantMulter } from '../lib/tenantContext';
 
 const router = Router();
 
-const getUploadDir = () => getTenantUploadsDir();
+const getUploadDir = (req?: any) => getTenantUploadsDir(undefined, req);
 
 const diskStorage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, getUploadDir());
+    cb(null, getUploadDir(req));
   },
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
@@ -37,22 +37,22 @@ const diskStorage = multer.diskStorage({
   }
 });
 
-const diskUpload = multer({
+const diskUpload = withTenantMulter(multer({
   storage: diskStorage,
   limits: { fileSize: 1 * 1024 * 1024 } // 1MB
-});
+}));
 
-const ncrDiskUpload = multer({
+const ncrDiskUpload = withTenantMulter(multer({
   storage: diskStorage,
   limits: { fileSize: 250 * 1024 * 1024 } // 250MB for master 1-Kabupaten PDF
-});
+}));
 
-const memoryUpload = multer({
+const memoryUpload = withTenantMulter(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 1 * 1024 * 1024 } // 1MB
-});
+}));
 
-const smartSheetExcelUpload = multer({
+const smartSheetExcelUpload = withTenantMulter(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 20 * 1024 * 1024 }, // 20MB for Excel / CSV table replacement
   fileFilter: (req, file, cb) => {
@@ -63,13 +63,13 @@ const smartSheetExcelUpload = multer({
       cb(new Error('Format file harus .xlsx, .xls, atau .csv'));
     }
   }
-});
+}));
 
 // Sheet cell file upload (up to 50MB ceiling)
-const sheetCellUpload = multer({
+const sheetCellUpload = withTenantMulter(multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
-      cb(null, getUploadDir());
+      cb(null, getUploadDir(req));
     },
     filename: (req, file, cb) => {
       const ext = path.extname(file.originalname).toLowerCase();
@@ -79,13 +79,13 @@ const sheetCellUpload = multer({
     }
   }),
   limits: { fileSize: 50 * 1024 * 1024 }
-});
+}));
 
 // Surat Cuti file upload (PDF/gambar up to 15MB)
-const cutiUpload = multer({
+const cutiUpload = withTenantMulter(multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
-      cb(null, getUploadDir());
+      cb(null, getUploadDir(req));
     },
     filename: (req, file, cb) => {
       const ext = path.extname(file.originalname).toLowerCase();
@@ -95,7 +95,7 @@ const cutiUpload = multer({
     }
   }),
   limits: { fileSize: 15 * 1024 * 1024 }
-});
+}));
 
 // 1. Public Admin Auth Routes
 router.get('/login', authController.showLogin);

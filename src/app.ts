@@ -17,6 +17,7 @@ import {
   isCentralHost,
   resolveTenantFromRequest,
   runWithTenant,
+  setRequestTenant,
 } from './lib/tenantContext';
 
 dotenv.config();
@@ -143,6 +144,7 @@ export function createApp(): Express {
       return res.redirect(`/pilih-kecamatan?next=${encodeURIComponent(nextTarget)}`);
     }
 
+    setRequestTenant(req, tenant);
     res.locals.currentKecamatan = tenant;
     res.locals.kecamatanNama = tenant.nama;
     res.locals.kecamatanSlug = tenant.slug;
