@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import * as XLSX from 'xlsx';
 import prisma from '../lib/prisma';
+import { getCurrentTenantSlug, getKecamatanName } from '../lib/tenantContext';
 import { holidayService } from '../services/holidayService';
 import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
 import { invalidateDashboardStatsCache } from '../services/statsService';
@@ -453,7 +454,7 @@ export const absensiController = {
       ];
 
       res.render('absensi', {
-        title: 'Rekap Absensi Pegawai - SIMPEG Korwil Cibitung',
+        title: `Rekap Absensi Pegawai - SIMPEG Korwil ${getKecamatanName()}`,
         page: 'absensi',
         user: sessionUser,
         recap,
@@ -513,7 +514,7 @@ export const absensiController = {
     } catch (error: any) {
       console.error('Error in absensiController.show:', error);
       res.status(500).render('partials/404', {
-        title: 'Terjadi Kesalahan - SIMPEG Korwil Cibitung',
+        title: `Terjadi Kesalahan - SIMPEG Korwil ${getKecamatanName()}`,
         page: '500',
         user: (req as any).session?.user || null
       });
@@ -1274,7 +1275,8 @@ export const absensiController = {
       XLSX.utils.book_append_sheet(wb, ws, `Rekap Absensi ${bulanLabel}`);
 
       const buffer = XLSX.write(wb, { bookType: 'xlsx', type: 'buffer' });
-      const filename = `Rekap_Absensi_Korwil_Cibitung_${bulanLabel}_${tahun}.xlsx`;
+      const kecSlugSafe = getCurrentTenantSlug().replace(/-/g, '_');
+      const filename = `Rekap_Absensi_Korwil_${kecSlugSafe}_${bulanLabel}_${tahun}.xlsx`;
 
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -1451,7 +1453,7 @@ export const absensiController = {
 <div class="header">
   <img src="/img/logo-emblem.png" alt="Logo">
   <h2>Pemerintah Kabupaten Bekasi &bull; Dinas Pendidikan</h2>
-  <h1>Koordinator Wilayah Bidang Pendidikan Kecamatan Cibitung</h1>
+  <h1>Koordinator Wilayah Bidang Pendidikan Kecamatan ${getKecamatanName()}</h1>
   <p>Sistem Informasi Manajemen Presensi & Kinerja Pegawai (SIMPEG) &bull; Dokumen Rekapitulasi Presensi</p>
 </div>
 
@@ -1587,8 +1589,8 @@ export const absensiController = {
 
 <div class="footer-signatures">
   <div class="sig-block">
-    <p>Cibitung, ${new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-    <p style="margin-top: 2px;">Koordinator Wilayah Bidang Pendidikan<br>Kecamatan Cibitung</p>
+    <p>${getKecamatanName()}, ${new Date().toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+    <p style="margin-top: 2px;">Koordinator Wilayah Bidang Pendidikan<br>Kecamatan ${getKecamatanName()}</p>
     <div class="sig-space"></div>
     <p style="font-weight: bold; text-decoration: underline;">( ..................................................... )</p>
     <p style="font-size: 8.5px; color: #64748b; margin-top: 1px;">NIP. .................................................</p>

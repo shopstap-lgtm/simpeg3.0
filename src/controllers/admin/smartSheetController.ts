@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { prisma } from '../../lib/prisma';
-import { getTenantUploadsDir } from '../../lib/tenantContext';
+import { getKecamatanName, getTenantUploadsDir } from '../../lib/tenantContext';
 import { updateSheetSocketStatus, broadcastFullSheetSync } from '../../sockets/smartSheetSocket';
 import { isGenuinePdfMulterFile } from '../../utils/fileValidation';
 
@@ -570,7 +570,7 @@ export const smartSheetController = {
       });
       const user = (req as any).session?.user;
       res.render('admin/smart-sheets/index', {
-        title: 'Smart Sheets - SIMPEG Cibitung',
+        title: `Smart Sheets - SIMPEG ${getKecamatanName()}`,
         page: 'admin-smart-sheets',
         user,
         isSuperAdmin: user?.role === 'SUPER_ADMIN',

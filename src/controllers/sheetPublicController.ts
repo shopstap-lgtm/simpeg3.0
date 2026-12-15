@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import path from 'path';
 import fs from 'fs';
 import prisma from '../lib/prisma';
+import { getKecamatanName } from '../lib/tenantContext';
 
 function generateRenamedFilename(
   originalFilename: string,
@@ -142,7 +143,7 @@ export const sheetPublicController = {
       }
 
       res.render('sheets/view', {
-        title: `${sheet.title} - SIMPEG Cibitung`,
+        title: `${sheet.title} - SIMPEG ${getKecamatanName()}`,
         sheet,
         columns: publicCols,
         rows: sanitizedRows,

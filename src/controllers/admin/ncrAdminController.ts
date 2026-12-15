@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import prisma from '../../lib/prisma';
-import { getTenantUploadsDir } from '../../lib/tenantContext';
+import { getKecamatanName, getTenantUploadsDir } from '../../lib/tenantContext';
 import { ncrPdfService } from '../../services/ncrPdfService';
 
 const MONTH_NAMES = [
@@ -60,7 +60,7 @@ export const ncrAdminController = {
       }));
 
       res.render('admin/ncr-gaji', {
-        title: 'Kelola NCR Gaji Pegawai - SIMPEG Korwil Cibitung',
+        title: `Kelola NCR Gaji Pegawai - SIMPEG Korwil ${getKecamatanName()}`,
         page: 'admin-ncr',
         periods: formattedPeriods,
         totalPeriods,
@@ -157,7 +157,7 @@ export const ncrAdminController = {
       const namaBulan = MONTH_NAMES[bulanNum] || `Bulan ${bulanNum}`;
       (req as any).session.toast = {
         type: 'success',
-        message: `Berhasil memproses NCR Gaji ${namaBulan} ${tahunNum}! Menyimpan ${result.totalFilteredPages} halaman sekolah Cibitung dari total ${result.totalOriginalPages} halaman (${result.discardedPagesCount} halaman kecamatan lain dibuang). Terindeks ${result.totalEmployeesMatched} pegawai dari ${uploadedFiles.length} berkas PDF.`
+        message: `Berhasil memproses NCR Gaji ${namaBulan} ${tahunNum}! Menyimpan ${result.totalFilteredPages} halaman sekolah ${getKecamatanName()} dari total ${result.totalOriginalPages} halaman (${result.discardedPagesCount} halaman kecamatan lain dibuang). Terindeks ${result.totalEmployeesMatched} pegawai dari ${uploadedFiles.length} berkas PDF.`
       };
 
       res.redirect('/admin/ncr-gaji');

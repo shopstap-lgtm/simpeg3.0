@@ -20,7 +20,7 @@
       maintenanceEkinerja: <%= (typeof cms.maintenanceEkinerja !== 'undefined' && cms.maintenanceEkinerja) ? 'true' : 'false' %>,
       maintenanceKlarifikasi: <%= (typeof cms.maintenanceKlarifikasi !== 'undefined' && cms.maintenanceKlarifikasi) ? 'true' : 'false' %>,
       maintenanceTitle: <%- JSON.stringify((typeof cms.maintenanceTitle !== 'undefined' && cms.maintenanceTitle) ? cms.maintenanceTitle : 'Sedang Dalam Pemeliharaan') %>,
-      maintenanceMessage: <%- JSON.stringify((typeof cms.maintenanceMessage !== 'undefined' && cms.maintenanceMessage) ? cms.maintenanceMessage : 'Halaman ini sedang dalam proses pemeliharaan dan pembaruan data berkala oleh tim admin Korwil Cibitung. Mohon kembali beberapa saat lagi.') %>,
+      maintenanceMessage: <%- JSON.stringify((typeof cms.maintenanceMessage !== 'undefined' && cms.maintenanceMessage) ? cms.maintenanceMessage : `Halaman ini sedang dalam proses pemeliharaan dan pembaruan data berkala oleh tim admin Korwil ${typeof kecamatanNama !== 'undefined' ? kecamatanNama : ''}. Mohon kembali beberapa saat lagi.`) %>,
 
       // Kebijakan Buka / Tutup Klarifikasi Absensi (Pra-Rekap, NL & PC) — Per-Bulan
       allKlarifikasiPolicies: <%- JSON.stringify((() => {

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
+import { getKecamatanName } from '../lib/tenantContext';
 import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
 import { convertMulterFileToPdf } from '../utils/pdfConverter';
 const buildEkinerjaRedirectUrl = (req: Request, fallbackBulan?: number, fallbackTahun?: number) => {
@@ -216,7 +217,7 @@ export const ekinerjaController = {
       };
 
       res.render('ekinerja', {
-        title: 'Laporan E-Kinerja Pegawai - Korwil Cibitung',
+        title: `Laporan E-Kinerja Pegawai - Korwil ${getKecamatanName()}`,
         page: 'ekinerja',
         list,
         stats,

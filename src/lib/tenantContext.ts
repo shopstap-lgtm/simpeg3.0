@@ -21,6 +21,10 @@ export function getCurrentTenantSlug(): string {
   return getCurrentTenant()?.slug || 'default';
 }
 
+export function getKecamatanName(): string {
+  return getCurrentTenant()?.nama || 'Kab. Bekasi';
+}
+
 /**
  * Resolves the isolated upload directory for the active kecamatan.
  * Configurable via TENANT_STORAGE_ROOT (e.g., an external USB/SD drive).

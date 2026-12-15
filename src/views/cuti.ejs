@@ -113,7 +113,7 @@
         <span>Rekap Cuti Pegawai</span>
       </h1>
       <p class="text-xs text-slate-500 mt-0.5">
-        Rekapitulasi berkas dan pengajuan cuti pegawai se-Korwil Cibitung
+        Rekapitulasi berkas dan pengajuan cuti pegawai se-Korwil <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : '' %>
       </p>
     </div>
     <% if (isAdmin) { %>
@@ -177,7 +177,7 @@
       <div>
         <h3 class="text-base font-bold text-rose-900">Data Pegawai Tidak Ditemukan</h3>
         <p class="text-xs sm:text-sm text-rose-700 max-w-md mx-auto mt-1">
-          NIP <strong class="font-mono text-rose-900"><%= nipQuery %></strong> tidak terdaftar sebagai pegawai aktif di lingkungan Korwil Cibitung. Silakan pastikan digit NIP sudah benar atau hubungi admin sekolah/unit kerja Anda.
+          NIP <strong class="font-mono text-rose-900"><%= nipQuery %></strong> tidak terdaftar sebagai pegawai aktif di lingkungan Korwil <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : '' %>. Silakan pastikan digit NIP sudah benar atau hubungi admin sekolah/unit kerja Anda.
         </p>
       </div>
       <div class="pt-2">

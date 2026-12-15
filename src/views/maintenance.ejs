@@ -40,7 +40,7 @@
           <div class="space-y-1">
             <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Pemberitahuan Resmi Administrator</h3>
             <p class="text-sm text-slate-700 leading-relaxed font-medium">
-              <%= typeof maintenanceMessage !== 'undefined' && maintenanceMessage ? maintenanceMessage : 'Halaman ini sedang ditutup sementara untuk proses pemeliharaan dan audit data oleh tim pengelola Korwil Cibitung. Mohon untuk kembali beberapa saat lagi.' %>
+              <%= typeof maintenanceMessage !== 'undefined' && maintenanceMessage ? maintenanceMessage : `Halaman ini sedang ditutup sementara untuk proses pemeliharaan dan audit data oleh tim pengelola Korwil ${typeof kecamatanNama !== 'undefined' ? kecamatanNama : ''}. Mohon untuk kembali beberapa saat lagi.` %>
             </p>
           </div>
         </div>
@@ -48,7 +48,7 @@
         <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <div class="flex items-center gap-2">
             <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
-            <span>SIMPEG Korwil Cibitung 3.0</span>
+            <span>SIMPEG Korwil <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Kab. Bekasi' %> 3.0</span>
           </div>
           <span class="text-[11px] text-slate-400">Data Anda tetap aman tersimpan</span>
         </div>
@@ -74,7 +74,7 @@
 
   <!-- Footer -->
   <footer class="w-full border-t border-slate-200/80 bg-white py-4 text-center text-xs text-slate-400">
-    <p>&copy; <%= new Date().getFullYear() %> Korwil Bidik Kecamatan Cibitung. Sistem Informasi Manajemen Pegawai.</p>
+    <p>&copy; <%= new Date().getFullYear() %> Korwil Bidik Kecamatan <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Kab. Bekasi' %>. Sistem Informasi Manajemen Pegawai.</p>
   </footer>
 
 </main>

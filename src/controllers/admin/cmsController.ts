@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../../lib/prisma';
+import { getKecamatanName } from '../../lib/tenantContext';
 import { invalidateCmsCache } from '../../services/cacheService';
 
 export const cmsController = {
@@ -12,7 +13,7 @@ export const cmsController = {
           id: 'cms-main',
           heroBadge: 'Portal Resmi Korwil',
           heroTitle: 'Sistem Informasi Manajemen Pegawai',
-          heroSubtitle: 'Wilayah Pendidikan Kecamatan Cibitung - Transparan, Akuntabel, dan Terintegrasi',
+          heroSubtitle: `Wilayah Pendidikan Kecamatan ${getKecamatanName()} - Transparan, Akuntabel, dan Terintegrasi`,
           pengumumanText: 'Batas akhir pengunggahan dokumen laporan E-Kinerja dan Klarifikasi Presensi untuk periode bulan berjalan adalah setiap tanggal 25 pukul 23:59 WIB.',
           selectedMonth: 7,
           selectedMonthEkinerja: 7,
@@ -85,7 +86,7 @@ export const cmsController = {
           id: 'cms-main',
           heroBadge: heroBadge || 'Portal Resmi Korwil',
           heroTitle: heroTitle || 'Sistem Informasi Manajemen Pegawai',
-          heroSubtitle: heroSubtitle || 'Wilayah Pendidikan Kecamatan Cibitung',
+          heroSubtitle: heroSubtitle || `Wilayah Pendidikan Kecamatan ${getKecamatanName()}`,
           pengumumanText: pengumumanText || '',
           selectedMonth: parseInt(selectedMonth) || 7,
           selectedMonthEkinerja: parseInt(selectedMonthEkinerja) || 7,
@@ -154,7 +155,7 @@ export const cmsController = {
           maintenanceEkinerja: isEkinerja,
           maintenanceKlarifikasi: isKlarifikasi,
           maintenanceTitle: maintenanceTitle || 'Sedang Dalam Pemeliharaan',
-          maintenanceMessage: maintenanceMessage || 'Halaman ini sedang dalam proses pemeliharaan dan pembaruan data berkala oleh tim admin Korwil Cibitung. Mohon kembali beberapa saat lagi.'
+          maintenanceMessage: maintenanceMessage || `Halaman ini sedang dalam proses pemeliharaan dan pembaruan data berkala oleh tim admin Korwil ${getKecamatanName()}. Mohon kembali beberapa saat lagi.`
         }
       });
       invalidateCmsCache();

@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import path from 'path';
 import fs from 'fs';
 import prisma from '../../lib/prisma';
+import { getKecamatanName } from '../../lib/tenantContext';
 
 // Helper to generate URL-friendly slug
 const generateSlug = (text: string) => {
@@ -71,7 +72,7 @@ export const sheetAdminController = {
       }
 
       res.render('admin/sheets/index', {
-        title: 'Kelola Spreadsheet Dinamis - SIMPEG Cibitung',
+        title: `Kelola Spreadsheet Dinamis - SIMPEG ${getKecamatanName()}`,
         page: 'admin-sheets',
         user: (req as any).session?.user,
         sheets,
@@ -87,7 +88,7 @@ export const sheetAdminController = {
   renderCreate: async (req: Request, res: Response) => {
     try {
       res.render('admin/sheets/builder', {
-        title: 'Buat Spreadsheet Baru - SIMPEG Cibitung',
+        title: `Buat Spreadsheet Baru - SIMPEG ${getKecamatanName()}`,
         page: 'admin-sheets',
         user: (req as any).session?.user,
         sheet: null,
@@ -273,7 +274,7 @@ export const sheetAdminController = {
       }
 
       res.render('admin/sheets/builder', {
-        title: `Edit: ${sheet.title} - SIMPEG Cibitung`,
+        title: `Edit: ${sheet.title} - SIMPEG ${getKecamatanName()}`,
         page: 'admin-sheets',
         user: (req as any).session?.user,
         sheet,
@@ -397,7 +398,7 @@ export const sheetAdminController = {
       const fillPercentage = totalRows > 0 ? Math.round((filledRowsCount / totalRows) * 100) : 0;
 
       res.render('admin/sheets/manage', {
-        title: `Kelola Sheet: ${sheet.title} - SIMPEG Cibitung`,
+        title: `Kelola Sheet: ${sheet.title} - SIMPEG ${getKecamatanName()}`,
         page: 'admin-sheets',
         user: (req as any).session?.user,
         sheet,

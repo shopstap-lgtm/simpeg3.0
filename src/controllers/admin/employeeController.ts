@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { generateEmployeeExcelTemplate, importEmployeesFromExcel } from '../../services/employeeImportService';
 import prisma from '../../lib/prisma';
+import { getCurrentTenantSlug } from '../../lib/tenantContext';
 
 export const employeeController = {
   // Download clean Excel template with sample data
@@ -9,7 +10,8 @@ export const employeeController = {
       const buffer = generateEmployeeExcelTemplate();
 
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      res.setHeader('Content-Disposition', 'attachment; filename="Template_Import_Pegawai_SIMPEG_Cibitung.xlsx"');
+      const kecSlugSafe = getCurrentTenantSlug().replace(/-/g, '_');
+      res.setHeader('Content-Disposition', `attachment; filename="Template_Import_Pegawai_SIMPEG_${kecSlugSafe}.xlsx"`);
       res.send(buffer);
     } catch (error) {
       console.error('Error generating employee template:', error);

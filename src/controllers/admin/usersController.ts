@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import prisma from '../../lib/prisma';
+import { getKecamatanName } from '../../lib/tenantContext';
 import { 
   ADMIN_MENU_CONFIG, 
   ALL_ADMIN_ROLES, 
@@ -36,7 +37,7 @@ export const usersController = {
       }
 
       res.render('admin/users', {
-        title: 'Kelola Akun Admin & Master Pegawai - SIMPEG Korwil Cibitung',
+        title: `Kelola Akun Admin & Master Pegawai - SIMPEG Korwil ${getKecamatanName()}`,
         page: 'admin-users',
         admins: formatted,
         totalEmployees,

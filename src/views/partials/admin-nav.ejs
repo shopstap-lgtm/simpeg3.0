@@ -78,7 +78,7 @@
           <img src="/img/logo-emblem.png?v=4" alt="Logo" class="w-9 h-9 object-contain shrink-0">
           <div>
             <h2 class="font-extrabold text-sm text-white tracking-tight">ADMIN PORTAL</h2>
-            <p class="text-[11px] text-slate-400">SIMPEG Korwil Cibitung</p>
+            <p class="text-[11px] text-slate-400">SIMPEG Korwil <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Kab. Bekasi' %></p>
           </div>
         </div>
         <button @click="mobileSidebarOpen = false" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">
@@ -259,7 +259,7 @@
           <img src="/img/logo-emblem.png?v=4" alt="Logo" class="w-9 h-9 object-contain shrink-0 group-hover:scale-105 transition-transform">
           <div class="flex flex-col min-w-0 whitespace-nowrap overflow-hidden pl-1.5">
             <span class="font-extrabold text-sm tracking-tight text-white truncate">ADMIN PORTAL</span>
-            <span class="text-[10px] text-slate-400 truncate mt-0.5 font-medium">SIMPEG Korwil Cibitung</span>
+            <span class="text-[10px] text-slate-400 truncate mt-0.5 font-medium">SIMPEG Korwil <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Kab. Bekasi' %></span>
           </div>
         </a>
 
@@ -877,7 +877,7 @@
                style="display: none;">
             <div class="px-4 py-2 border-b border-slate-100">
               <p class="text-xs font-bold text-slate-900 truncate"><%= (typeof user !== 'undefined' && user?.namaLengkap) ? user.namaLengkap : 'Admin' %></p>
-              <p class="text-[11px] text-slate-400 truncate"><%= (typeof user !== 'undefined' && user?.email) ? user.email : 'admin@cibitung.go.id' %></p>
+              <p class="text-[11px] text-slate-400 truncate"><%= (typeof user !== 'undefined' && user?.email) ? user.email : `admin@${typeof kecamatanSlug !== 'undefined' ? kecamatanSlug : 'simpeg'}.local` %></p>
             </div>
             <a href="/" target="_blank" class="flex items-center gap-2 px-4 py-2 text-xs hover:bg-indigo-50 hover:text-indigo-600 transition-colors">
               <i data-lucide="globe" class="w-4 h-4 text-slate-400"></i>

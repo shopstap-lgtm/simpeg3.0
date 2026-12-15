@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { getDashboardStatsFromDB } from '../services/statsService';
 import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
+import { getKecamatanName } from '../lib/tenantContext';
 
 export const dashboardController = {
   show: async (req: Request, res: Response) => {
@@ -23,7 +24,7 @@ export const dashboardController = {
       ];
 
       res.render('dashboard', {
-        title: 'Dashboard Kepegawaian - Korwil Cibitung',
+        title: `Dashboard Kepegawaian - Korwil ${getKecamatanName()}`,
         page: 'dashboard',
         stats,
         units,
@@ -31,7 +32,7 @@ export const dashboardController = {
         cms: cms || {
           heroBadge: 'Portal Resmi Korwil',
           heroTitle: 'Sistem Informasi Manajemen Pegawai',
-          heroSubtitle: 'Wilayah Pendidikan Kecamatan Cibitung',
+          heroSubtitle: `Wilayah Pendidikan Kecamatan ${getKecamatanName()}`,
           pengumumanText: 'Batas akhir laporan e-kinerja tanggal 25 setiap bulannya.',
           selectedMonth: 7,
           selectedMonthEkinerja: 7,

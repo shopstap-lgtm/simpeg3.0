@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
+import { getKecamatanName } from '../lib/tenantContext';
 import { ncrPdfService } from '../services/ncrPdfService';
 
 const MONTH_NAMES = [
@@ -45,7 +46,7 @@ export const ncrPublicController = {
       const activePeriod = formattedPeriods[0] || null;
 
       res.render('ncr-gaji', {
-        title: 'Unduh NCR Gaji Pegawai - SIMPEG Korwil Cibitung',
+        title: `Unduh NCR Gaji Pegawai - SIMPEG Korwil ${getKecamatanName()}`,
         page: 'ncr-gaji',
         periods: formattedPeriods,
         activePeriod,
@@ -95,7 +96,7 @@ export const ncrPublicController = {
           return res.json({
             success: true,
             available: false,
-            message: `Berkas NCR Gaji untuk periode ${bName} ${tahun} belum diunggah oleh Admin Korwil Cibitung.`
+            message: `Berkas NCR Gaji untuk periode ${bName} ${tahun} belum diunggah oleh Admin Korwil ${getKecamatanName()}.`
           });
         }
       }
@@ -128,7 +129,7 @@ export const ncrPublicController = {
         return res.json({
           success: true,
           available: false,
-          message: `Data NCR Gaji untuk NIP ${nip} tidak ditemukan pada periode ini. Pastikan NIP yang dimasukkan benar dan Anda terdaftar di unit kerja wilayah Korwil Cibitung.`
+          message: `Data NCR Gaji untuk NIP ${nip} tidak ditemukan pada periode ini. Pastikan NIP yang dimasukkan benar dan Anda terdaftar di unit kerja wilayah Korwil ${getKecamatanName()}.`
         });
       }
 
@@ -143,7 +144,7 @@ export const ncrPublicController = {
           periodeJudul: pageRecord.ncrPeriod.judul,
           nama: pageRecord.nama,
           nip: pageRecord.nip,
-          unitNama: pageRecord.unitNama || pageRecord.employee?.unit?.namaUnit || 'Korwil Cibitung',
+          unitNama: pageRecord.unitNama || pageRecord.employee?.unit?.namaUnit || `Korwil ${getKecamatanName()}`,
           hasRecordedNpwp
         }
       });
@@ -181,7 +182,7 @@ export const ncrPublicController = {
           const bName = MONTH_NAMES[parseInt(bulan, 10)] || `Bulan ${bulan}`;
           return res.status(404).json({
             success: false,
-            message: `Berkas NCR Gaji periode ${bName} ${tahun} belum diunggah oleh Admin Korwil Cibitung.`
+            message: `Berkas NCR Gaji periode ${bName} ${tahun} belum diunggah oleh Admin Korwil ${getKecamatanName()}.`
           });
         }
       }

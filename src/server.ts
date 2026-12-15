@@ -37,7 +37,7 @@ if (process.env.NODE_ENV !== 'test') {
   const startServer = (port: number) => {
     server.listen(port, () => {
       console.log(`=====================================================`);
-      console.log(`🚀 SIMPEG Korwil Cibitung 2.0 Backend Berjalan`);
+      console.log(`🚀 SIMPEG Multi-Kecamatan 2.0 Backend Berjalan`);
       console.log(`📍 URL: http://localhost:${port}`);
       console.log(`📊 Mode: Database Asli (SQLite / Prisma ORM)`);
       console.log(`⚡ WebSocket: Smart Sheet Realtime Aktif`);

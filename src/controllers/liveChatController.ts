@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
+import { getKecamatanName } from '../lib/tenantContext';
 import { invalidateAdminSidebarCache } from '../middleware/requireAdmin';
 import { emitCsMessage, emitCsMessageDeleted, emitCsThreadDeleted, emitGlobalDelete, emitGlobalMessage } from '../sockets/liveChatSocket';
 
@@ -263,7 +264,7 @@ export const liveChatController = {
             roomType: 'GLOBAL',
             senderType: 'ADMIN',
             senderName,
-            senderUnit: 'Admin Korwil Cibitung',
+            senderUnit: `Admin Korwil ${getKecamatanName()}`,
             message: text
           }
         });
@@ -306,7 +307,7 @@ export const liveChatController = {
           threadId: thread.id,
           senderType: 'ADMIN',
           senderName,
-          senderUnit: 'Admin Korwil Cibitung',
+          senderUnit: `Admin Korwil ${getKecamatanName()}`,
           message: text
         }
       });

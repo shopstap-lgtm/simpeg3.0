@@ -70,7 +70,7 @@
   <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
     <div>
       <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Unit Kerja / Sekolah</h1>
-      <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Kelola daftar sekolah negeri dan swasta beserta informasi kepala sekolah & operator di Korwil Cibitung</p>
+      <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Kelola daftar sekolah negeri dan swasta beserta informasi kepala sekolah & operator di Korwil <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : '' %></p>
     </div>
     <button @click="addModal = true"
             id="btn-tambah-unit"
@@ -528,7 +528,7 @@
                  name="namaUnit"
                  id="add-namaUnit"
                  required
-                 :placeholder="addKategori === 'SWASTA' ? 'cth: SDIT Cibitung / SMP Bina Bangsa' : 'cth: SDN Cibitung 01'"
+                 :placeholder="addKategori === 'SWASTA' ? 'cth: SDIT ... / SMP Bina Bangsa' : 'cth: SDN ... 01'"
                  autocomplete="off"
                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-800 bg-white focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 placeholder:text-slate-400 transition-all">
         </div>

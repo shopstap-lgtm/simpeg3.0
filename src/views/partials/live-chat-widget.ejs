@@ -114,7 +114,7 @@
             <div class="h-full flex flex-col items-center justify-center text-center px-4 py-8 text-slate-400 space-y-1.5">
               <i data-lucide="messages-square" class="w-8 h-8 text-slate-300"></i>
               <p class="text-xs font-bold text-slate-600" x-text="activeTab === 'CS' ? 'Belum ada chat dengan Admin' : 'Room Pegawai masih sepi'"></p>
-              <p class="text-[11px] text-slate-400" x-text="activeTab === 'CS' ? 'Kirim pertanyaan atau kendala Anda, Admin akan segera membalas.' : 'Mulai obrolan dengan sesama pegawai Korwil Cibitung.'"></p>
+              <p class="text-[11px] text-slate-400" x-text="activeTab === 'CS' ? 'Kirim pertanyaan atau kendala Anda, Admin akan segera membalas.' : 'Mulai obrolan dengan sesama pegawai Korwil <%= typeof kecamatanNama !== \'undefined\' ? kecamatanNama : \'Kecamatan\' %>.'"></p>
             </div>
           </template>
 

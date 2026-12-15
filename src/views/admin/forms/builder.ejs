@@ -438,7 +438,7 @@
                   </div>
                   <div class="space-y-0.5">
                     <p class="text-xs font-bold text-violet-900">Elemen Terhubung Database Unit Kerja (SIMPEG)</p>
-                    <p class="text-[11px] text-violet-700">Pilihan dropdown akan otomatis terisi seluruh daftar sekolah dan satuan pendidikan aktif di Cibitung tanpa perlu diketik manual.</p>
+                    <p class="text-[11px] text-violet-700">Pilihan dropdown akan otomatis terisi seluruh daftar sekolah dan satuan pendidikan aktif di Kecamatan <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : '' %> tanpa perlu diketik manual.</p>
                   </div>
                 </div>
 
@@ -654,7 +654,7 @@
         <div class="flex items-center gap-3 pb-4 border-b border-slate-100">
           <img src="/img/logo-emblem.png?v=4" alt="Logo" class="w-10 h-10 object-contain shrink-0">
           <div>
-            <h3 class="font-bold text-xs uppercase tracking-wider text-indigo-700">KORWIL CIBITUNG</h3>
+            <h3 class="font-bold text-xs uppercase tracking-wider text-indigo-700">KORWIL <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : '' %></h3>
             <p class="text-[11px] text-slate-400">Dinas Pendidikan Kab. Bekasi</p>
           </div>
         </div>
@@ -764,8 +764,8 @@
                       <option>-- Pilih Unit Kerja / Sekolah Asal (Database SIMPEG) --</option>
                       <option>SDN Cibuntu 01</option>
                       <option>SDN Cibuntu 02</option>
-                      <option>SMPN 1 Cibitung</option>
-                      <option>SMPN 2 Cibitung</option>
+                      <option>SMPN 1</option>
+                      <option>SMPN 2</option>
                     </select>
                   </div>
                   <p class="text-[10.5px] text-violet-600 font-medium flex items-center gap-1">

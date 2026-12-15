@@ -3,7 +3,7 @@ import path from 'path';
 import os from 'os';
 import { PDFDocument } from 'pdf-lib';
 import prisma from '../lib/prisma';
-import { getTenantUploadsDir } from '../lib/tenantContext';
+import { getCurrentTenantSlug, getKecamatanName, getTenantUploadsDir } from '../lib/tenantContext';
 
 // Use legacy build of pdfjs-dist for robust Node.js execution
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -137,22 +137,31 @@ export const ncrPdfService = {
 
     console.log(`[ncrPdfService] Starting master NCR processing for ${bulan}/${tahun} with ${inputFiles.length} file(s)...`);
 
-    const CIBITUNG_KEYWORDS = [
-      'cibitung', 'wanasari', 'wanajaya', 'kertamukti',
-      'muktiwari', 'sarimukti', 'sukajaya', 'cibuntu'
-    ];
+    const kecNama = getKecamatanName();
+    const kecSlug = getCurrentTenantSlug();
+    const kecKeywords = [kecNama.toLowerCase()];
+    if (kecSlug === 'cibitung') {
+      kecKeywords.push('wanasari', 'wanajaya', 'kertamukti', 'muktiwari', 'sarimukti', 'sukajaya', 'cibuntu');
+    }
 
-    // 1. Fetch all reference employees in Cibitung
-    const employees = await prisma.employee.findMany({
-      select: {
-        id: true,
-        nip: true,
-        nama: true,
-        unitId: true,
-        npwp: true,
-        unit: { select: { namaUnit: true } }
-      }
-    });
+    // 1. Fetch all reference employees & units in current kecamatan
+    const [employees, units] = await Promise.all([
+      prisma.employee.findMany({
+        select: {
+          id: true,
+          nip: true,
+          nama: true,
+          unitId: true,
+          npwp: true,
+          unit: { select: { namaUnit: true } }
+        }
+      }),
+      prisma.unit.findMany({ select: { namaUnit: true } })
+    ]);
+    for (const u of units) {
+      const cleanU = u.namaUnit.trim().toLowerCase();
+      if (cleanU.length >= 4) kecKeywords.push(cleanU);
+    }
 
     const empByNip = new Map<string, typeof employees[0]>();
     for (const e of employees) {
@@ -204,22 +213,22 @@ export const ncrPdfService = {
       for (let idx = 0; idx < extractedPages.length; idx++) {
         const { pageNumber: origPageNum, text: rawText } = extractedPages[idx];
 
-        // Check Cibitung header
+        // Check Kecamatan header
         const headerMatch = rawText.match(/\[\s*DINAS\s+PENDIDIKAN\s*\]\s*([^]+?)\s*DAFTAR\s+PEMBAYARAN/i);
-        let isCibitungPage = false;
-        let unitNamaFromHeader = 'Korwil Cibitung';
+        let isKecamatanPage = false;
+        let unitNamaFromHeader = `Korwil ${kecNama}`;
 
         if (headerMatch) {
           const headerUnit = headerMatch[1].toLowerCase().replace(/\s+/g, ' ').trim();
-          if (CIBITUNG_KEYWORDS.some(kw => headerUnit.includes(kw))) {
-            isCibitungPage = true;
+          if (kecKeywords.some(kw => headerUnit.includes(kw))) {
+            isKecamatanPage = true;
             unitNamaFromHeader = headerMatch[1].replace(/\s+/g, ' ').trim();
             matchedUnitsSet.add(unitNamaFromHeader);
           }
         } else {
           const lower = rawText.toLowerCase();
-          if (CIBITUNG_KEYWORDS.some(kw => lower.includes(kw))) {
-            isCibitungPage = true;
+          if (kecKeywords.some(kw => lower.includes(kw))) {
+            isKecamatanPage = true;
           }
         }
 
@@ -241,14 +250,14 @@ export const ncrPdfService = {
             const isSalaryRow = /\(\s*(pns|pppk)/i.test(snippet);
 
             if (isSalaryRow) {
-              isCibitungPage = true;
+              isKecamatanPage = true;
             }
 
             pageMatchedEmps.push({ emp, cleanNip, nipIdx, snippet, isSalaryRow, rawText, unitNamaFromHeader, origPageNum });
           }
         }
 
-        if (!isCibitungPage) {
+        if (!isKecamatanPage) {
           continue;
         }
 
@@ -325,14 +334,14 @@ export const ncrPdfService = {
     console.log(`[ncrPdfService] Filtered result: Kept ${totalKeptPages} of ${totalOriginalPages} pages. Matched ${matchedEmployeePagesData.length} employee-page records.`);
 
     if (totalKeptPages === 0) {
-      throw new Error('Tidak ditemukan halaman yang memuat unit kerja sekolah Cibitung atau NIP pegawai Korwil Cibitung dalam berkas PDF yang diunggah. Mohon pastikan berkas yang diunggah memuat data Kecamatan Cibitung.');
+      throw new Error(`Tidak ditemukan halaman yang memuat unit kerja sekolah ${kecNama} atau NIP pegawai Korwil ${kecNama} dalam berkas PDF yang diunggah. Mohon pastikan berkas yang diunggah memuat data Kecamatan ${kecNama}.`);
     }
 
-    // 4. Save consolidated PDF containing ONLY kept Cibitung pages
+    // 4. Save consolidated PDF containing ONLY kept kecamatan pages
     const filteredBytes = await filteredDoc.save();
     const storageDir = this.getNcrStorageDir();
     const timestamp = Date.now();
-    const filteredFileName = `ncr_cibitung_${bulan}_${tahun}_${timestamp}.pdf`;
+    const filteredFileName = `ncr_${kecSlug}_${bulan}_${tahun}_${timestamp}.pdf`;
     const targetFilePath = path.join(storageDir, filteredFileName);
     const publicRelativeUrl = `/uploads/ncr/${filteredFileName}`;
 

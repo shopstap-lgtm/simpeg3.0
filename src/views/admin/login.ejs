@@ -12,10 +12,10 @@
 
       <!-- Brand Seal -->
       <div class="text-center space-y-2">
-        <img src="/img/logo-emblem.png?v=4" alt="Logo Korwil Cibitung"
+        <img src="/img/logo-emblem.png?v=4" alt="Logo Korwil <%= (typeof tenant !== 'undefined' && tenant) ? tenant.nama : 'Kab. Bekasi' %>"
           class="w-20 h-20 mx-auto object-contain drop-shadow-lg">
         <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Portal Admin SIMPEG</h1>
-        <p class="text-xs sm:text-sm text-slate-400">Korwil Disdik Kecamatan Cibitung, Kab. Bekasi</p>
+        <p class="text-xs sm:text-sm text-slate-400">Korwil Disdik <%= (typeof tenant !== 'undefined' && tenant) ? 'Kecamatan ' + tenant.nama : 'Kab. Bekasi' %></p>
       </div>
 
       <!-- Login Card -->
@@ -32,9 +32,8 @@
           <% } %>
 
             <% if (typeof tenant !== 'undefined' && tenant) { %>
-              <div class="mb-3 px-3.5 py-2 rounded-xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-between text-xs text-indigo-200">
+              <div class="mb-3 px-3.5 py-2 rounded-xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center text-xs text-indigo-200">
                 <span>Portal: <b class="text-white">Kecamatan <%= tenant.nama %></b></span>
-                <a href="/pilih-kecamatan?next=/admin/login" class="text-[11px] underline text-indigo-300 hover:text-white">Ganti</a>
               </div>
             <% } %>
             <form action="/admin/login" method="POST" class="space-y-4">

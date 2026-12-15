@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../../lib/prisma';
+import { getKecamatanName } from '../../lib/tenantContext';
 import * as XLSX from 'xlsx';
 import { deleteFileFromStorage } from '../../lib/supabase';
 import { holidayService } from '../../services/holidayService';
@@ -826,7 +827,7 @@ export const klarifikasiController = {
 </div>
 <div class="header">
   <h1>LAPORAN KLARIFIKASI ABSENSI PEGAWAI</h1>
-  <p>Korwil Pendidikan Kecamatan Cibitung &nbsp;|&nbsp; Periode: ${BULAN_NAMES[bulan]} ${tahun} &nbsp;|&nbsp; Unit: ${unitLabel}</p>
+  <p>Korwil Pendidikan Kecamatan ${getKecamatanName()} &nbsp;|&nbsp; Periode: ${BULAN_NAMES[bulan]} ${tahun} &nbsp;|&nbsp; Unit: ${unitLabel}</p>
 </div>
 <div class="meta">
   <div class="summary">
@@ -892,7 +893,7 @@ export const klarifikasiController = {
   </tbody>
 </table>
 <div class="footer">
-  Dokumen ini digenerate otomatis oleh Sistem SIMPEG Korwil Cibitung &mdash; ${printedAt}
+  Dokumen ini digenerate otomatis oleh Sistem SIMPEG Korwil ${getKecamatanName()} &mdash; ${printedAt}
 </div>
 </body>
 </html>`;

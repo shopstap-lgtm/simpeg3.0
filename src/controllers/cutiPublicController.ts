@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../lib/prisma';
+import { getKecamatanName } from '../lib/tenantContext';
 import { formatTanggalCutiRapi } from './admin/cutiAdminController';
 import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
 import { getMenuPermissions, canRoleAccessMenu } from '../services/menuPermissionService';
@@ -272,7 +273,7 @@ export const cutiPublicController = {
 
       return res.render('cuti', {
         page: 'cuti',
-        title: 'Rekap Cuti Pegawai - SIMPEG Korwil Cibitung',
+        title: `Rekap Cuti Pegawai - SIMPEG Korwil ${getKecamatanName()}`,
         nipQuery: cleanNip,
         employee,
         cutiList,

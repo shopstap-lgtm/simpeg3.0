@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import prisma from '../lib/prisma';
+import { getKecamatanName } from '../lib/tenantContext';
 
 function isValidExtension(filename: string, fileType?: string, customExtensions?: string): boolean {
   const ext = path.extname(filename).toLowerCase();
@@ -122,7 +123,7 @@ export const publicFormController = {
 
       // Render view
       res.render('public/form-fill', {
-        title: `${form.title} - SIMPEG Cibitung`,
+        title: `${form.title} - SIMPEG ${getKecamatanName()}`,
         page: 'public-form',
         form,
         units,
@@ -391,7 +392,7 @@ export const publicFormController = {
       }
 
       res.render('public/form-success', {
-        title: 'Pengiriman Berhasil - SIMPEG Cibitung',
+        title: `Pengiriman Berhasil - SIMPEG ${getKecamatanName()}`,
         form,
         user: (req as any).session?.user || null
       });

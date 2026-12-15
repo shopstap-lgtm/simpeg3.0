@@ -3,10 +3,10 @@
       <div class="flex items-center gap-2">
         <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
         <span class="font-bold text-slate-700">SIMPEG Panel Admin v3.0</span>
-        <span class="text-slate-400">• Korwil Cibitung</span>
+        <span class="text-slate-400">• Korwil <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Kab. Bekasi' %></span>
       </div>
       <p class="text-slate-400 text-[11px]">
-        &copy; <%= new Date().getFullYear() %> Korwil Bidik Kecamatan Cibitung. All rights reserved.
+        &copy; <%= new Date().getFullYear() %> Korwil Bidik Kecamatan <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Kab. Bekasi' %>. All rights reserved.
       </p>
     </footer>
 

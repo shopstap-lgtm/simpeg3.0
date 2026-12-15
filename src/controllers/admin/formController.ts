@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import * as XLSX from 'xlsx';
 import prisma from '../../lib/prisma';
+import { getKecamatanName } from '../../lib/tenantContext';
 
 export const formController = {
   // 1. List all custom forms
@@ -21,7 +22,7 @@ export const formController = {
       }
 
       res.render('admin/forms/index', {
-        title: 'Kelola Formulir Dinamis - SIMPEG Cibitung',
+        title: `Kelola Formulir Dinamis - SIMPEG ${getKecamatanName()}`,
         page: 'admin-forms',
         user: (req as any).session?.user,
         forms,
@@ -40,7 +41,7 @@ export const formController = {
   renderCreate: async (req: Request, res: Response) => {
     try {
       res.render('admin/forms/builder', {
-        title: 'Buat Formulir Baru - SIMPEG Cibitung',
+        title: `Buat Formulir Baru - SIMPEG ${getKecamatanName()}`,
         page: 'admin-forms',
         user: (req as any).session?.user,
         form: null,
@@ -163,7 +164,7 @@ export const formController = {
       }
 
       res.render('admin/forms/builder', {
-        title: `Edit Formulir: ${form.title} - SIMPEG Cibitung`,
+        title: `Edit Formulir: ${form.title} - SIMPEG ${getKecamatanName()}`,
         page: 'admin-forms',
         user: (req as any).session?.user,
         form,
@@ -325,7 +326,7 @@ export const formController = {
       }
 
       res.render('admin/forms/responses', {
-        title: `Respon: ${form.title} - SIMPEG Cibitung`,
+        title: `Respon: ${form.title} - SIMPEG ${getKecamatanName()}`,
         page: 'admin-forms',
         user: (req as any).session?.user,
         form,

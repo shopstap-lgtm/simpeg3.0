@@ -19,7 +19,7 @@
           <%= form.title %>
         </h1>
         <p class="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-md mx-auto pt-2">
-          <%= form.successMessage || 'Terima kasih, data Anda telah berhasil kami terima dan dicatat ke dalam sistem SIMPEG Korwil Cibitung.' %>
+          <%= form.successMessage || `Terima kasih, data Anda telah berhasil kami terima dan dicatat ke dalam sistem SIMPEG Korwil ${typeof kecamatanNama !== 'undefined' ? kecamatanNama : ''}.` %>
         </p>
       </div>
 

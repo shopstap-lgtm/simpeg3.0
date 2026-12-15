@@ -14,7 +14,7 @@
       </div>
       <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Kelola Master NCR Gaji</h1>
       <p class="text-xs sm:text-sm text-slate-500 mt-1">
-        Unggah berkas PDF master NCR se-Kabupaten. Sistem otomatis memfilter & menyimpan halaman sekolah Cibitung saja.
+        Unggah berkas PDF master NCR se-Kabupaten. Sistem otomatis memfilter & menyimpan halaman sekolah Kecamatan <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : '' %> saja.
       </p>
     </div>
 
@@ -47,7 +47,7 @@
         <i data-lucide="file-check" class="w-6 h-6"></i>
       </div>
       <div>
-        <span class="text-xs text-slate-400 font-semibold block uppercase">Halaman Cibitung</span>
+        <span class="text-xs text-slate-400 font-semibold block uppercase">Halaman <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Kecamatan' %></span>
         <p class="text-xl font-extrabold text-emerald-600 mt-0.5"><%= totalFilteredPages %> Halaman</p>
       </div>
     </div>
@@ -82,7 +82,7 @@
       <div class="space-y-1">
         <h3 class="text-sm font-bold text-blue-950">Mekanisme Cerdas Pemotongan & Pengunduhan NCR Gaji</h3>
         <p class="text-xs text-blue-800/90 leading-relaxed max-w-4xl">
-          1. <strong>Filter & Penggabungan Multi-Berkas:</strong> Anda dapat mengunggah <strong>1 hingga 5 berkas PDF</strong> Master NCR sekaligus. Sistem otomatis memindai seluruh sekolah Cibitung dan menggabungkannya ke 1 dokumen ringkas Cibitung (membuang halaman kecamatan lain).<br>
+          1. <strong>Filter & Penggabungan Multi-Berkas:</strong> Anda dapat mengunggah <strong>1 hingga 5 berkas PDF</strong> Master NCR sekaligus. Sistem otomatis memindai seluruh sekolah Kecamatan <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : '' %> dan menggabungkannya ke 1 dokumen ringkas (membuang halaman kecamatan lain).<br>
           2. <strong>Deteksi & Sinkronisasi NPWP:</strong> Nomor NPWP pada lembar gaji tetap dideteksi otomatis ke database pegawai.<br>
           3. <strong>Akses Publik Langsung:</strong> Verifikasi 4 digit NPWP dinonaktifkan, sehingga pegawai dapat langsung memilih nama/NIP dan mengunduh slip gajinya secara instan tanpa kendala credential NPWP.
         </p>
@@ -113,7 +113,7 @@
         </div>
         <h3 class="text-base font-bold text-slate-800">Belum Ada Berkas NCR Gaji</h3>
         <p class="text-xs text-slate-500 max-w-md mx-auto mt-1 mb-4">
-          Silakan unggah berkas master PDF NCR Gaji 1-Kabupaten melalui tombol di bawah. Sistem akan memfilter halaman sekolah Cibitung secara otomatis.
+          Silakan unggah berkas master PDF NCR Gaji 1-Kabupaten melalui tombol di bawah. Sistem akan memfilter halaman sekolah Kecamatan <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : '' %> secara otomatis.
         </p>
         <button type="button"
                 id="btn-upload-ncr-empty"
@@ -189,7 +189,7 @@
                     <!-- Download Filtered Master PDF Button -->
                     <a href="<%= p.fileUrl %>" download 
                        class="p-2 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-colors cursor-pointer"
-                       title="Unduh PDF Master Cibitung Lengkap">
+                       title="Unduh PDF Master <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Kecamatan' %> Lengkap">
                       <i data-lucide="download" class="w-4 h-4"></i>
                     </a>
 
@@ -333,7 +333,7 @@
               <span>Proses Filter & Penggabungan Otomatis:</span>
             </div>
             <p>
-              Sistem akan memindai seluruh berkas PDF yang dipilih, mengumpulkan seluruh halaman sekolah di Cibitung, mengekstrak NPWP, dan menggabungkannya ke dalam 1 dokumen ringkas master Cibitung.
+              Sistem akan memindai seluruh berkas PDF yang dipilih, mengumpulkan seluruh halaman sekolah di Kecamatan <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : '' %>, mengekstrak NPWP, dan menggabungkannya ke dalam 1 dokumen ringkas master kecamatan.
             </p>
           </div>
 

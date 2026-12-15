@@ -137,6 +137,8 @@ export function createApp(): Express {
     }
 
     res.locals.currentKecamatan = tenant;
+    res.locals.kecamatanNama = tenant.nama;
+    res.locals.kecamatanSlug = tenant.slug;
     res.locals.kecamatanList = KECAMATAN_LIST;
     return runWithTenant(tenant, () => next());
   });
@@ -213,7 +215,7 @@ export function createApp(): Express {
     console.log('[App] 404 for:', req.url);
     try {
       res.status(404).render('partials/404', {
-        title: 'Halaman Tidak Ditemukan - SIMPEG Korwil Cibitung',
+        title: `Halaman Tidak Ditemukan - SIMPEG Korwil ${res.locals.kecamatanNama || 'Kab. Bekasi'}`,
         page: '404',
         user: (req as any).session?.user || null
       });

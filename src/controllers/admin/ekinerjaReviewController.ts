@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../../lib/prisma';
+import { getKecamatanName } from '../../lib/tenantContext';
 import * as XLSX from 'xlsx';
 import { deleteFileFromStorage } from '../../lib/supabase';
 import { getCachedUnits } from '../../services/cacheService';
@@ -568,7 +569,7 @@ export const ekinerjaReviewController = {
 </div>
 <div class="header">
   <h1>LAPORAN E-KINERJA PEGAWAI</h1>
-  <p>Korwil Pendidikan Kecamatan Cibitung &nbsp;|&nbsp; Periode: ${BULAN_NAMES[bulan]} ${tahun} &nbsp;|&nbsp; Unit: ${unitLabel}</p>
+  <p>Korwil Pendidikan Kecamatan ${getKecamatanName()} &nbsp;|&nbsp; Periode: ${BULAN_NAMES[bulan]} ${tahun} &nbsp;|&nbsp; Unit: ${unitLabel}</p>
 </div>
 <div class="meta">
   <span>Total Pegawai: <b>${rows.length}</b></span>
@@ -604,7 +605,7 @@ export const ekinerjaReviewController = {
   </tbody>
 </table>
 <div class="footer">
-  Dokumen ini digenerate otomatis oleh Sistem SIMPEG Korwil Cibitung &mdash; ${printedAt}
+  Dokumen ini digenerate otomatis oleh Sistem SIMPEG Korwil ${getKecamatanName()} &mdash; ${printedAt}
 </div>
 <script>
   // Auto-show print dialog on load if query includes autoprint

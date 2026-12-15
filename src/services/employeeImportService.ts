@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import prisma from '../lib/prisma';
+import { getKecamatanName } from '../lib/tenantContext';
 
 export interface ImportEmployeeResult {
   success: boolean;
@@ -19,7 +20,7 @@ export function generateEmployeeExcelTemplate(): Buffer {
       'NIK (16 Digit)': '3216011503850001',
       'Nomor HP / WhatsApp': '081234567890',
       'Jabatan / Tugas (Wajib)': 'Guru Kelas VI',
-      'Unit Kerja (Wajib)': 'SDN Cibitung 01',
+      'Unit Kerja (Wajib)': `SDN ${getKecamatanName()} 01`,
       'Status Kepegawaian (PNS / PPPK / PPPK_PW / OUTSOURCING)': 'PNS',
       'Status Aktif (YA / TIDAK)': 'YA'
     },
@@ -29,7 +30,7 @@ export function generateEmployeeExcelTemplate(): Buffer {
       'NIK (16 Digit)': '3216012208900002',
       'Nomor HP / WhatsApp': '081234567891',
       'Jabatan / Tugas (Wajib)': 'Guru Kelas III',
-      'Unit Kerja (Wajib)': 'SDN Cibitung 01',
+      'Unit Kerja (Wajib)': `SDN ${getKecamatanName()} 01`,
       'Status Kepegawaian (PNS / PPPK / PPPK_PW / OUTSOURCING)': 'PPPK',
       'Status Aktif (YA / TIDAK)': 'YA'
     },
@@ -39,7 +40,7 @@ export function generateEmployeeExcelTemplate(): Buffer {
       'NIK (16 Digit)': '3216011012950003',
       'Nomor HP / WhatsApp': '081234567892',
       'Jabatan / Tugas (Wajib)': 'Tenaga Administrasi Sekolah',
-      'Unit Kerja (Wajib)': 'SMPN 1 Cibitung',
+      'Unit Kerja (Wajib)': `SMPN 1 ${getKecamatanName()}`,
       'Status Kepegawaian (PNS / PPPK / PPPK_PW / OUTSOURCING)': 'PPPK_PW',
       'Status Aktif (YA / TIDAK)': 'YA'
     },
@@ -49,7 +50,7 @@ export function generateEmployeeExcelTemplate(): Buffer {
       'NIK (16 Digit)': '3216010504980004',
       'Nomor HP / WhatsApp': '081234567893',
       'Jabatan / Tugas (Wajib)': 'Guru PJOK',
-      'Unit Kerja (Wajib)': 'SMPN 1 Cibitung',
+      'Unit Kerja (Wajib)': `SMPN 1 ${getKecamatanName()}`,
       'Status Kepegawaian (PNS / PPPK / PPPK_PW / OUTSOURCING)': 'OUTSOURCING',
       'Status Aktif (YA / TIDAK)': 'YA'
     }
@@ -165,7 +166,7 @@ export async function importEmployeesFromExcel(fileBuffer: Buffer): Promise<Impo
       }
 
       if (!unitNama) {
-        unitNama = 'Kantor Korwil Cibitung';
+        unitNama = `Kantor Korwil ${getKecamatanName()}`;
       }
 
       // Upsert Unit if not exists
