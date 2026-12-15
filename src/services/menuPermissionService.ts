@@ -156,8 +156,8 @@ export async function getMenuPermissions(): Promise<Record<string, string[]>> {
       const defaults = getDefaultMenuPermissions();
       const combined: Record<string, string[]> = {
         SUPER_ADMIN: Array.isArray(parsed.SUPER_ADMIN) ? parsed.SUPER_ADMIN : defaults.SUPER_ADMIN,
-        ADMIN_KORWIL: Array.isArray(parsed.ADMIN_KORWIL) ? parsed.ADMIN_KORWIL : defaults.ADMIN_KORWIL,
-        ADMIN_DINAS: Array.isArray(parsed.ADMIN_DINAS) ? parsed.ADMIN_DINAS : defaults.ADMIN_DINAS
+        ADMIN_KORWIL: (Array.isArray(parsed.ADMIN_KORWIL) ? parsed.ADMIN_KORWIL : defaults.ADMIN_KORWIL).filter((id: string) => id !== 'users'),
+        ADMIN_DINAS: (Array.isArray(parsed.ADMIN_DINAS) ? parsed.ADMIN_DINAS : defaults.ADMIN_DINAS).filter((id: string) => id !== 'users')
       };
 
       // Critical safety guard: SUPER_ADMIN MUST always have 'users'
@@ -184,10 +184,16 @@ export async function getMenuPermissions(): Promise<Record<string, string[]>> {
 }
 
 export async function saveMenuPermissions(newPermissions: Record<string, string[]>): Promise<void> {
-  // Enforce SUPER_ADMIN must have 'users' to prevent lockout
+  // Enforce SUPER_ADMIN must have 'users' and lock 'users' out of ADMIN_KORWIL / ADMIN_DINAS
   if (!newPermissions.SUPER_ADMIN) newPermissions.SUPER_ADMIN = [];
   if (!newPermissions.SUPER_ADMIN.includes('users')) {
     newPermissions.SUPER_ADMIN.push('users');
+  }
+  if (Array.isArray(newPermissions.ADMIN_KORWIL)) {
+    newPermissions.ADMIN_KORWIL = newPermissions.ADMIN_KORWIL.filter((id) => id !== 'users');
+  }
+  if (Array.isArray(newPermissions.ADMIN_DINAS)) {
+    newPermissions.ADMIN_DINAS = newPermissions.ADMIN_DINAS.filter((id) => id !== 'users');
   }
 
   await prisma.cmsConfig.upsert({
@@ -212,6 +218,8 @@ export function canRoleAccessMenu(
   if (!userRole) return false;
   // If role is SUPER_ADMIN, always has access to all menus
   if (userRole === 'SUPER_ADMIN') return true;
+  // Lock Kelola Admin & Hak Akses for non-SUPER_ADMIN roles
+  if (menuId === 'users') return false;
 
   const allowedMenus = permissions[userRole] || [];
   return allowedMenus.includes(menuId);

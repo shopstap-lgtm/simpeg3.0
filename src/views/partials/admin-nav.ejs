@@ -742,7 +742,7 @@
                  class="absolute left-full ml-3.5 bottom-0 px-3 py-2 bg-slate-800 text-white text-xs font-semibold rounded-xl shadow-2xl border border-slate-700/80 whitespace-nowrap opacity-0 group-hover/avatar:opacity-100 pointer-events-none transition-opacity duration-200 z-50"
                  style="display: none;">
               <p class="font-bold text-white"><%= (typeof user !== 'undefined' && user?.namaLengkap) ? user.namaLengkap : 'Admin Korwil' %></p>
-              <p class="text-[10px] text-slate-400"><%= (typeof user !== 'undefined' && user?.role === 'SUPER_ADMIN') ? 'Super Admin' : 'Admin Korwil' %></p>
+              <p class="text-[10px] text-slate-400"><%= (typeof user !== 'undefined' && user?.role === 'SUPER_ADMIN') ? 'Administrator' : (user?.role === 'ADMIN_DINAS' ? 'Admin Dinas' : 'Admin Korwil') %></p>
             </div>
           </div>
 
@@ -758,7 +758,7 @@
               <%= (typeof user !== 'undefined' && user?.namaLengkap) ? user.namaLengkap : 'Admin Korwil' %>
             </p>
             <p class="text-[10px] font-semibold text-slate-400 truncate mt-0.5">
-              <%= (typeof user !== 'undefined' && user?.role === 'SUPER_ADMIN') ? 'Super Admin' : 'Admin Korwil' %>
+              <%= (typeof user !== 'undefined' && user?.role === 'SUPER_ADMIN') ? 'Administrator' : (user?.role === 'ADMIN_DINAS' ? 'Admin Dinas' : 'Admin Korwil') %>
             </p>
           </div>
         </div>

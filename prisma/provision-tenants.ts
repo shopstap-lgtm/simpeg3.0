@@ -49,10 +49,10 @@ async function main() {
 
   const masterClient = new PrismaClient({ datasources: { db: { url: masterUrl } } });
   await masterClient.adminUser.upsert({
-    where: { username: 'superadmin_pusat' },
+    where: { username: 'superadmin' },
     update: {},
     create: {
-      username: 'superadmin_pusat',
+      username: 'superadmin',
       namaLengkap: 'Superadmin Pusat Kab. Bekasi',
       email: 'pusat@simpeg.local',
       passwordHash: defaultHash,
@@ -61,7 +61,7 @@ async function main() {
     },
   });
   await masterClient.$disconnect();
-  console.log('[Provision] Master DB & superadmin_pusat ready.');
+  console.log('[Provision] Master DB & superadmin ready.');
 
   // 2. Provision all 23 Kecamatan DBs
   for (const kec of KECAMATAN_LIST) {
@@ -85,11 +85,11 @@ async function main() {
 
     const existingAdmins = await client.adminUser.count();
     if (existingAdmins === 0) {
-      const kecUsername = `admin_${kec.slug.replace(/-/g, '_')}`;
+      const kecUsername = kec.adminUsername;
       await client.adminUser.create({
         data: {
           username: kecUsername,
-          namaLengkap: `Superadmin Kecamatan ${kec.nama}`,
+          namaLengkap: `Administrator Kecamatan ${kec.nama}`,
           email: `${kecUsername}@simpeg.local`,
           passwordHash: defaultHash,
           role: 'SUPER_ADMIN',

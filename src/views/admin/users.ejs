@@ -100,7 +100,7 @@
           let roleLabel = 'Admin Korwil';
           if (admin.role === 'SUPER_ADMIN') {
             roleBadgeClass = 'bg-amber-100 text-amber-800 border-amber-200';
-            roleLabel = 'Super Admin';
+            roleLabel = 'Administrator';
           } else if (admin.role === 'ADMIN_DINAS') {
             roleBadgeClass = 'bg-purple-100 text-purple-800 border-purple-200';
             roleLabel = 'Admin Dinas';
@@ -180,7 +180,7 @@
               let roleLabel = 'Admin Korwil';
               if (admin.role === 'SUPER_ADMIN') {
                 roleBadgeClass = 'bg-amber-100 text-amber-800 border-amber-200';
-                roleLabel = 'Super Admin';
+                roleLabel = 'Administrator';
               } else if (admin.role === 'ADMIN_DINAS') {
                 roleBadgeClass = 'bg-purple-100 text-purple-800 border-purple-200';
                 roleLabel = 'Admin Dinas';
@@ -309,7 +309,7 @@
               <th class="px-4 py-3.5 text-center min-w-[170px]">
                 <div class="flex flex-col items-center gap-1">
                   <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border bg-amber-100 text-amber-800 border-amber-200">
-                    Super Admin
+                    Administrator
                   </span>
                   <div class="flex items-center gap-1.5 text-[10px] font-normal text-slate-500 lowercase">
                     <button type="button" @click="toggleAll('SUPER_ADMIN', true)" class="hover:text-indigo-600 underline">semua</button>
@@ -389,26 +389,40 @@
 
                 <!-- Admin Korwil Checkbox -->
                 <td class="px-4 py-3.5 text-center">
-                  <% const isCheckedKorwil = (menuPermissions['ADMIN_KORWIL'] || []).includes(item.id); %>
-                  <label class="inline-flex items-center justify-center p-2 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors">
-                    <input type="checkbox" 
-                           data-role="ADMIN_KORWIL" 
-                           name="perm_ADMIN_KORWIL_<%= item.id %>" 
-                           class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500 cursor-pointer"
-                           <%= isCheckedKorwil ? 'checked' : '' %>>
-                  </label>
+                  <% if (item.id === 'users') { %>
+                    <div class="inline-flex flex-col items-center gap-0.5">
+                      <input type="checkbox" disabled class="w-4 h-4 rounded text-slate-400 border-slate-300 opacity-60 cursor-not-allowed">
+                      <span class="text-[9px] font-semibold text-slate-400">Terkunci</span>
+                    </div>
+                  <% } else { %>
+                    <% const isCheckedKorwil = (menuPermissions['ADMIN_KORWIL'] || []).includes(item.id); %>
+                    <label class="inline-flex items-center justify-center p-2 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors">
+                      <input type="checkbox" 
+                             data-role="ADMIN_KORWIL" 
+                             name="perm_ADMIN_KORWIL_<%= item.id %>" 
+                             class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500 cursor-pointer"
+                             <%= isCheckedKorwil ? 'checked' : '' %>>
+                    </label>
+                  <% } %>
                 </td>
 
                 <!-- Admin Dinas Checkbox -->
                 <td class="px-4 py-3.5 text-center">
-                  <% const isCheckedDinas = (menuPermissions['ADMIN_DINAS'] || []).includes(item.id); %>
-                  <label class="inline-flex items-center justify-center p-2 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors">
-                    <input type="checkbox" 
-                           data-role="ADMIN_DINAS" 
-                           name="perm_ADMIN_DINAS_<%= item.id %>" 
-                           class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500 cursor-pointer"
-                           <%= isCheckedDinas ? 'checked' : '' %>>
-                  </label>
+                  <% if (item.id === 'users') { %>
+                    <div class="inline-flex flex-col items-center gap-0.5">
+                      <input type="checkbox" disabled class="w-4 h-4 rounded text-slate-400 border-slate-300 opacity-60 cursor-not-allowed">
+                      <span class="text-[9px] font-semibold text-slate-400">Terkunci</span>
+                    </div>
+                  <% } else { %>
+                    <% const isCheckedDinas = (menuPermissions['ADMIN_DINAS'] || []).includes(item.id); %>
+                    <label class="inline-flex items-center justify-center p-2 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors">
+                      <input type="checkbox" 
+                             data-role="ADMIN_DINAS" 
+                             name="perm_ADMIN_DINAS_<%= item.id %>" 
+                             class="w-4 h-4 rounded text-indigo-600 border-slate-300 focus:ring-indigo-500 cursor-pointer"
+                             <%= isCheckedDinas ? 'checked' : '' %>>
+                    </label>
+                  <% } %>
                 </td>
               </tr>
             <% }); %>
@@ -496,7 +510,7 @@
         <div>
           <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Peran Akses (3 Pilihan Role) *</label>
           <select name="role" class="form-select text-xs font-semibold">
-            <option value="SUPER_ADMIN">1. Super Admin (Akses Penuh + Kelola Pengguna + CMS)</option>
+            <option value="SUPER_ADMIN">1. Administrator (Akses Penuh + Kelola Pengguna + CMS)</option>
             <option value="ADMIN_KORWIL">2. Admin Korwil (Verifikasi Klarifikasi + Penilaian E-Kinerja)</option>
             <option value="ADMIN_DINAS">3. Admin Dinas (Monitoring & Pengawasan Absensi & Kinerja)</option>
           </select>
@@ -577,7 +591,7 @@
         <div>
           <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Peran Akses *</label>
           <select name="role" x-model="editUserData.role" class="form-select text-xs font-semibold">
-            <option value="SUPER_ADMIN">1. Super Admin (Akses Penuh + Kelola Pengguna + CMS)</option>
+            <option value="SUPER_ADMIN">1. Administrator (Akses Penuh + Kelola Pengguna + CMS)</option>
             <option value="ADMIN_KORWIL">2. Admin Korwil (Verifikasi Klarifikasi + Penilaian E-Kinerja)</option>
             <option value="ADMIN_DINAS">3. Admin Dinas (Monitoring & Pengawasan Absensi & Kinerja)</option>
           </select>
