@@ -201,14 +201,12 @@ export async function importEmployeesFromExcel(fileBuffer: Buffer): Promise<Impo
           if (!nip) nip = cleanDigitIdentifier(v);
         } else if (k.includes('nama')) {
           if (!nama) nama = v;
-        } else if (k.includes('hp') || k.includes('wa') || k.includes('telepon') || k.includes('telp') || k.includes('kontak')) {
-          if (!noHp) noHp = v.replace(/^'/, '').trim();
         } else if (k.includes('jabat') || k.includes('tugas') || k.includes('posisi')) {
           if (!jabatan) jabatan = v;
         } else if (k.includes('aktif')) {
           const upperV = v.toUpperCase();
           aktif = upperV === 'YA' || upperV === 'TRUE' || upperV === '1' || upperV === 'AKTIF' || upperV === '';
-        } else if (k.includes('status')) {
+        } else if (k.includes('status') || k.includes('kepegawaian')) {
           const upperV = v.toUpperCase();
           if (upperV.includes('PW') || upperV.includes('PARUH')) {
             statusKepegawaian = 'PPPK_PW';
@@ -227,6 +225,15 @@ export async function importEmployeesFromExcel(fileBuffer: Buffer): Promise<Impo
           } else {
             statusKepegawaian = 'PNS';
           }
+        } else if (
+          k.includes('hp') ||
+          k.includes('whatsapp') ||
+          /\bwa\b/.test(k) ||
+          k.includes('telepon') ||
+          k.includes('telp') ||
+          k.includes('kontak')
+        ) {
+          if (!noHp) noHp = v.replace(/^'/, '').trim();
         }
       }
 
