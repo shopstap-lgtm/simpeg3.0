@@ -70,6 +70,13 @@ export function parseCookieValue(cookieHeader: string | undefined, name: string)
   return null;
 }
 
+export function isCentralHost(hostHeader: string | undefined): boolean {
+  if (!hostHeader) return false;
+  const hostname = hostHeader.split(':')[0].toLowerCase().trim();
+  const firstLabel = hostname.split('.')[0];
+  return firstLabel === 'hq' || firstLabel === 'pusat';
+}
+
 /**
  * Resolves a tenant from:
  * 1. Subdomain (e.g., cibitung.example.com -> cibitung)

@@ -13,6 +13,7 @@ import { KECAMATAN_LIST, getKecamatanBySlug } from './config/kecamatan';
 import {
   TENANT_COOKIE_NAME,
   getTenantUploadsDir,
+  isCentralHost,
   resolveTenantFromRequest,
   runWithTenant,
 } from './lib/tenantContext';
@@ -123,6 +124,11 @@ export function createApp(): Express {
 
   // 5c. Tenant Isolation Middleware (DB + Upload Storage per Kecamatan)
   app.use((req: Request, res: Response, next: NextFunction) => {
+    const host = (req.headers['x-forwarded-host'] as string) || req.headers.host;
+    if (isCentralHost(host) && req.path === '/') {
+      return res.redirect('/pusat');
+    }
+
     const tenant = resolveTenantFromRequest(req);
     if (!tenant) {
       const nextTarget = req.originalUrl && req.originalUrl !== '/' ? req.originalUrl : '/';
