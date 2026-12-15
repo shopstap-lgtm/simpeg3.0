@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { prisma } from '../../lib/prisma';
+import { getTenantUploadsDir } from '../../lib/tenantContext';
 import { updateSheetSocketStatus, broadcastFullSheetSync } from '../../sockets/smartSheetSocket';
 import { isGenuinePdfMulterFile } from '../../utils/fileValidation';
 
@@ -1145,7 +1146,7 @@ export const smartSheetController = {
       }
 
       const oldFilename = path.basename(fileUrl);
-      const uploadDir = path.join(process.cwd(), 'public', 'uploads');
+      const uploadDir = getTenantUploadsDir();
       const oldFilePath = path.join(uploadDir, oldFilename);
 
       if (!fs.existsSync(oldFilePath)) {

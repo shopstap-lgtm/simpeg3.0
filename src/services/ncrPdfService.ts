@@ -3,6 +3,7 @@ import path from 'path';
 import os from 'os';
 import { PDFDocument } from 'pdf-lib';
 import prisma from '../lib/prisma';
+import { getTenantUploadsDir } from '../lib/tenantContext';
 
 // Use legacy build of pdfjs-dist for robust Node.js execution
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -77,20 +78,7 @@ export const ncrPdfService = {
    * Helper to ensure safe writable directory for filtered master NCR files
    */
   getNcrStorageDir(): string {
-    const localDir = path.join(process.cwd(), 'public', 'uploads', 'ncr');
-    try {
-      if (!fs.existsSync(localDir)) {
-        fs.mkdirSync(localDir, { recursive: true });
-      }
-      fs.accessSync(localDir, fs.constants.W_OK);
-      return localDir;
-    } catch {
-      const tmpDir = path.join(os.tmpdir(), 'uploads', 'ncr');
-      if (!fs.existsSync(tmpDir)) {
-        fs.mkdirSync(tmpDir, { recursive: true });
-      }
-      return tmpDir;
-    }
+    return getTenantUploadsDir('ncr');
   },
 
   /**
@@ -456,8 +444,10 @@ export const ncrPdfService = {
    */
   async extractEmployeeSlipPdf(filteredPdfUrlOrPath: string, pageNumber: number): Promise<Uint8Array> {
     let fullPath = filteredPdfUrlOrPath;
-    if (filteredPdfUrlOrPath.startsWith('/uploads/')) {
-      fullPath = path.join(process.cwd(), 'public', filteredPdfUrlOrPath);
+    if (filteredPdfUrlOrPath.startsWith('/uploads/ncr/')) {
+      fullPath = path.join(getTenantUploadsDir('ncr'), path.basename(filteredPdfUrlOrPath));
+    } else if (filteredPdfUrlOrPath.startsWith('/uploads/')) {
+      fullPath = path.join(getTenantUploadsDir(), path.basename(filteredPdfUrlOrPath));
     }
 
     if (!fs.existsSync(fullPath)) {

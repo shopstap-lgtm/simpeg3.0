@@ -1,5 +1,6 @@
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { prisma } from '../lib/prisma';
+import { getCurrentTenantSlug } from '../lib/tenantContext';
 
 let ioInstance: SocketIOServer | null = null;
 
@@ -9,13 +10,18 @@ const activeViewers = new Map<string, Map<string, { name: string; role: string; 
 // Cache sheet status to avoid DB query overhead on every keystroke
 const sheetStatusCache = new Map<string, string>();
 
+function tenantRoom(sheetId: string): string {
+  return `sheet_${getCurrentTenantSlug()}_${sheetId}`;
+}
+
 async function getSheetStatus(sheetId: string): Promise<string> {
-  let status = sheetStatusCache.get(sheetId);
+  const cacheKey = `${getCurrentTenantSlug()}:${sheetId}`;
+  let status = sheetStatusCache.get(cacheKey);
   if (!status) {
     try {
       const s = await prisma.smartSheet.findUnique({ where: { id: sheetId }, select: { status: true } });
       status = s?.status || 'ACTIVE';
-      sheetStatusCache.set(sheetId, status);
+      sheetStatusCache.set(cacheKey, status);
     } catch (e) {
       status = 'ACTIVE';
     }
@@ -24,9 +30,9 @@ async function getSheetStatus(sheetId: string): Promise<string> {
 }
 
 export function updateSheetSocketStatus(sheetId: string, status: string) {
-  sheetStatusCache.set(sheetId, status);
+  sheetStatusCache.set(`${getCurrentTenantSlug()}:${sheetId}`, status);
   if (ioInstance) {
-    ioInstance.to('sheet_' + sheetId).emit('sheet:status-changed', {
+    ioInstance.to(tenantRoom(sheetId)).emit('sheet:status-changed', {
       sheetId,
       status,
       isClosed: status === 'CLOSED'
@@ -42,7 +48,7 @@ export function broadcastFullSheetSync(
   updatedBy = 'Super Admin'
 ) {
   if (!ioInstance) return;
-  const roomName = 'sheet_' + sheetId;
+  const roomName = tenantRoom(sheetId);
   ioInstance.to(roomName).emit('sheet:columns-synced', {
     columns,
     updatedBy
@@ -68,7 +74,7 @@ export function initSmartSheetSocket(io: SocketIOServer) {
       if (!payload || !payload.sheetId) return;
       const sheetId = String(payload.sheetId);
       currentSheetId = sheetId;
-      const roomName = 'sheet_' + sheetId;
+      const roomName = tenantRoom(sheetId);
 
       socket.join(roomName);
 
@@ -99,7 +105,7 @@ export function initSmartSheetSocket(io: SocketIOServer) {
     }) => {
       if (!payload || !payload.sheetId || !payload.rowId || !payload.colId) return;
       const { sheetId, rowId, colId, value, updatedBy } = payload;
-      const roomName = 'sheet_' + sheetId;
+      const roomName = tenantRoom(sheetId);
 
       // Cek status apakah spreadsheet sedang DITUTUP (CLOSED)
       const status = await getSheetStatus(sheetId);
@@ -140,7 +146,7 @@ export function initSmartSheetSocket(io: SocketIOServer) {
     }) => {
       if (!payload || !payload.sheetId || !Array.isArray(payload.rows)) return;
       const { sheetId, rows, updatedBy } = payload;
-      const roomName = 'sheet_' + sheetId;
+      const roomName = tenantRoom(sheetId);
 
       const status = await getSheetStatus(sheetId);
       if (status === 'CLOSED') {
@@ -163,7 +169,7 @@ export function initSmartSheetSocket(io: SocketIOServer) {
     }) => {
       if (!payload || !payload.sheetId || !Array.isArray(payload.columns)) return;
       const { sheetId, columns, updatedBy } = payload;
-      const roomName = 'sheet_' + sheetId;
+      const roomName = tenantRoom(sheetId);
 
       const status = await getSheetStatus(sheetId);
       if (status === 'CLOSED') {
@@ -186,7 +192,7 @@ export function initSmartSheetSocket(io: SocketIOServer) {
     }) => {
       if (!payload || !payload.sheetId || !Array.isArray(payload.mergedCells)) return;
       const { sheetId, mergedCells, updatedBy } = payload;
-      const roomName = 'sheet_' + sheetId;
+      const roomName = tenantRoom(sheetId);
 
       const status = await getSheetStatus(sheetId);
       if (status === 'CLOSED') {
@@ -206,7 +212,7 @@ export function initSmartSheetSocket(io: SocketIOServer) {
       if (currentSheetId && activeViewers.has(currentSheetId)) {
         const roomMap = activeViewers.get(currentSheetId)!;
         roomMap.delete(socket.id);
-        const roomName = 'sheet_' + currentSheetId;
+        const roomName = tenantRoom(currentSheetId);
         if (roomMap.size === 0) {
           activeViewers.delete(currentSheetId);
         } else {
@@ -226,7 +232,7 @@ export function initSmartSheetSocket(io: SocketIOServer) {
 // Helper to broadcast from HTTP controllers (e.g. file upload or HTTP save)
 export function broadcastSheetCellUpdate(sheetId: string, rowId: string, colId: string, value: any, updatedBy?: string) {
   if (!ioInstance || !sheetId) return;
-  ioInstance.to('sheet_' + sheetId).emit('sheet:cell-updated', {
+  ioInstance.to(tenantRoom(sheetId)).emit('sheet:cell-updated', {
     rowId,
     colId,
     value,
@@ -236,7 +242,7 @@ export function broadcastSheetCellUpdate(sheetId: string, rowId: string, colId: 
 
 export function broadcastSheetRowsSync(sheetId: string, rows: any[], updatedBy?: string) {
   if (!ioInstance || !sheetId) return;
-  ioInstance.to('sheet_' + sheetId).emit('sheet:rows-synced', {
+  ioInstance.to(tenantRoom(sheetId)).emit('sheet:rows-synced', {
     rows,
     updatedBy: updatedBy || 'System'
   });

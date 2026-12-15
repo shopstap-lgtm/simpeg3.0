@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import { prisma } from '../../lib/prisma';
+import { getTenantUploadsDir } from '../../lib/tenantContext';
 
 export interface FileItem {
   filename: string;
@@ -37,11 +38,7 @@ function formatBytes(bytes: number): string {
 }
 
 function getUploadsDirectory(): string {
-  const dir = path.resolve(process.cwd(), 'public', 'uploads');
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  return dir;
+  return getTenantUploadsDir();
 }
 
 /**

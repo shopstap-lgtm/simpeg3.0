@@ -70,10 +70,8 @@ export async function uploadToStorage(
     try {
       const pathModule = await import('path');
       const fsModule = await import('fs');
-      const uploadsDir = pathModule.resolve(process.cwd(), 'public', 'uploads');
-      if (!fsModule.existsSync(uploadsDir)) {
-        fsModule.mkdirSync(uploadsDir, { recursive: true });
-      }
+      const { getTenantUploadsDir } = await import('./tenantContext');
+      const uploadsDir = getTenantUploadsDir();
 
       // Simpan langsung dengan format nama resmi tanpa prefix timestamp
       let finalFilename = filename;
@@ -194,7 +192,8 @@ export async function deleteFileFromStorage(fileUrlOrPath: string | null | undef
   try {
     const pathModule = await import('path');
     const fsModule = await import('fs');
-    const uploadsDir = pathModule.resolve(process.cwd(), 'public', 'uploads');
+    const { getTenantUploadsDir } = await import('./tenantContext');
+    const uploadsDir = getTenantUploadsDir();
 
     let filename = fileUrlOrPath;
     if (filename.includes('/uploads/')) {

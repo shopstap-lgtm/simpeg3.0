@@ -1,5 +1,6 @@
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import prisma from '../lib/prisma';
+import { getCurrentTenantSlug } from '../lib/tenantContext';
 
 let ioInstance: SocketIOServer | null = null;
 
@@ -8,44 +9,50 @@ const onlineChatUsers = new Map<string, { name: string; nip?: string; isAdmin: b
 
 function broadcastOnlineCount() {
   if (!ioInstance) return;
+  const slug = getCurrentTenantSlug();
   const uniqueKeys = new Set<string>();
   onlineChatUsers.forEach((u, sid) => {
     uniqueKeys.add(u.isAdmin ? `admin:${u.name}` : (u.nip || sid));
   });
-  ioInstance.to('chat_global').to('chat_admin').emit('chat:online-count', {
+  ioInstance.to(`chat_global_${slug}`).to(`chat_admin_${slug}`).emit('chat:online-count', {
     count: uniqueKeys.size
   });
 }
 
 export function emitCsMessage(employeeId: string, thread: any, message: any) {
   if (!ioInstance) return;
+  const slug = getCurrentTenantSlug();
   const payload = { thread, message };
-  ioInstance.to(`chat_emp_${employeeId}`).emit('chat:cs-message', payload);
-  ioInstance.to('chat_admin').emit('chat:cs-message', payload);
+  ioInstance.to(`chat_emp_${slug}_${employeeId}`).emit('chat:cs-message', payload);
+  ioInstance.to(`chat_admin_${slug}`).emit('chat:cs-message', payload);
 }
 
 export function emitGlobalMessage(message: any) {
   if (!ioInstance) return;
-  ioInstance.to('chat_global').to('chat_admin').emit('chat:global-message', { message });
+  const slug = getCurrentTenantSlug();
+  ioInstance.to(`chat_global_${slug}`).to(`chat_admin_${slug}`).emit('chat:global-message', { message });
 }
 
 export function emitGlobalDelete(messageId: string) {
   if (!ioInstance) return;
-  ioInstance.to('chat_global').to('chat_admin').emit('chat:global-deleted', { messageId });
+  const slug = getCurrentTenantSlug();
+  ioInstance.to(`chat_global_${slug}`).to(`chat_admin_${slug}`).emit('chat:global-deleted', { messageId });
 }
 
 export function emitCsMessageDeleted(employeeId: string, threadId: string, messageId: string) {
   if (!ioInstance) return;
+  const slug = getCurrentTenantSlug();
   const payload = { threadId, messageId };
-  ioInstance.to(`chat_emp_${employeeId}`).emit('chat:cs-deleted', payload);
-  ioInstance.to('chat_admin').emit('chat:cs-deleted', payload);
+  ioInstance.to(`chat_emp_${slug}_${employeeId}`).emit('chat:cs-deleted', payload);
+  ioInstance.to(`chat_admin_${slug}`).emit('chat:cs-deleted', payload);
 }
 
 export function emitCsThreadDeleted(employeeId: string, threadId: string) {
   if (!ioInstance) return;
+  const slug = getCurrentTenantSlug();
   const payload = { threadId };
-  ioInstance.to(`chat_emp_${employeeId}`).emit('chat:cs-thread-deleted', payload);
-  ioInstance.to('chat_admin').emit('chat:cs-thread-deleted', payload);
+  ioInstance.to(`chat_emp_${slug}_${employeeId}`).emit('chat:cs-thread-deleted', payload);
+  ioInstance.to(`chat_admin_${slug}`).emit('chat:cs-thread-deleted', payload);
 }
 
 export function initLiveChatSocket(io: SocketIOServer) {
@@ -63,8 +70,9 @@ export function initLiveChatSocket(io: SocketIOServer) {
         });
         if (!emp) return;
 
-        socket.join(`chat_emp_${emp.id}`);
-        socket.join('chat_global');
+        const slug = getCurrentTenantSlug();
+        socket.join(`chat_emp_${slug}_${emp.id}`);
+        socket.join(`chat_global_${slug}`);
         onlineChatUsers.set(socket.id, { name: emp.nama, nip: emp.nip, isAdmin: false });
         broadcastOnlineCount();
       } catch (e) {
@@ -73,8 +81,9 @@ export function initLiveChatSocket(io: SocketIOServer) {
     });
 
     socket.on('chat:join-admin', (payload: { name?: string }) => {
-      socket.join('chat_admin');
-      socket.join('chat_global');
+      const slug = getCurrentTenantSlug();
+      socket.join(`chat_admin_${slug}`);
+      socket.join(`chat_global_${slug}`);
       onlineChatUsers.set(socket.id, { name: payload?.name || 'Admin SIMPEG', isAdmin: true });
       broadcastOnlineCount();
     });

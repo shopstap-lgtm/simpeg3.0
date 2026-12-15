@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import prisma from '../../lib/prisma';
+import { getTenantUploadsDir } from '../../lib/tenantContext';
 import * as XLSX from 'xlsx';
 import path from 'path';
 import fs from 'fs';
@@ -72,7 +73,7 @@ const safeDeleteLocalFile = (fileUrl: string | null | undefined) => {
   if (!fileUrl) return;
   try {
     const filename = path.basename(fileUrl);
-    const localPath = path.join(process.cwd(), 'public', 'uploads', filename);
+    const localPath = path.join(getTenantUploadsDir(), filename);
     if (fs.existsSync(localPath)) {
       fs.unlinkSync(localPath);
     }

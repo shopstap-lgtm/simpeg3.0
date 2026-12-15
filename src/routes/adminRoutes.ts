@@ -21,26 +21,11 @@ import { cutiAdminController } from '../controllers/admin/cutiAdminController';
 import { liveChatController } from '../controllers/liveChatController';
 import { requireAdmin, requireSuperAdmin, requireSuperAdminOrDinas, requireNonDinas, requireMenuAccess } from '../middleware/requireAdmin';
 import { presenceService } from '../services/presenceService';
+import { getTenantUploadsDir } from '../lib/tenantContext';
 
 const router = Router();
 
-// Helper to get safe writable upload directory (handles Vercel Serverless read-only filesystem)
-const getUploadDir = () => {
-  const localUploadDir = path.join(process.cwd(), 'public', 'uploads');
-  try {
-    if (!fs.existsSync(localUploadDir)) {
-      fs.mkdirSync(localUploadDir, { recursive: true });
-    }
-    fs.accessSync(localUploadDir, fs.constants.W_OK);
-    return localUploadDir;
-  } catch {
-    const tmpUploadDir = path.join(os.tmpdir(), 'uploads');
-    if (!fs.existsSync(tmpUploadDir)) {
-      fs.mkdirSync(tmpUploadDir, { recursive: true });
-    }
-    return tmpUploadDir;
-  }
-};
+const getUploadDir = () => getTenantUploadsDir();
 
 const diskStorage = multer.diskStorage({
   destination: (req, file, cb) => {
@@ -148,7 +133,7 @@ router.post('/ekinerja-review/:id/delete', requireMenuAccess('ekinerja'), ekiner
 
 // Bulk Download seluruh berkas fisik uploads dalam satu file .tar.gz
 router.get('/backup/uploads-zip', (req, res) => {
-  const uploadsDir = path.resolve(process.cwd(), 'public', 'uploads');
+  const uploadsDir = getTenantUploadsDir();
   if (!fs.existsSync(uploadsDir)) {
     return res.status(404).send('Folder uploads belum ada.');
   }

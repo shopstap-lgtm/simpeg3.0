@@ -14,26 +14,11 @@ import { cutiPublicController } from '../controllers/cutiPublicController';
 import { liveChatController } from '../controllers/liveChatController';
 import { checkMaintenance } from '../middleware/maintenanceMiddleware';
 import { presenceService } from '../services/presenceService';
+import { getTenantUploadsDir } from '../lib/tenantContext';
 
 const router = Router();
 
-// Helper to get safe writable upload directory (handles Vercel Serverless read-only filesystem)
-const getUploadDir = () => {
-  const localUploadDir = path.join(process.cwd(), 'public', 'uploads');
-  try {
-    if (!fs.existsSync(localUploadDir)) {
-      fs.mkdirSync(localUploadDir, { recursive: true });
-    }
-    fs.accessSync(localUploadDir, fs.constants.W_OK);
-    return localUploadDir;
-  } catch {
-    const tmpUploadDir = path.join(os.tmpdir(), 'uploads');
-    if (!fs.existsSync(tmpUploadDir)) {
-      fs.mkdirSync(tmpUploadDir, { recursive: true });
-    }
-    return tmpUploadDir;
-  }
-};
+const getUploadDir = () => getTenantUploadsDir();
 
 // Configure multer for memory storage (Max 1MB per berkas)
 const upload = multer({

@@ -1,49 +1,54 @@
 import prisma from '../lib/prisma';
+import { getCurrentTenantSlug } from '../lib/tenantContext';
 
-let cmsCache: { data: any; expiresAt: number } | null = null;
+const cmsCacheMap = new Map<string, { data: any; expiresAt: number }>();
 const CMS_TTL_MS = 60 * 1000; // 60 detik
 
-let unitsCache: { data: any[]; expiresAt: number } | null = null;
+const unitsCacheMap = new Map<string, { data: any[]; expiresAt: number }>();
 const UNITS_TTL_MS = 5 * 60 * 1000; // 5 menit
 
 export async function getCachedCmsConfig() {
+  const tenantSlug = getCurrentTenantSlug();
   const now = Date.now();
-  if (cmsCache && now < cmsCache.expiresAt) {
-    return cmsCache.data;
+  const cached = cmsCacheMap.get(tenantSlug);
+  if (cached && now < cached.expiresAt) {
+    return cached.data;
   }
 
   const data = await prisma.cmsConfig.findUnique({
     where: { id: 'cms-main' }
   });
 
-  cmsCache = {
+  cmsCacheMap.set(tenantSlug, {
     data,
     expiresAt: now + CMS_TTL_MS
-  };
+  });
   return data;
 }
 
 export function invalidateCmsCache(): void {
-  cmsCache = null;
+  cmsCacheMap.delete(getCurrentTenantSlug());
 }
 
 export async function getCachedUnits() {
+  const tenantSlug = getCurrentTenantSlug();
   const now = Date.now();
-  if (unitsCache && now < unitsCache.expiresAt) {
-    return unitsCache.data;
+  const cached = unitsCacheMap.get(tenantSlug);
+  if (cached && now < cached.expiresAt) {
+    return cached.data;
   }
 
   const data = await prisma.unit.findMany({
     orderBy: { namaUnit: 'asc' }
   });
 
-  unitsCache = {
+  unitsCacheMap.set(tenantSlug, {
     data,
     expiresAt: now + UNITS_TTL_MS
-  };
+  });
   return data;
 }
 
 export function invalidateUnitsCache(): void {
-  unitsCache = null;
+  unitsCacheMap.delete(getCurrentTenantSlug());
 }

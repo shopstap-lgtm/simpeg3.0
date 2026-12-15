@@ -7,7 +7,15 @@ import session from 'express-session';
 import dotenv from 'dotenv';
 import publicRoutes from './routes/publicRoutes';
 import adminRoutes from './routes/adminRoutes';
+import pusatRoutes from './routes/pusatRoutes';
 import { presenceService } from './services/presenceService';
+import { KECAMATAN_LIST, getKecamatanBySlug } from './config/kecamatan';
+import {
+  TENANT_COOKIE_NAME,
+  getTenantUploadsDir,
+  resolveTenantFromRequest,
+  runWithTenant,
+} from './lib/tenantContext';
 
 dotenv.config();
 
@@ -50,32 +58,16 @@ export function createApp(): Express {
   console.log('[App] __dirname:', __dirname);
   console.log('[App] publicPath:', publicPath, '| exists:', fs.existsSync(publicPath));
 
-  app.use(
-    express.static(publicPath, {
-      maxAge: process.env.NODE_ENV === 'production' ? '7d' : '1h',
-      etag: true
-    })
-  );
+  const staticMiddleware = express.static(publicPath, {
+    maxAge: process.env.NODE_ENV === 'production' ? '7d' : '1h',
+    etag: true
+  });
 
-  // Dedicated static route for /uploads/ to guarantee 0% 404 error on Vercel
-  app.get('/uploads/:filename', (req: Request, res: Response) => {
-    const filename = path.basename(req.params.filename);
-    const searchDirs = [
-      path.join(cwd, 'public', 'uploads'),
-      path.join(__dirname, '..', 'public', 'uploads'),
-      path.join(__dirname, 'public', 'uploads')
-    ];
-
-    for (const dir of searchDirs) {
-      const filePath = path.join(dir, filename);
-      if (fs.existsSync(filePath)) {
-        res.setHeader('Content-Type', filename.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
-        res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
-        return res.sendFile(filePath);
-      }
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.path.startsWith('/uploads')) {
+      return next();
     }
-
-    res.status(404).send('Dokumen tidak ditemukan.');
+    return staticMiddleware(req, res, next);
   });
 
   // 5. View Engine Setup (EJS) with robust path resolution for Vercel Serverless
@@ -100,7 +92,79 @@ export function createApp(): Express {
   app.set('views', viewsPath);
   app.set('view engine', 'ejs');
 
-  // 5b. Lightweight Real-time Presence Tracking & User Context Middleware
+  // 5b. Multi-Kecamatan Portal, Switcher & Pusat Routes (Before Tenant Isolation Middleware)
+  app.get('/pilih-kecamatan', (req: Request, res: Response) => {
+    const nextPath = typeof req.query.next === 'string' && req.query.next.startsWith('/') ? req.query.next : '/';
+    res.render('portal-kecamatan', {
+      title: 'Pilih Kecamatan - SIMPEG Kabupaten Bekasi',
+      kecamatanList: KECAMATAN_LIST,
+      nextPath,
+    });
+  });
+
+  app.get('/kec/:slug', (req: Request, res: Response) => {
+    const kec = getKecamatanBySlug(req.params.slug);
+    if (!kec) {
+      return res.redirect('/pilih-kecamatan');
+    }
+    res.cookie(TENANT_COOKIE_NAME, kec.slug, {
+      httpOnly: false,
+      sameSite: 'lax',
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+    const nextPath =
+      typeof req.query.next === 'string' && req.query.next.startsWith('/')
+        ? req.query.next
+        : '/';
+    return res.redirect(nextPath);
+  });
+
+  app.use('/pusat', pusatRoutes);
+
+  // 5c. Tenant Isolation Middleware (DB + Upload Storage per Kecamatan)
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const tenant = resolveTenantFromRequest(req);
+    if (!tenant) {
+      const nextTarget = req.originalUrl && req.originalUrl !== '/' ? req.originalUrl : '/';
+      if (req.path === '/' || req.path === '/admin/login') {
+        return res.render('portal-kecamatan', {
+          title: 'Pilih Kecamatan - SIMPEG Kabupaten Bekasi',
+          kecamatanList: KECAMATAN_LIST,
+          nextPath: nextTarget,
+        });
+      }
+      return res.redirect(`/pilih-kecamatan?next=${encodeURIComponent(nextTarget)}`);
+    }
+
+    res.locals.currentKecamatan = tenant;
+    res.locals.kecamatanList = KECAMATAN_LIST;
+    return runWithTenant(tenant, () => next());
+  });
+
+  // 5d. Tenant-Isolated Static Routes for /uploads/ncr/* and /uploads/*
+  app.get('/uploads/ncr/:filename', (req: Request, res: Response) => {
+    const filename = path.basename(req.params.filename);
+    const filePath = path.join(getTenantUploadsDir('ncr'), filename);
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Content-Type', filename.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
+      res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+      return res.sendFile(filePath);
+    }
+    return res.status(404).send('Dokumen NCR tidak ditemukan.');
+  });
+
+  app.get('/uploads/:filename', (req: Request, res: Response) => {
+    const filename = path.basename(req.params.filename);
+    const filePath = path.join(getTenantUploadsDir(), filename);
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Content-Type', filename.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
+      res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+      return res.sendFile(filePath);
+    }
+    return res.status(404).send('Dokumen tidak ditemukan.');
+  });
+
+  // 5e. Lightweight Real-time Presence Tracking & User Context Middleware
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.locals.user = (req as any).session?.user || null;
 

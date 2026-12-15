@@ -1,4 +1,5 @@
 import prisma from '../lib/prisma';
+import { getCurrentTenantSlug } from '../lib/tenantContext';
 
 export interface AdminMenuItem {
   id: string;
@@ -128,19 +129,19 @@ export function getDefaultMenuPermissions(): Record<string, string[]> {
   return result;
 }
 
-let cachedMenuPermissions: Record<string, string[]> | null = null;
-let menuPermissionsCacheExpiry = 0;
+const menuPermissionsCacheMap = new Map<string, { data: Record<string, string[]>; expiresAt: number }>();
 const MENU_PERMISSIONS_TTL_MS = 5 * 60 * 1000; // 5 menit
 
 export function invalidateMenuPermissionsCache(): void {
-  cachedMenuPermissions = null;
-  menuPermissionsCacheExpiry = 0;
+  menuPermissionsCacheMap.delete(getCurrentTenantSlug());
 }
 
 export async function getMenuPermissions(): Promise<Record<string, string[]>> {
+  const tenantSlug = getCurrentTenantSlug();
   const now = Date.now();
-  if (cachedMenuPermissions && now < menuPermissionsCacheExpiry) {
-    return cachedMenuPermissions;
+  const cached = menuPermissionsCacheMap.get(tenantSlug);
+  if (cached && now < cached.expiresAt) {
+    return cached.data;
   }
 
   try {
@@ -164,8 +165,10 @@ export async function getMenuPermissions(): Promise<Record<string, string[]>> {
         combined.SUPER_ADMIN.push('users');
       }
 
-      cachedMenuPermissions = combined;
-      menuPermissionsCacheExpiry = now + MENU_PERMISSIONS_TTL_MS;
+      menuPermissionsCacheMap.set(tenantSlug, {
+        data: combined,
+        expiresAt: now + MENU_PERMISSIONS_TTL_MS
+      });
       return combined;
     }
   } catch (error) {
@@ -173,8 +176,10 @@ export async function getMenuPermissions(): Promise<Record<string, string[]>> {
   }
 
   const fallback = getDefaultMenuPermissions();
-  cachedMenuPermissions = fallback;
-  menuPermissionsCacheExpiry = now + MENU_PERMISSIONS_TTL_MS;
+  menuPermissionsCacheMap.set(tenantSlug, {
+    data: fallback,
+    expiresAt: now + MENU_PERMISSIONS_TTL_MS
+  });
   return fallback;
 }
 

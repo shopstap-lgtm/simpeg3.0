@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import prisma from '../../lib/prisma';
+import { getTenantUploadsDir } from '../../lib/tenantContext';
 import { ncrPdfService } from '../../services/ncrPdfService';
 
 const MONTH_NAMES = [
@@ -261,8 +262,10 @@ export const ncrAdminController = {
       // Remove physical file
       try {
         let fullPath = period.fileUrl;
-        if (fullPath.startsWith('/uploads/')) {
-          fullPath = path.join(process.cwd(), 'public', fullPath);
+        if (fullPath.startsWith('/uploads/ncr/')) {
+          fullPath = path.join(getTenantUploadsDir('ncr'), path.basename(fullPath));
+        } else if (fullPath.startsWith('/uploads/')) {
+          fullPath = path.join(getTenantUploadsDir(), path.basename(fullPath));
         }
         if (fs.existsSync(fullPath)) {
           fs.unlinkSync(fullPath);

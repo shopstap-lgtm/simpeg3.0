@@ -1,18 +1,21 @@
 import { Request, Response, NextFunction } from 'express';
 import prisma from '../lib/prisma';
+import { getCurrentTenantSlug } from '../lib/tenantContext';
 import { getMenuPermissions, canRoleAccessMenu } from '../services/menuPermissionService';
 
-let sidebarCountsCache: { clarifications: number; ekinerja: number; liveChat: number; expiresAt: number } | null = null;
+const sidebarCountsCacheMap = new Map<string, { clarifications: number; ekinerja: number; liveChat: number; expiresAt: number }>();
 const SIDEBAR_COUNTS_TTL_MS = 30 * 1000; // 30 detik
 
 export function invalidateAdminSidebarCache(): void {
-  sidebarCountsCache = null;
+  sidebarCountsCacheMap.delete(getCurrentTenantSlug());
 }
 
 async function getCachedSidebarCounts(): Promise<{ clarifications: number; ekinerja: number; liveChat: number }> {
+  const tenantSlug = getCurrentTenantSlug();
   const now = Date.now();
-  if (sidebarCountsCache && now < sidebarCountsCache.expiresAt) {
-    return sidebarCountsCache;
+  const cached = sidebarCountsCacheMap.get(tenantSlug);
+  if (cached && now < cached.expiresAt) {
+    return cached;
   }
 
   const [clarifications, ekinerja, liveChat] = await Promise.all([
@@ -21,20 +24,29 @@ async function getCachedSidebarCounts(): Promise<{ clarifications: number; ekine
     prisma.chatThread.count({ where: { unreadAdminCount: { gt: 0 } } }).catch(() => 0)
   ]);
 
-  sidebarCountsCache = {
+  const entry = {
     clarifications,
     ekinerja,
     liveChat,
     expiresAt: now + SIDEBAR_COUNTS_TTL_MS
   };
-  return sidebarCountsCache;
+  sidebarCountsCacheMap.set(tenantSlug, entry);
+  return entry;
+}
+
+function isAuthorizedForCurrentTenant(user: any): boolean {
+  if (!user) return false;
+  if (user.isCentralSuperAdmin) return true;
+  return user.tenantSlug === getCurrentTenantSlug();
 }
 
 export async function requireAdmin(req: Request, res: Response, next: NextFunction) {
   const user = (req as any).session?.user;
-  if (!user) {
+  if (!isAuthorizedForCurrentTenant(user)) {
     if ((req as any).session) {
-      (req as any).session.loginError = 'Silakan masuk terlebih dahulu untuk mengakses menu admin.';
+      (req as any).session.loginError = user
+        ? 'Sesi admin Anda hanya berlaku untuk kecamatan lain. Silakan login kembali di kecamatan ini.'
+        : 'Silakan masuk terlebih dahulu untuk mengakses menu admin.';
     }
     return res.redirect('/admin/login');
   }
@@ -42,8 +54,9 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
   // Invalidate sidebar badge cache only when mutations affect klarifikasi / ekinerja counts
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     if (req.path.includes('klarifikasi') || req.path.includes('ekinerja')) {
+      const slug = getCurrentTenantSlug();
       res.on('finish', () => {
-        sidebarCountsCache = null;
+        sidebarCountsCacheMap.delete(slug);
       });
     }
     return next();
@@ -78,7 +91,7 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
 
 export function requireSuperAdmin(req: Request, res: Response, next: NextFunction) {
   const user = (req as any).session?.user;
-  if (!user) {
+  if (!isAuthorizedForCurrentTenant(user)) {
     if ((req as any).session) {
       (req as any).session.loginError = 'Silakan masuk terlebih dahulu.';
     }
@@ -87,7 +100,7 @@ export function requireSuperAdmin(req: Request, res: Response, next: NextFunctio
 
   if (user.role !== 'SUPER_ADMIN') {
     return res.status(403).render('partials/404', {
-      title: 'Akses Ditolak (403) - SIMPEG Korwil Cibitung',
+      title: 'Akses Ditolak (403) - SIMPEG',
       page: '403',
       user
     });
@@ -98,7 +111,7 @@ export function requireSuperAdmin(req: Request, res: Response, next: NextFunctio
 
 export function requireSuperAdminOrDinas(req: Request, res: Response, next: NextFunction) {
   const user = (req as any).session?.user;
-  if (!user) {
+  if (!isAuthorizedForCurrentTenant(user)) {
     if ((req as any).session) {
       (req as any).session.loginError = 'Silakan masuk terlebih dahulu.';
     }

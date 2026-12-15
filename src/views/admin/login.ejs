@@ -31,6 +31,12 @@
           </div>
           <% } %>
 
+            <% if (typeof tenant !== 'undefined' && tenant) { %>
+              <div class="mb-3 px-3.5 py-2 rounded-xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-between text-xs text-indigo-200">
+                <span>Portal: <b class="text-white">Kecamatan <%= tenant.nama %></b></span>
+                <a href="/pilih-kecamatan?next=/admin/login" class="text-[11px] underline text-indigo-300 hover:text-white">Ganti</a>
+              </div>
+            <% } %>
             <form action="/admin/login" method="POST" class="space-y-4">
 
               <!-- Username Field -->

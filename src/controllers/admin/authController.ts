@@ -1,11 +1,13 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import prisma from '../../lib/prisma';
+import prisma, { getMasterPrisma } from '../../lib/prisma';
+import { getCurrentTenant, getCurrentTenantSlug } from '../../lib/tenantContext';
 
 export const authController = {
   showLogin: (req: Request, res: Response) => {
     const user = (req as any).session?.user;
-    if (user) {
+    const currentSlug = getCurrentTenantSlug();
+    if (user && (user.isCentralSuperAdmin || user.tenantSlug === currentSlug)) {
       return res.redirect('/admin/klarifikasi');
     }
 
@@ -14,10 +16,12 @@ export const authController = {
       delete (req as any).session.loginError;
     }
 
+    const tenant = getCurrentTenant();
     res.render('admin/login', {
-      title: 'Masuk Admin Portal - SIMPEG Korwil Cibitung',
+      title: `Masuk Admin Portal - SIMPEG ${tenant ? 'Kecamatan ' + tenant.nama : ''}`,
       page: 'admin-login',
-      error
+      error,
+      tenant
     });
   },
 
@@ -25,6 +29,7 @@ export const authController = {
     try {
       const { username, email, password } = req.body;
       const userIdentifier = (username || email || '').trim();
+      const currentSlug = getCurrentTenantSlug();
 
       if (!userIdentifier || !password) {
         if ((req as any).session) {
@@ -33,7 +38,8 @@ export const authController = {
         return res.redirect('/admin/login');
       }
 
-      const admin = await prisma.adminUser.findFirst({
+      let isCentralSuperAdmin = false;
+      let admin = await prisma.adminUser.findFirst({
         where: {
           OR: [
             { username: userIdentifier },
@@ -41,6 +47,23 @@ export const authController = {
           ]
         }
       });
+
+      // Fallback: check Superadmin Pusat in simpeg_master
+      if (!admin) {
+        const centralAdmin = await getMasterPrisma().adminUser.findFirst({
+          where: {
+            OR: [
+              { username: userIdentifier },
+              { email: userIdentifier }
+            ]
+          }
+        }).catch(() => null);
+
+        if (centralAdmin) {
+          admin = centralAdmin;
+          isCentralSuperAdmin = true;
+        }
+      }
 
       if (!admin) {
         if ((req as any).session) {
@@ -64,11 +87,11 @@ export const authController = {
         return res.redirect('/admin/login');
       }
 
-      // Update last login timestamp
-      await prisma.adminUser.update({
+      const targetDb = isCentralSuperAdmin ? getMasterPrisma() : prisma;
+      await targetDb.adminUser.update({
         where: { id: admin.id },
         data: { lastLogin: new Date().toISOString().replace('T', ' ').substring(0, 16) }
-      });
+      }).catch(() => {});
 
       if ((req as any).session) {
         (req as any).session.user = {
@@ -76,7 +99,9 @@ export const authController = {
           username: admin.username,
           email: admin.email,
           namaLengkap: admin.namaLengkap,
-          role: admin.role
+          role: isCentralSuperAdmin ? 'SUPER_ADMIN' : admin.role,
+          tenantSlug: currentSlug,
+          isCentralSuperAdmin
         };
         (req as any).session.toast = {
           type: 'success',
