@@ -3,17 +3,31 @@ import bcrypt from 'bcryptjs';
 import { KECAMATAN_LIST, getKecamatanBySlug } from '../config/kecamatan';
 import { getMasterPrisma, getPrismaForTenant } from '../lib/prisma';
 import { TENANT_COOKIE_NAME } from '../lib/tenantContext';
+import {
+  TENANT_FEATURES,
+  getTenantFeatures,
+  saveFeaturesForAllTenants,
+  saveTenantFeatures,
+} from '../services/tenantFeatureService';
 
 export function requireCentralAdmin(req: Request, res: Response, next: () => void) {
   const centralUser = (req as any).session?.centralUser;
   if (!centralUser) {
     if ((req as any).session) {
-      (req as any).session.pusatError = 'Silakan masuk sebagai Superadmin Pusat terlebih dahulu.';
+      (req as any).session.pusatError = 'Silakan masuk terlebih dahulu.';
     }
     return res.redirect('/pusat/login');
   }
   res.locals.centralUser = centralUser;
   next();
+}
+
+function parseFeaturesFromBody(body: Record<string, any>): Record<string, boolean> {
+  const result: Record<string, boolean> = {};
+  for (const f of TENANT_FEATURES) {
+    result[f.key] = body[`feat_${f.key}`] === 'on' || body[`feat_${f.key}`] === 'true';
+  }
+  return result;
 }
 
 export const pusatController = {
@@ -29,7 +43,7 @@ export const pusatController = {
     }
 
     res.render('pusat/login', {
-      title: 'Login Superadmin Pusat - SIMPEG 23 Kecamatan',
+      title: 'SIMPEG Pusat',
       error,
     });
   },
@@ -40,7 +54,7 @@ export const pusatController = {
       const identifier = (username || '').trim();
 
       if (!identifier || !password) {
-        (req as any).session.pusatError = 'Username dan password wajib diisi.';
+        (req as any).session.pusatError = 'Username dan kata sandi wajib diisi.';
         return res.redirect('/pusat/login');
       }
 
@@ -52,13 +66,13 @@ export const pusatController = {
       });
 
       if (!admin || !admin.isActive) {
-        (req as any).session.pusatError = 'Akun Superadmin Pusat tidak ditemukan atau nonaktif.';
+        (req as any).session.pusatError = 'Akun tidak ditemukan atau nonaktif.';
         return res.redirect('/pusat/login');
       }
 
       const valid = await bcrypt.compare(password, admin.passwordHash);
       if (!valid) {
-        (req as any).session.pusatError = 'Username atau password salah.';
+        (req as any).session.pusatError = 'Username atau kata sandi salah.';
         return res.redirect('/pusat/login');
       }
 
@@ -80,7 +94,7 @@ export const pusatController = {
     } catch (err) {
       console.error('[Pusat] Login error:', err);
       if ((req as any).session) {
-        (req as any).session.pusatError = 'Terjadi kesalahan sistem saat login pusat.';
+        (req as any).session.pusatError = 'Gagal memproses login.';
       }
       return res.redirect('/pusat/login');
     }
@@ -109,14 +123,16 @@ export const pusatController = {
         batch.map(async (kec) => {
           try {
             const db = getPrismaForTenant(kec.slug);
-            const [units, employees, admins] = await Promise.all([
+            const [units, employees, admins, features] = await Promise.all([
               db.unit.count(),
               db.employee.count({ where: { aktif: true } }),
               db.adminUser.count(),
+              getTenantFeatures(kec.slug),
             ]);
-            return { ...kec, units, employees, admins, ready: true };
+            const enabledCount = TENANT_FEATURES.filter((f) => features[f.key] !== false).length;
+            return { ...kec, units, employees, admins, enabledCount, totalFeatures: TENANT_FEATURES.length, ready: true };
           } catch {
-            return { ...kec, units: 0, employees: 0, admins: 0, ready: false };
+            return { ...kec, units: 0, employees: 0, admins: 0, enabledCount: 0, totalFeatures: TENANT_FEATURES.length, ready: false };
           }
         })
       );
@@ -124,11 +140,84 @@ export const pusatController = {
     }
 
     res.render('pusat/dashboard', {
-      title: 'Dashboard Superadmin Pusat - 23 Kecamatan',
+      title: 'SIMPEG Pusat · 23 Kecamatan',
       centralUser,
       kecStats,
       toast,
     });
+  },
+
+  showFeatures: async (req: Request, res: Response) => {
+    const centralUser = (req as any).session?.centralUser;
+    const toast = (req as any).session?.pusatToast || null;
+    if ((req as any).session) {
+      delete (req as any).session.pusatToast;
+    }
+
+    const requestedSlug = (req.params.slug || req.query.kec || 'all').toString().toLowerCase();
+    const isAllMode = requestedSlug === 'all';
+    const selectedKec = isAllMode ? null : getKecamatanBySlug(requestedSlug) || KECAMATAN_LIST[0];
+
+    const featureMap = selectedKec
+      ? await getTenantFeatures(selectedKec.slug)
+      : await getTenantFeatures(KECAMATAN_LIST[0].slug);
+
+    const summaries = await Promise.all(
+      KECAMATAN_LIST.map(async (k) => {
+        const fm = await getTenantFeatures(k.slug);
+        const count = TENANT_FEATURES.filter((f) => fm[f.key] !== false).length;
+        return { slug: k.slug, nama: k.nama, enabledCount: count };
+      })
+    );
+
+    res.render('pusat/fitur', {
+      title: 'Kontrol Fitur · SIMPEG Pusat',
+      centralUser,
+      isAllMode,
+      selectedKec,
+      kecamatanList: KECAMATAN_LIST,
+      summaries,
+      publicFeatures: TENANT_FEATURES.filter((f) => f.group === 'public'),
+      adminFeatures: TENANT_FEATURES.filter((f) => f.group === 'admin'),
+      totalFeatures: TENANT_FEATURES.length,
+      featureMap,
+      toast,
+    });
+  },
+
+  saveFeatures: async (req: Request, res: Response) => {
+    const target = (req.params.slug || 'all').toLowerCase();
+    const features = parseFeaturesFromBody(req.body);
+
+    try {
+      if (target === 'all') {
+        await saveFeaturesForAllTenants(features);
+        (req as any).session.pusatToast = {
+          type: 'success',
+          message: 'Pengaturan menu & fitur diterapkan ke seluruh 23 kecamatan.',
+        };
+        return res.redirect('/pusat/fitur');
+      }
+
+      const kec = getKecamatanBySlug(target);
+      if (!kec) {
+        return res.status(404).send('Kecamatan tidak ditemukan.');
+      }
+
+      await saveTenantFeatures(kec.slug, features);
+      (req as any).session.pusatToast = {
+        type: 'success',
+        message: `Pengaturan fitur Kecamatan ${kec.nama} disimpan.`,
+      };
+      return res.redirect(`/pusat/fitur/${kec.slug}`);
+    } catch (err: any) {
+      console.error('[Pusat] saveFeatures error:', err);
+      (req as any).session.pusatToast = {
+        type: 'error',
+        message: err?.message || 'Gagal menyimpan pengaturan fitur.',
+      };
+      return res.redirect(target === 'all' ? '/pusat/fitur' : `/pusat/fitur/${target}`);
+    }
   },
 
   enterKecamatan: (req: Request, res: Response) => {
@@ -180,7 +269,7 @@ export const pusatController = {
       if (!cleanUser || !password) {
         (req as any).session.pusatToast = {
           type: 'error',
-          message: 'Username dan password wajib diisi.',
+          message: 'Username dan kata sandi wajib diisi.',
         };
         return res.redirect('/pusat');
       }
@@ -207,7 +296,7 @@ export const pusatController = {
 
       (req as any).session.pusatToast = {
         type: 'success',
-        message: `Admin "${cleanUser}" (${targetRole}) berhasil disimpan di Kecamatan ${kec.nama}.`,
+        message: `Admin "${cleanUser}" (${targetRole}) disimpan di Kecamatan ${kec.nama}.`,
       };
     } catch (err: any) {
       console.error('[Pusat] createKecamatanAdmin error:', err);

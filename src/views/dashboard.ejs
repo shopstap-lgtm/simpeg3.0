@@ -266,8 +266,10 @@
       </div>
 
       <!-- Quick Action Cards (1 col on large screen) -->
+      <% const dashFeatOk = (k) => (typeof isFeatureEnabled !== 'function') || isFeatureEnabled(k); %>
       <div class="space-y-6">
         
+        <% if (dashFeatOk('pub_absensi')) { %>
         <!-- Card 1: Rekap Absensi CTA -->
         <div class="custom-card p-6 bg-gradient-to-br from-indigo-600 to-indigo-800 text-white relative overflow-hidden shadow-lg shadow-indigo-100">
           <div class="relative z-10 space-y-4">
@@ -287,7 +289,9 @@
           </div>
           <div class="absolute -bottom-10 -right-10 w-32 h-32 bg-white/10 rounded-full blur-xl pointer-events-none"></div>
         </div>
+        <% } %>
 
+        <% if (dashFeatOk('pub_ekinerja')) { %>
         <!-- Card 2: Laporan E-Kinerja CTA -->
         <div class="custom-card p-6 border-slate-200 bg-white">
           <div class="space-y-4">
@@ -306,6 +310,7 @@
             </a>
           </div>
         </div>
+        <% } %>
 
       </div>
 

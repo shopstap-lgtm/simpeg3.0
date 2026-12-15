@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import prisma, { getMasterPrisma } from '../../lib/prisma';
 import { getCurrentTenant, getCurrentTenantSlug } from '../../lib/tenantContext';
+import { getFirstEnabledAdminRoute, getTenantFeatures } from '../../services/tenantFeatureService';
 
 export const authController = {
   showLogin: (req: Request, res: Response) => {
@@ -108,9 +109,11 @@ export const authController = {
           message: `Selamat datang kembali, ${admin.namaLengkap}!`
         };
 
-        return (req as any).session.save((saveErr: any) => {
+        return (req as any).session.save(async (saveErr: any) => {
           if (saveErr) console.error('[Auth] Session save error:', saveErr);
-          return res.redirect('/admin/klarifikasi');
+          const features = await getTenantFeatures(currentSlug).catch(() => null);
+          const targetRoute = features ? getFirstEnabledAdminRoute(features) : '/admin/klarifikasi';
+          return res.redirect(targetRoute);
         });
       }
 

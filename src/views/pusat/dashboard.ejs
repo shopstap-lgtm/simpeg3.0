@@ -6,75 +6,115 @@
   <title><%= title %></title>
   <link rel="stylesheet" href="/css/styles.css">
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen">
-  <header class="bg-slate-900 text-white">
-    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <span class="text-[11px] font-mono uppercase tracking-wider text-indigo-300">Superadmin Pusat</span>
-        <h1 class="text-lg font-extrabold">Dashboard Kendali 23 Kecamatan</h1>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen">
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-6">
+        <a href="/pusat" class="flex items-center gap-2.5 text-slate-900 font-bold text-sm tracking-tight">
+          <img src="/img/logo-emblem.png?v=4" alt="" class="w-6 h-6 object-contain">
+          <span>SIMPEG Pusat</span>
+        </a>
+        <nav class="flex items-center gap-1">
+          <a href="/pusat" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-900">
+            Kecamatan
+          </a>
+          <a href="/pusat/fitur" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50">
+            Kontrol Fitur
+          </a>
+        </nav>
       </div>
+
       <div class="flex items-center gap-3 text-xs">
-        <span class="text-slate-300">Masuk sebagai <b><%= centralUser.namaLengkap %></b></span>
-        <a href="/pilih-kecamatan" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-semibold">Portal Publik</a>
-        <a href="/pusat/logout" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 font-semibold">Keluar</a>
+        <span class="hidden sm:inline text-slate-500"><%= centralUser.namaLengkap %></span>
+        <a href="/pilih-kecamatan" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium">
+          Portal
+        </a>
+        <a href="/pusat/logout" class="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 font-medium">
+          Keluar
+        </a>
       </div>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-4 py-6">
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-4">
     <% if (toast) { %>
-      <div class="mb-4 p-3 rounded-xl text-xs font-semibold border <%= toast.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-red-50 border-red-200 text-red-800' %>">
+      <div class="px-4 py-2.5 rounded-xl text-xs font-medium border <%= toast.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' %>">
         <%= toast.message %>
       </div>
     <% } %>
 
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-      <input type="text" placeholder="Cari kecamatan..."
-             oninput="const q = this.value.toLowerCase(); document.querySelectorAll('.kec-row').forEach(el => { el.style.display = el.dataset.name.includes(q) ? '' : 'none'; });"
-             class="w-full sm:w-80 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:border-indigo-500">
-      <p class="text-xs text-slate-500">Klik <b>Masuk Admin</b> untuk langsung mengelola kecamatan terkait dengan hak Superadmin Pusat.</p>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <h1 class="text-base font-bold text-slate-900">23 Kecamatan</h1>
+        <span class="text-xs font-mono text-slate-400">Kab. Bekasi</span>
+      </div>
+      <div class="flex items-center gap-2 w-full sm:w-auto">
+        <input type="text" placeholder="Cari kecamatan..."
+               oninput="const q = this.value.toLowerCase(); document.querySelectorAll('.kec-row').forEach(el => { el.style.display = el.dataset.name.includes(q) ? '' : 'none'; });"
+               class="w-full sm:w-64 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs outline-none focus:border-slate-400">
+        <a href="/pusat/fitur" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+          Atur Fitur
+        </a>
+      </div>
     </div>
 
-    <div class="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+    <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
       <table class="w-full text-left border-collapse text-xs">
         <thead>
-          <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px]">
-            <th class="px-4 py-3">No</th>
-            <th class="px-4 py-3">Kecamatan</th>
-            <th class="px-4 py-3">Database</th>
-            <th class="px-4 py-3 text-center">Unit Kerja</th>
-            <th class="px-4 py-3 text-center">Pegawai</th>
-            <th class="px-4 py-3 text-center">Admin</th>
-            <th class="px-4 py-3 text-right">Aksi</th>
+          <tr class="border-b border-slate-200 text-slate-500 text-[11px] font-semibold bg-slate-50/70">
+            <th class="px-4 py-2.5 w-10">#</th>
+            <th class="px-4 py-2.5">Kecamatan</th>
+            <th class="px-4 py-2.5">Status</th>
+            <th class="px-4 py-2.5 text-center">Unit</th>
+            <th class="px-4 py-2.5 text-center">Pegawai</th>
+            <th class="px-4 py-2.5 text-center">Admin</th>
+            <th class="px-4 py-2.5 text-center">Fitur Aktif</th>
+            <th class="px-4 py-2.5 text-right">Aksi</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100">
           <% kecStats.forEach(function(k, idx) { %>
-            <tr class="kec-row hover:bg-slate-50/70" data-name="<%= k.nama.toLowerCase() %>">
-              <td class="px-4 py-3 font-mono text-slate-400"><%= idx + 1 %></td>
-              <td class="px-4 py-3 font-bold text-slate-900">Kecamatan <%= k.nama %></td>
-              <td class="px-4 py-3 font-mono text-slate-500">
-                <%= k.dbName %>
-                <% if (!k.ready) { %><span class="ml-1 px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px]">Offline</span><% } %>
+            <tr class="kec-row hover:bg-slate-50/60 transition-colors" data-name="<%= k.nama.toLowerCase() %>">
+              <td class="px-4 py-2.5 font-mono text-slate-400"><%= String(idx + 1).padStart(2, '0') %></td>
+              <td class="px-4 py-2.5">
+                <div class="font-semibold text-slate-900"><%= k.nama %></div>
+                <div class="text-[11px] font-mono text-slate-400"><%= k.slug %></div>
               </td>
-              <td class="px-4 py-3 text-center font-semibold"><%= k.units %></td>
-              <td class="px-4 py-3 text-center font-semibold"><%= k.employees %></td>
-              <td class="px-4 py-3 text-center font-semibold"><%= k.admins %></td>
-              <td class="px-4 py-3 text-right">
+              <td class="px-4 py-2.5">
+                <% if (k.ready) { %>
+                  <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Aktif
+                  </span>
+                <% } else { %>
+                  <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-rose-600">
+                    <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Offline
+                  </span>
+                <% } %>
+              </td>
+              <td class="px-4 py-2.5 text-center tabular-nums text-slate-700"><%= k.units %></td>
+              <td class="px-4 py-2.5 text-center tabular-nums text-slate-700"><%= k.employees %></td>
+              <td class="px-4 py-2.5 text-center tabular-nums text-slate-700"><%= k.admins %></td>
+              <td class="px-4 py-2.5 text-center">
+                <a href="/pusat/fitur/<%= k.slug %>"
+                   class="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-mono font-medium <%= k.enabledCount === k.totalFeatures ? 'border-slate-200 text-slate-600 hover:border-slate-400' : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100' %>">
+                  <%= k.enabledCount %>/<%= k.totalFeatures %>
+                </a>
+              </td>
+              <td class="px-4 py-2.5 text-right">
                 <div class="inline-flex items-center gap-1.5">
-                  <a href="/pusat/masuk/<%= k.slug %>"
-                     class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">
-                    Masuk Admin
-                  </a>
-                  <a href="/kec/<%= k.slug %>"
-                     class="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold">
-                    Portal
+                  <a href="/pusat/fitur/<%= k.slug %>"
+                     class="px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium">
+                    Fitur
                   </a>
                   <button type="button"
                           onclick="openAdminModal('<%= k.slug %>', '<%= k.nama %>')"
-                          class="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold">
-                    + Admin
+                          class="px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium">
+                    Admin
                   </button>
+                  <a href="/pusat/masuk/<%= k.slug %>"
+                     class="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-medium">
+                    Masuk
+                  </a>
                 </div>
               </td>
             </tr>
@@ -84,37 +124,36 @@
     </div>
   </main>
 
-  <!-- Modal Tambah/Reset Admin Kecamatan -->
-  <div id="adminModal" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+  <div id="adminModal" class="hidden fixed inset-0 bg-slate-900/40 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl border border-slate-200 max-w-sm w-full p-5 shadow-lg">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="text-sm font-extrabold text-slate-900">Atur Admin <span id="modalKecName"></span></h3>
-        <button type="button" onclick="document.getElementById('adminModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700">&times;</button>
+        <h3 class="text-sm font-bold text-slate-900">Admin <span id="modalKecName"></span></h3>
+        <button type="button" onclick="document.getElementById('adminModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 text-base leading-none">&times;</button>
       </div>
       <form id="adminForm" method="POST" class="space-y-3">
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Username</label>
-          <input type="text" name="username" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-indigo-600" placeholder="admin_cibitung">
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Username</label>
+          <input type="text" name="username" required class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-slate-500">
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap</label>
-          <input type="text" name="namaLengkap" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-indigo-600" placeholder="Admin Korwil Kecamatan">
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nama Lengkap</label>
+          <input type="text" name="namaLengkap" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-slate-500">
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Role</label>
-          <select name="role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-indigo-600">
-            <option value="SUPER_ADMIN">Administrator (Akses Penuh Kecamatan)</option>
-            <option value="ADMIN_KORWIL">ADMIN_KORWIL (Admin Korwil Kecamatan)</option>
-            <option value="ADMIN_DINAS">ADMIN_DINAS</option>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Role</label>
+          <select name="role" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-slate-500">
+            <option value="SUPER_ADMIN">Administrator</option>
+            <option value="ADMIN_KORWIL">Admin Korwil</option>
+            <option value="ADMIN_DINAS">Admin Dinas</option>
           </select>
         </div>
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Password</label>
-          <input type="password" name="password" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-indigo-600" placeholder="Password baru">
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kata Sandi</label>
+          <input type="password" name="password" required class="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-slate-500">
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="document.getElementById('adminModal').classList.add('hidden')" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold">Batal</button>
-          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Simpan Admin</button>
+          <button type="button" onclick="document.getElementById('adminModal').classList.add('hidden')" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600">Batal</button>
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">Simpan</button>
         </div>
       </form>
     </div>
@@ -122,7 +161,7 @@
 
   <script>
     function openAdminModal(slug, nama) {
-      document.getElementById('modalKecName').textContent = 'Kecamatan ' + nama;
+      document.getElementById('modalKecName').textContent = nama;
       document.getElementById('adminForm').action = '/pusat/kecamatan/' + slug + '/admin';
       document.getElementById('adminModal').classList.remove('hidden');
     }

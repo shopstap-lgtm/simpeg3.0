@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import prisma from '../lib/prisma';
 import { getCurrentTenantSlug } from '../lib/tenantContext';
 import { getMenuPermissions, canRoleAccessMenu } from '../services/menuPermissionService';
+import { getTenantFeatures } from '../services/tenantFeatureService';
 
 const sidebarCountsCacheMap = new Map<string, { clarifications: number; ekinerja: number; liveChat: number; expiresAt: number }>();
 const SIDEBAR_COUNTS_TTL_MS = 30 * 1000; // 30 detik
@@ -68,6 +69,11 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
   }
 
   // Populate badge notification counters and dynamic menu permissions for admin sidebar
+  const checkFeature = (menuId: string): boolean => {
+    const tf = res.locals.tenantFeatures;
+    return !tf || tf[`adm_${menuId}`] !== false;
+  };
+
   try {
     const [counts, menuPermissions] = await Promise.all([
       getCachedSidebarCounts(),
@@ -77,25 +83,36 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
     res.locals.pendingEkinerjaCount = counts.ekinerja;
     res.locals.unreadLiveChatCount = counts.liveChat;
     res.locals.menuPermissions = menuPermissions;
-    res.locals.canAccessMenu = (menuId: string) => canRoleAccessMenu(menuPermissions, user.role, menuId);
+    res.locals.canAccessMenu = (menuId: string) => checkFeature(menuId) && canRoleAccessMenu(menuPermissions, user.role, menuId);
   } catch (err) {
     res.locals.pendingClarificationsCount = 0;
     res.locals.pendingEkinerjaCount = 0;
     res.locals.unreadLiveChatCount = 0;
     res.locals.menuPermissions = {};
-    res.locals.canAccessMenu = (menuId: string) => user.role === 'SUPER_ADMIN';
+    res.locals.canAccessMenu = (menuId: string) => checkFeature(menuId) && user.role === 'SUPER_ADMIN';
   }
 
   next();
 }
 
-export function requireSuperAdmin(req: Request, res: Response, next: NextFunction) {
+export async function requireSuperAdmin(req: Request, res: Response, next: NextFunction) {
   const user = (req as any).session?.user;
   if (!isAuthorizedForCurrentTenant(user)) {
     if ((req as any).session) {
       (req as any).session.loginError = 'Silakan masuk terlebih dahulu.';
     }
     return res.redirect('/admin/login');
+  }
+
+  if (req.path.startsWith('/users')) {
+    const features = res.locals.tenantFeatures || await getTenantFeatures(getCurrentTenantSlug());
+    if (features['adm_users'] === false) {
+      return res.status(403).render('partials/404', {
+        title: 'Fitur Dinonaktifkan - SIMPEG',
+        page: '403',
+        user
+      });
+    }
   }
 
   if (user.role !== 'SUPER_ADMIN') {
@@ -109,13 +126,22 @@ export function requireSuperAdmin(req: Request, res: Response, next: NextFunctio
   next();
 }
 
-export function requireSuperAdminOrDinas(req: Request, res: Response, next: NextFunction) {
+export async function requireSuperAdminOrDinas(req: Request, res: Response, next: NextFunction) {
   const user = (req as any).session?.user;
   if (!isAuthorizedForCurrentTenant(user)) {
     if ((req as any).session) {
       (req as any).session.loginError = 'Silakan masuk terlebih dahulu.';
     }
     return res.redirect('/admin/login');
+  }
+
+  const features = res.locals.tenantFeatures || await getTenantFeatures(getCurrentTenantSlug());
+  if (features['adm_upload_absensi'] === false) {
+    return res.status(403).render('partials/404', {
+      title: 'Fitur Dinonaktifkan - SIMPEG',
+      page: '403',
+      user
+    });
   }
 
   if (user.role !== 'SUPER_ADMIN' && user.role !== 'ADMIN_DINAS') {
@@ -161,6 +187,19 @@ export function requireMenuAccess(menuId: string) {
         (req as any).session.loginError = 'Silakan masuk terlebih dahulu.';
       }
       return res.redirect('/admin/login');
+    }
+
+    try {
+      const features = res.locals.tenantFeatures || await getTenantFeatures(getCurrentTenantSlug());
+      if (features[`adm_${menuId}`] === false) {
+        return res.status(403).render('partials/404', {
+          title: 'Fitur Dinonaktifkan - SIMPEG',
+          page: '403',
+          user
+        });
+      }
+    } catch (err) {
+      console.error(`Error checking feature toggle for ${menuId}:`, err);
     }
 
     if (user.role === 'SUPER_ADMIN') {

@@ -1,18 +1,22 @@
 <footer class="mt-auto border-t border-slate-200/80 bg-white py-8 text-slate-600">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
     <div class="flex items-center justify-center text-center">
+      <% const featOkFooter = (k) => (typeof isFeatureEnabled !== 'function') || isFeatureEnabled(k); %>
       <div class="flex flex-wrap items-center justify-center gap-6 text-xs font-medium text-slate-500">
         <a href="/" class="hover:text-indigo-600 transition-colors">Dashboard</a>
-        <a href="/absensi" class="hover:text-indigo-600 transition-colors">Rekap Absensi</a>
-        <a href="/cuti" class="hover:text-indigo-600 transition-colors">Rekap Cuti</a>
-        <a href="/ekinerja" class="hover:text-indigo-600 transition-colors">Laporan E-Kinerja</a>
+        <% if (featOkFooter('pub_absensi')) { %><a href="/absensi" class="hover:text-indigo-600 transition-colors">Rekap Absensi</a><% } %>
+        <% if (featOkFooter('pub_cuti')) { %><a href="/cuti" class="hover:text-indigo-600 transition-colors">Rekap Cuti</a><% } %>
+        <% if (featOkFooter('pub_ekinerja')) { %><a href="/ekinerja" class="hover:text-indigo-600 transition-colors">Laporan E-Kinerja</a><% } %>
+        <% if (featOkFooter('pub_ncr_gaji')) { %><a href="/ncr-gaji" class="hover:text-indigo-600 transition-colors">NCR Gaji</a><% } %>
         <a href="/admin/login" class="hover:text-indigo-600 transition-colors">Portal Admin</a>
       </div>
     </div>
   </div>
 </footer>
 
-<%- include('live-chat-widget') %>
+<% if (featOkFooter('pub_live_chat')) { %>
+  <%- include('live-chat-widget') %>
+<% } %>
 
 <script>
   // Initialize Lucide icons on page load

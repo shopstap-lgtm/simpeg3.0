@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= title %></title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen">
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-6">
+        <a href="/pusat" class="flex items-center gap-2.5 text-slate-900 font-bold text-sm tracking-tight">
+          <img src="/img/logo-emblem.png?v=4" alt="" class="w-6 h-6 object-contain">
+          <span>SIMPEG Pusat</span>
+        </a>
+        <nav class="flex items-center gap-1">
+          <a href="/pusat" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50">
+            Kecamatan
+          </a>
+          <a href="/pusat/fitur" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-900">
+            Kontrol Fitur
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex items-center gap-3 text-xs">
+        <span class="hidden sm:inline text-slate-500"><%= centralUser.namaLengkap %></span>
+        <a href="/pusat/logout" class="px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 font-medium">
+          Keluar
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-4">
+    <% if (toast) { %>
+      <div class="px-4 py-2.5 rounded-xl text-xs font-medium border <%= toast.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' %>">
+        <%= toast.message %>
+      </div>
+    <% } %>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Sidebar Pemilih Target Kecamatan -->
+      <aside class="lg:col-span-4 xl:col-span-3 bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div class="p-3 border-b border-slate-100">
+          <input type="text" placeholder="Filter kecamatan..."
+                 oninput="const q = this.value.toLowerCase(); document.querySelectorAll('.kec-nav-item').forEach(el => { el.style.display = el.dataset.name.includes(q) ? '' : 'none'; });"
+                 class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs outline-none focus:border-slate-400">
+        </div>
+        <div class="p-1.5 max-h-[70vh] overflow-y-auto space-y-0.5 text-xs">
+          <a href="/pusat/fitur"
+             class="flex items-center justify-between px-3 py-2 rounded-lg font-semibold transition-colors <%= isAllMode ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100' %>">
+            <span>Semua Kecamatan (Massal)</span>
+            <span class="font-mono text-[10px] opacity-75">23</span>
+          </a>
+          <div class="my-1.5 border-t border-slate-100"></div>
+          <% summaries.forEach(function(s) { 
+               const isSelected = !isAllMode && selectedKec && selectedKec.slug === s.slug;
+          %>
+            <a href="/pusat/fitur/<%= s.slug %>"
+               data-name="<%= s.nama.toLowerCase() %>"
+               class="kec-nav-item flex items-center justify-between px-3 py-1.5 rounded-lg transition-colors <%= isSelected ? 'bg-slate-900 text-white font-semibold' : 'text-slate-700 hover:bg-slate-100' %>">
+              <span class="truncate"><%= s.nama %></span>
+              <span class="font-mono text-[10px] <%= isSelected ? 'text-slate-300' : (s.enabledCount < totalFeatures ? 'text-amber-600 font-semibold' : 'text-slate-400') %>">
+                <%= s.enabledCount %>/<%= totalFeatures %>
+              </span>
+            </a>
+          <% }); %>
+        </div>
+      </aside>
+
+      <!-- Panel Pengaturan Fitur -->
+      <section class="lg:col-span-8 xl:col-span-9 bg-white rounded-xl border border-slate-200">
+        <form action="/pusat/fitur/<%= isAllMode ? 'all' : selectedKec.slug %>"
+              method="POST"
+              id="featureForm"
+              data-confirm="<%= isAllMode ? 'Terapkan pengaturan fitur ini ke seluruh 23 kecamatan?' : '' %>"
+              onsubmit="const msg = this.dataset.confirm; return !msg || confirm(msg);">
+          <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 class="text-sm font-bold text-slate-900">
+                <%= isAllMode ? 'Terapkan ke Semua Kecamatan' : 'Kecamatan ' + selectedKec.nama %>
+              </h1>
+              <% if (!isAllMode) { %>
+                <span class="text-[11px] font-mono text-slate-400"><%= selectedKec.slug %>.korwilcibitung.cloud</span>
+              <% } %>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <button type="button" onclick="setAllChecks(true)" class="px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-600 font-medium">
+                Aktifkan Semua
+              </button>
+              <button type="button" onclick="setAllChecks(false)" class="px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-600 font-medium">
+                Matikan Semua
+              </button>
+            </div>
+          </div>
+
+          <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Group 1: Menu Publik -->
+            <div class="space-y-2.5">
+              <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-1">Menu Publik</h2>
+              <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                <% publicFeatures.forEach(function(item) { %>
+                  <label class="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-slate-50/70 cursor-pointer">
+                    <div class="min-w-0">
+                      <div class="text-xs font-semibold text-slate-800"><%= item.label %></div>
+                      <div class="text-[11px] font-mono text-slate-400 truncate"><%= item.route %></div>
+                    </div>
+                    <input type="checkbox"
+                           name="feat_<%= item.key %>"
+                           class="feat-checkbox sr-only peer"
+                           <%= featureMap[item.key] !== false ? 'checked' : '' %>>
+                    <span class="w-9 h-5 bg-slate-200 rounded-full relative transition-colors peer-checked:bg-slate-900 shrink-0 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-transform peer-checked:after:translate-x-4"></span>
+                  </label>
+                <% }); %>
+              </div>
+            </div>
+
+            <!-- Group 2: Menu Admin -->
+            <div class="space-y-2.5">
+              <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-1">Menu Admin Kecamatan</h2>
+              <div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                <% adminFeatures.forEach(function(item) { %>
+                  <label class="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-slate-50/70 cursor-pointer">
+                    <div class="min-w-0">
+                      <div class="text-xs font-semibold text-slate-800"><%= item.label %></div>
+                      <div class="text-[11px] font-mono text-slate-400 truncate"><%= item.route %></div>
+                    </div>
+                    <input type="checkbox"
+                           name="feat_<%= item.key %>"
+                           class="feat-checkbox sr-only peer"
+                           <%= featureMap[item.key] !== false ? 'checked' : '' %>>
+                    <span class="w-9 h-5 bg-slate-200 rounded-full relative transition-colors peer-checked:bg-slate-900 shrink-0 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-transform peer-checked:after:translate-x-4"></span>
+                  </label>
+                <% }); %>
+              </div>
+            </div>
+          </div>
+
+          <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50/60 rounded-b-xl flex items-center justify-end gap-2">
+            <button type="submit"
+                    class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors">
+              <%= isAllMode ? 'Terapkan ke 23 Kecamatan' : 'Simpan Perubahan' %>
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    function setAllChecks(checked) {
+      document.querySelectorAll('.feat-checkbox').forEach(el => {
+        el.checked = checked;
+      });
+    }
+  </script>
+</body>
+</html>

@@ -13,6 +13,7 @@ import { smartSheetController } from '../controllers/admin/smartSheetController'
 import { cutiPublicController } from '../controllers/cutiPublicController';
 import { liveChatController } from '../controllers/liveChatController';
 import { checkMaintenance } from '../middleware/maintenanceMiddleware';
+import { requireFeature } from '../middleware/featureMiddleware';
 import { presenceService } from '../services/presenceService';
 import { getTenantUploadsDir } from '../lib/tenantContext';
 
@@ -63,28 +64,28 @@ router.get('/ping', (req, res) => {
 router.get('/', checkMaintenance('dashboard', 'Dashboard Utama'), dashboardController.show);
 
 // Absensi & Klarifikasi
-router.get('/absensi/export/excel', absensiController.exportExcel);
-router.get('/absensi/export/pdf', absensiController.exportPdf);
-router.get('/absensi', checkMaintenance('absensi', 'Rekap Absensi Harian'), absensiController.show);
-router.post('/absensi/klarifikasi', checkMaintenance('klarifikasi', 'Pengajuan Klarifikasi Absensi'), upload.single('file'), absensiController.submitKlarifikasi);
-router.post('/absensi/direct-update', absensiController.directUpdate);
-router.post('/absensi/bulk-date-update', absensiController.bulkDateUpdate);
+router.get('/absensi/export/excel', requireFeature('pub_absensi'), absensiController.exportExcel);
+router.get('/absensi/export/pdf', requireFeature('pub_absensi'), absensiController.exportPdf);
+router.get('/absensi', requireFeature('pub_absensi'), checkMaintenance('absensi', 'Rekap Absensi Harian'), absensiController.show);
+router.post('/absensi/klarifikasi', requireFeature('pub_absensi'), checkMaintenance('klarifikasi', 'Pengajuan Klarifikasi Absensi'), upload.single('file'), absensiController.submitKlarifikasi);
+router.post('/absensi/direct-update', requireFeature('pub_absensi'), absensiController.directUpdate);
+router.post('/absensi/bulk-date-update', requireFeature('pub_absensi'), absensiController.bulkDateUpdate);
 
 // Ekinerja
-router.get('/ekinerja', checkMaintenance('ekinerja', 'Laporan E-Kinerja Pegawai'), ekinerjaController.show);
-router.post('/ekinerja/submit', checkMaintenance('ekinerja', 'Pengunggahan Laporan E-Kinerja'), upload.fields([
+router.get('/ekinerja', requireFeature('pub_ekinerja'), checkMaintenance('ekinerja', 'Laporan E-Kinerja Pegawai'), ekinerjaController.show);
+router.post('/ekinerja/submit', requireFeature('pub_ekinerja'), checkMaintenance('ekinerja', 'Pengunggahan Laporan E-Kinerja'), upload.fields([
   { name: 'fileHarian', maxCount: 1 },
   { name: 'fileBulanan', maxCount: 1 }
 ]), ekinerjaController.submitLaporan);
 
 // NCR Gaji Pegawai
-router.get('/ncr-gaji', checkMaintenance('ncr', 'NCR Gaji Pegawai'), ncrPublicController.show);
-router.get('/ncr-gaji/search-employees', ncrPublicController.searchEmployees);
-router.post('/ncr-gaji/check', checkMaintenance('ncr', 'NCR Gaji Pegawai'), ncrPublicController.checkEligibility);
-router.post('/ncr-gaji/download', checkMaintenance('ncr', 'NCR Gaji Pegawai'), ncrPublicController.downloadSlip);
+router.get('/ncr-gaji', requireFeature('pub_ncr_gaji'), checkMaintenance('ncr', 'NCR Gaji Pegawai'), ncrPublicController.show);
+router.get('/ncr-gaji/search-employees', requireFeature('pub_ncr_gaji'), ncrPublicController.searchEmployees);
+router.post('/ncr-gaji/check', requireFeature('pub_ncr_gaji'), checkMaintenance('ncr', 'NCR Gaji Pegawai'), ncrPublicController.checkEligibility);
+router.post('/ncr-gaji/download', requireFeature('pub_ncr_gaji'), checkMaintenance('ncr', 'NCR Gaji Pegawai'), ncrPublicController.downloadSlip);
 
 // Rekap Cuti Pegawai (Cek Mandiri Pengunjung)
-router.get('/cuti', cutiPublicController.show);
+router.get('/cuti', requireFeature('pub_cuti'), cutiPublicController.show);
 
 // Dynamic Forms (Public & Pegawai)
 router.get('/form/:slug', publicFormController.renderForm);
@@ -125,8 +126,8 @@ router.post('/api/presence/leave', (req, res) => {
 });
 
 // Live Chat Publik (Verifikasi NIP Pegawai -> CS Admin & Room Pegawai)
-router.post('/api/live-chat/verify', liveChatController.verifyAndLoad);
-router.post('/api/live-chat/read-cs', liveChatController.markEmployeeCsRead);
-router.post('/api/live-chat/send', liveChatController.sendPublicMessage);
+router.post('/api/live-chat/verify', requireFeature('pub_live_chat'), liveChatController.verifyAndLoad);
+router.post('/api/live-chat/read-cs', requireFeature('pub_live_chat'), liveChatController.markEmployeeCsRead);
+router.post('/api/live-chat/send', requireFeature('pub_live_chat'), liveChatController.sendPublicMessage);
 
 export default router;

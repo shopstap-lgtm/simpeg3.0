@@ -9,6 +9,7 @@ import publicRoutes from './routes/publicRoutes';
 import adminRoutes from './routes/adminRoutes';
 import pusatRoutes from './routes/pusatRoutes';
 import { presenceService } from './services/presenceService';
+import { loadTenantFeatures } from './middleware/featureMiddleware';
 import { KECAMATAN_LIST, getKecamatanBySlug } from './config/kecamatan';
 import {
   TENANT_COOKIE_NAME,
@@ -149,7 +150,10 @@ export function createApp(): Express {
     return runWithTenant(tenant, () => next());
   });
 
-  // 5d. Tenant-Isolated Static Routes for /uploads/ncr/* and /uploads/*
+  // 5d. Load Pusat Feature Toggles per Kecamatan
+  app.use(loadTenantFeatures);
+
+  // 5e. Tenant-Isolated Static Routes for /uploads/ncr/* and /uploads/*
   app.get('/uploads/ncr/:filename', (req: Request, res: Response) => {
     const filename = path.basename(req.params.filename);
     const filePath = path.join(getTenantUploadsDir('ncr'), filename);
