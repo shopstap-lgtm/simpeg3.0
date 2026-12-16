@@ -2,9 +2,9 @@ import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
 import JSZip from 'jszip';
 
-// Subpath module bundled with docxtemplater v3
+// Pure JS tag-extraction helper bundled with docxtemplater (no lodash required)
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const InspectModule = require('docxtemplater/js/inspect-module.js');
+const { getTags } = require('docxtemplater/js/get-tags.js');
 
 export type PlaceholderSource = 'AUTO_EMPLOYEE' | 'AUTO_SYSTEM' | 'MANUAL';
 export type PlaceholderInputType = 'text' | 'textarea' | 'date' | 'number' | 'select';
@@ -212,21 +212,34 @@ export function extractPlaceholdersFromDocx(
     throw new Error('Struktur .docx tidak valid (tidak ditemukan word/document.xml). Pastikan bukan file .doc lama.');
   }
 
-  const iModule = InspectModule();
+  const doc = new Docxtemplater(zip, {
+    delimiters: { start: '{{', end: '}}' },
+    paragraphLoop: true,
+    linebreaks: true,
+    nullGetter: () => ''
+  });
+
   try {
-    const doc = new Docxtemplater(zip, {
-      delimiters: { start: '{{', end: '}}' },
-      modules: [iModule],
-      paragraphLoop: true,
-      linebreaks: true
-    });
-    doc.compile();
+    doc.render({});
   } catch (err: any) {
     throw new Error(formatReadableDocxError(err));
   }
 
-  const tagMap = iModule.getAllTags() || {};
-  const detectedKeys = Object.keys(tagMap).filter(Boolean);
+  const seenKeys = new Set<string>();
+  const compiled = (doc as any).compiled as Record<string, { postparsed?: any[] }> | undefined;
+  if (compiled && typeof compiled === 'object') {
+    for (const entry of Object.values(compiled)) {
+      if (entry && Array.isArray(entry.postparsed)) {
+        const tagMap = getTags(entry.postparsed) || {};
+        for (const key of Object.keys(tagMap)) {
+          if (key && key.trim()) {
+            seenKeys.add(key.trim());
+          }
+        }
+      }
+    }
+  }
+  const detectedKeys = Array.from(seenKeys);
 
   const existingByKey = new Map<string, LetterPlaceholderConfig>();
   for (const cfg of existingConfigs) {
