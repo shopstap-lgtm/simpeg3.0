@@ -1,113 +1,125 @@
 <%- include('../partials/head') %>
 <%- include('../partials/public-nav') %>
 
+<script id="pub-fill-meta-raw" type="application/json">
+  <%- JSON.stringify({
+    slug: template.slug,
+    requirePegawaiNip: Boolean(template.requirePegawaiNip)
+  }) %>
+</script>
 <script id="pub-fill-placeholders-raw" type="application/json">
   <%- JSON.stringify(Array.isArray(template.placeholders) ? template.placeholders : []) %>
 </script>
 
-<main class="flex-1 py-8 sm:py-12 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto w-full space-y-6"
-      x-data="{
-        slug: <%= JSON.stringify(template.slug) %>,
-        requirePegawaiNip: <%= template.requirePegawaiNip ? 'true' : 'false' %>,
-        placeholders: JSON.parse(document.getElementById('pub-fill-placeholders-raw')?.textContent || '[]'),
-        nipInput: '',
-        verifiedEmployee: null,
-        isLookingUp: false,
-        lookupError: '',
-        inputs: {},
-        isGenerating: false,
-        generateError: '',
-        init() {
-          for (const f of this.placeholders) {
-            if (f.source === 'MANUAL') {
-              this.inputs[f.key] = f.defaultValue || '';
-            }
-          }
-        },
-        get manualFields() {
-          return this.placeholders.filter(f => f.source === 'MANUAL');
-        },
-        async lookupNip() {
-          this.lookupError = '';
-          const clean = (this.nipInput || '').replace(/\D/g, '');
-          if (clean.length < 16) {
-            this.lookupError = 'Masukkan 18 digit NIP pegawai dengan benar.';
-            return;
-          }
-          this.isLookingUp = true;
-          try {
-            const resp = await fetch('/surat/' + this.slug + '/lookup-nip', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ nip: clean })
-            });
-            const data = await resp.json();
-            if (!resp.ok || !data?.success) {
-              this.verifiedEmployee = null;
-              this.lookupError = data?.message || 'Pegawai tidak ditemukan.';
-              return;
-            }
-            this.verifiedEmployee = data.employee;
-            this.nipInput = data.employee.nip;
-          } catch (err) {
-            this.lookupError = 'Gagal terhubung ke server untuk memeriksa NIP.';
-          } finally {
-            this.isLookingUp = false;
-          }
-        },
-        resetEmployee() {
-          this.verifiedEmployee = null;
-          this.lookupError = '';
-        },
-        async submitGenerate(format) {
-          this.generateError = '';
-          if (this.requirePegawaiNip && !this.verifiedEmployee) {
-            this.generateError = 'Silakan cek dan verifikasi NIP pegawai terlebih dahulu.';
-            return;
-          }
-          this.isGenerating = true;
-          try {
-            const resp = await fetch('/surat/' + this.slug + '/generate', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                nip: this.verifiedEmployee ? this.verifiedEmployee.nip : this.nipInput,
-                inputs: this.inputs,
-                format
-              })
-            });
-
-            if (format === 'docx') {
-              if (!resp.ok) {
-                const errJson = await resp.json().catch(() => null);
-                throw new Error(errJson?.message || 'Gagal mengunduh file Word.');
-              }
-              const blob = await resp.blob();
-              const cd = resp.headers.get('Content-Disposition') || '';
-              const m = cd.match(/filename=\"?([^\";]+)\"?/i);
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = m ? m[1] : 'Surat.docx';
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              setTimeout(() => URL.revokeObjectURL(url), 1000);
-              return;
-            }
-
-            const data = await resp.json();
-            if (!resp.ok || !data?.success) {
-              throw new Error(data?.message || 'Gagal membuat surat.');
-            }
-            await window.simpegDocxPreview.open(data);
-          } catch (err) {
-            this.generateError = err?.message || 'Gagal memproses surat.';
-          } finally {
-            this.isGenerating = false;
+<script>
+  function publicSuratFillApp() {
+    const meta = JSON.parse(document.getElementById('pub-fill-meta-raw')?.textContent || '{}');
+    return {
+      slug: meta.slug || '',
+      requirePegawaiNip: Boolean(meta.requirePegawaiNip),
+      placeholders: JSON.parse(document.getElementById('pub-fill-placeholders-raw')?.textContent || '[]'),
+      nipInput: '',
+      verifiedEmployee: null,
+      isLookingUp: false,
+      lookupError: '',
+      inputs: {},
+      isGenerating: false,
+      generateError: '',
+      init() {
+        for (const f of this.placeholders) {
+          if (f.source === 'MANUAL') {
+            this.inputs[f.key] = f.defaultValue || '';
           }
         }
-      }">
+      },
+      get manualFields() {
+        return this.placeholders.filter(f => f.source === 'MANUAL');
+      },
+      async lookupNip() {
+        this.lookupError = '';
+        const clean = (this.nipInput || '').replace(/\D/g, '');
+        if (clean.length < 16) {
+          this.lookupError = 'Masukkan 18 digit NIP pegawai dengan benar.';
+          return;
+        }
+        this.isLookingUp = true;
+        try {
+          const resp = await fetch('/surat/' + this.slug + '/lookup-nip', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nip: clean })
+          });
+          const data = await resp.json();
+          if (!resp.ok || !data?.success) {
+            this.verifiedEmployee = null;
+            this.lookupError = data?.message || 'Pegawai tidak ditemukan.';
+            return;
+          }
+          this.verifiedEmployee = data.employee;
+          this.nipInput = data.employee.nip;
+        } catch (err) {
+          this.lookupError = 'Gagal terhubung ke server untuk memeriksa NIP.';
+        } finally {
+          this.isLookingUp = false;
+        }
+      },
+      resetEmployee() {
+        this.verifiedEmployee = null;
+        this.lookupError = '';
+      },
+      async submitGenerate(format) {
+        this.generateError = '';
+        if (this.requirePegawaiNip && !this.verifiedEmployee) {
+          this.generateError = 'Silakan cek dan verifikasi NIP pegawai terlebih dahulu.';
+          return;
+        }
+        this.isGenerating = true;
+        try {
+          const resp = await fetch('/surat/' + this.slug + '/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nip: this.verifiedEmployee ? this.verifiedEmployee.nip : this.nipInput,
+              inputs: this.inputs,
+              format
+            })
+          });
+
+          if (format === 'docx') {
+            if (!resp.ok) {
+              const errJson = await resp.json().catch(() => null);
+              throw new Error(errJson?.message || 'Gagal mengunduh file Word.');
+            }
+            const blob = await resp.blob();
+            const cd = resp.headers.get('Content-Disposition') || '';
+            const m = cd.match(/filename="?([^";]+)"?/i);
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = m ? m[1] : 'Surat.docx';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            return;
+          }
+
+          const data = await resp.json();
+          if (!resp.ok || !data?.success) {
+            throw new Error(data?.message || 'Gagal membuat surat.');
+          }
+          await window.simpegDocxPreview.open(data);
+        } catch (err) {
+          this.generateError = err?.message || 'Gagal memproses surat.';
+        } finally {
+          this.isGenerating = false;
+        }
+      }
+    };
+  }
+</script>
+
+<main class="flex-1 py-8 sm:py-12 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto w-full space-y-6" x-data="publicSuratFillApp()">
 
   <div>
     <a href="/surat" class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-indigo-600 transition-colors mb-3">
@@ -127,7 +139,7 @@
   <% } else { %>
     <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
       <div class="p-6 sm:p-8 border-b border-slate-100 bg-slate-50/70 space-y-2">
-        <span class="px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200">
+        <span class="inline-block px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200">
           <%= template.category %>
         </span>
         <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900"><%= template.title %></h1>

@@ -2,6 +2,13 @@
 <%- include('../../partials/admin-nav') %>
 <%- include('../../partials/toast') %>
 
+<script id="gen-meta-raw" type="application/json">
+  <%- JSON.stringify({
+    templateId: template.id,
+    templateTitle: template.title,
+    requirePegawaiNip: Boolean(template.requirePegawaiNip)
+  }) %>
+</script>
 <script id="gen-placeholders-raw" type="application/json">
   <%- JSON.stringify(Array.isArray(template.placeholders) ? template.placeholders : []) %>
 </script>
@@ -12,116 +19,122 @@
   <%- JSON.stringify(units || []) %>
 </script>
 
-<main class="flex-1 py-8 px-4 sm:px-6 lg:px-8 w-full max-w-full space-y-6"
-      x-data="{
-        templateId: <%= JSON.stringify(template.id) %>,
-        templateTitle: <%= JSON.stringify(template.title) %>,
-        requirePegawaiNip: <%= template.requirePegawaiNip ? 'true' : 'false' %>,
-        placeholders: JSON.parse(document.getElementById('gen-placeholders-raw')?.textContent || '[]'),
-        employees: JSON.parse(document.getElementById('gen-employees-raw')?.textContent || '[]'),
-        units: JSON.parse(document.getElementById('gen-units-raw')?.textContent || '[]'),
-        mode: 'single',
-        empSearch: '',
-        unitFilter: 'ALL',
-        selectedEmployeeId: '',
-        selectedBulkIds: [],
-        inputs: {},
-        isGenerating: false,
-        errorMsg: '',
-        init() {
-          for (const f of this.placeholders) {
-            if (f.source === 'MANUAL') {
-              this.inputs[f.key] = f.defaultValue || '';
-            }
-          }
-        },
-        get manualFields() {
-          return this.placeholders.filter(f => f.source === 'MANUAL');
-        },
-        get autoFields() {
-          return this.placeholders.filter(f => f.source !== 'MANUAL');
-        },
-        get filteredEmployees() {
-          const term = (this.empSearch || '').trim().toLowerCase();
-          return this.employees.filter(e => {
-            const matchUnit = this.unitFilter === 'ALL' || e.unitId === this.unitFilter;
-            const matchTerm = !term || e.nama.toLowerCase().includes(term) || e.nip.includes(term) || (e.unit?.namaUnit || '').toLowerCase().includes(term);
-            return matchUnit && matchTerm;
-          });
-        },
-        get selectedSingleEmp() {
-          return this.employees.find(e => e.id === this.selectedEmployeeId) || null;
-        },
-        toggleSelectAllFiltered() {
-          const visibleIds = this.filteredEmployees.slice(0, 200).map(e => e.id);
-          const allSelected = visibleIds.length > 0 && visibleIds.every(id => this.selectedBulkIds.includes(id));
-          if (allSelected) {
-            this.selectedBulkIds = this.selectedBulkIds.filter(id => !visibleIds.includes(id));
-          } else {
-            const set = new Set([...this.selectedBulkIds, ...visibleIds]);
-            this.selectedBulkIds = Array.from(set).slice(0, 200);
-          }
-        },
-        async runGenerate(format) {
-          this.errorMsg = '';
-          if (this.requirePegawaiNip) {
-            if (this.mode === 'single' && !this.selectedEmployeeId) {
-              this.errorMsg = 'Pilih 1 pegawai terlebih dahulu.';
-              return;
-            }
-            if (this.mode === 'bulk' && this.selectedBulkIds.length === 0) {
-              this.errorMsg = 'Pilih minimal 1 pegawai untuk generate massal.';
-              return;
-            }
-          }
-
-          this.isGenerating = true;
-          try {
-            const payload = {
-              mode: this.mode,
-              format,
-              employeeId: this.mode === 'single' ? this.selectedEmployeeId : undefined,
-              employeeIds: this.mode === 'bulk' ? this.selectedBulkIds : (this.selectedEmployeeId ? [this.selectedEmployeeId] : []),
-              inputs: this.inputs
-            };
-
-            const resp = await fetch('/admin/surat-generator/' + this.templateId + '/generate', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload)
-            });
-
-            if (format === 'docx' || format === 'zip') {
-              if (!resp.ok) {
-                const errJson = await resp.json().catch(() => null);
-                throw new Error(errJson?.message || 'Gagal mengunduh file.');
-              }
-              const blob = await resp.blob();
-              const cd = resp.headers.get('Content-Disposition') || '';
-              const m = cd.match(/filename=\"?([^\";]+)\"?/i);
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = m ? m[1] : (format === 'zip' ? 'Surat_Massal.zip' : 'Surat.docx');
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              setTimeout(() => URL.revokeObjectURL(url), 1000);
-              return;
-            }
-
-            const data = await resp.json();
-            if (!resp.ok || !data?.success) {
-              throw new Error(data?.message || 'Gagal memproses surat.');
-            }
-            await window.simpegDocxPreview.open(data);
-          } catch (err) {
-            this.errorMsg = err?.message || 'Terjadi kesalahan saat memproses surat.';
-          } finally {
-            this.isGenerating = false;
+<script>
+  function adminGenerateSuratApp() {
+    const meta = JSON.parse(document.getElementById('gen-meta-raw')?.textContent || '{}');
+    return {
+      templateId: meta.templateId || '',
+      templateTitle: meta.templateTitle || '',
+      requirePegawaiNip: Boolean(meta.requirePegawaiNip),
+      placeholders: JSON.parse(document.getElementById('gen-placeholders-raw')?.textContent || '[]'),
+      employees: JSON.parse(document.getElementById('gen-employees-raw')?.textContent || '[]'),
+      units: JSON.parse(document.getElementById('gen-units-raw')?.textContent || '[]'),
+      mode: 'single',
+      empSearch: '',
+      unitFilter: 'ALL',
+      selectedEmployeeId: '',
+      selectedBulkIds: [],
+      inputs: {},
+      isGenerating: false,
+      errorMsg: '',
+      init() {
+        for (const f of this.placeholders) {
+          if (f.source === 'MANUAL') {
+            this.inputs[f.key] = f.defaultValue || '';
           }
         }
-      }">
+      },
+      get manualFields() {
+        return this.placeholders.filter(f => f.source === 'MANUAL');
+      },
+      get autoFields() {
+        return this.placeholders.filter(f => f.source !== 'MANUAL');
+      },
+      get filteredEmployees() {
+        const term = (this.empSearch || '').trim().toLowerCase();
+        return this.employees.filter(e => {
+          const matchUnit = this.unitFilter === 'ALL' || e.unitId === this.unitFilter;
+          const matchTerm = !term || e.nama.toLowerCase().includes(term) || e.nip.includes(term) || (e.unit?.namaUnit || '').toLowerCase().includes(term);
+          return matchUnit && matchTerm;
+        });
+      },
+      get selectedSingleEmp() {
+        return this.employees.find(e => e.id === this.selectedEmployeeId) || null;
+      },
+      toggleSelectAllFiltered() {
+        const visibleIds = this.filteredEmployees.slice(0, 200).map(e => e.id);
+        const allSelected = visibleIds.length > 0 && visibleIds.every(id => this.selectedBulkIds.includes(id));
+        if (allSelected) {
+          this.selectedBulkIds = this.selectedBulkIds.filter(id => !visibleIds.includes(id));
+        } else {
+          const set = new Set([...this.selectedBulkIds, ...visibleIds]);
+          this.selectedBulkIds = Array.from(set).slice(0, 200);
+        }
+      },
+      async runGenerate(format) {
+        this.errorMsg = '';
+        if (this.requirePegawaiNip) {
+          if (this.mode === 'single' && !this.selectedEmployeeId) {
+            this.errorMsg = 'Pilih 1 pegawai terlebih dahulu.';
+            return;
+          }
+          if (this.mode === 'bulk' && this.selectedBulkIds.length === 0) {
+            this.errorMsg = 'Pilih minimal 1 pegawai untuk generate massal.';
+            return;
+          }
+        }
+
+        this.isGenerating = true;
+        try {
+          const payload = {
+            mode: this.mode,
+            format,
+            employeeId: this.mode === 'single' ? this.selectedEmployeeId : undefined,
+            employeeIds: this.mode === 'bulk' ? this.selectedBulkIds : (this.selectedEmployeeId ? [this.selectedEmployeeId] : []),
+            inputs: this.inputs
+          };
+
+          const resp = await fetch('/admin/surat-generator/' + this.templateId + '/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (format === 'docx' || format === 'zip') {
+            if (!resp.ok) {
+              const errJson = await resp.json().catch(() => null);
+              throw new Error(errJson?.message || 'Gagal mengunduh file.');
+            }
+            const blob = await resp.blob();
+            const cd = resp.headers.get('Content-Disposition') || '';
+            const m = cd.match(/filename="?([^";]+)"?/i);
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = m ? m[1] : (format === 'zip' ? 'Surat_Massal.zip' : 'Surat.docx');
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            return;
+          }
+
+          const data = await resp.json();
+          if (!resp.ok || !data?.success) {
+            throw new Error(data?.message || 'Gagal memproses surat.');
+          }
+          await window.simpegDocxPreview.open(data);
+        } catch (err) {
+          this.errorMsg = err?.message || 'Terjadi kesalahan saat memproses surat.';
+        } finally {
+          this.isGenerating = false;
+        }
+      }
+    };
+  }
+</script>
+
+<main class="flex-1 py-8 px-4 sm:px-6 lg:px-8 w-full max-w-full space-y-6" x-data="adminGenerateSuratApp()">
 
   <!-- Header -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">

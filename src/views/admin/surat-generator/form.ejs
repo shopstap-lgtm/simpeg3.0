@@ -2,6 +2,13 @@
 <%- include('../../partials/admin-nav') %>
 <%- include('../../partials/toast') %>
 
+<script id="tpl-meta-raw" type="application/json">
+  <%- JSON.stringify({
+    isEdit: Boolean(isEdit),
+    title: template ? template.title : '',
+    slug: template ? template.slug : ''
+  }) %>
+</script>
 <script id="tpl-placeholders-raw" type="application/json">
   <%- JSON.stringify(template && Array.isArray(template.placeholders) ? template.placeholders : []) %>
 </script>
@@ -9,37 +16,43 @@
   <%- JSON.stringify(autoCatalog || []) %>
 </script>
 
-<main class="flex-1 py-8 px-4 sm:px-6 lg:px-8 w-full max-w-full space-y-6"
-      x-data="{
-        isEdit: <%= isEdit ? 'true' : 'false' %>,
-        title: <%= JSON.stringify(template ? template.title : '') %>,
-        slug: <%= JSON.stringify(template ? template.slug : '') %>,
-        slugTouched: <%= isEdit ? 'true' : 'false' %>,
-        placeholders: JSON.parse(document.getElementById('tpl-placeholders-raw')?.textContent || '[]'),
-        autoCatalog: JSON.parse(document.getElementById('tpl-catalog-raw')?.textContent || '[]'),
-        autoSlug() {
-          if (this.slugTouched || this.isEdit) return;
-          this.slug = (this.title || '')
-            .toLowerCase()
-            .trim()
-            .replace(/[^a-z0-9\s-]/g, '')
-            .replace(/\s+/g, '-')
-            .replace(/-+/g, '-');
-        },
-        moveField(idx, dir) {
-          const target = idx + dir;
-          if (target < 0 || target >= this.placeholders.length) return;
-          const copy = [...this.placeholders];
-          const tmp = copy[idx];
-          copy[idx] = copy[target];
-          copy[target] = tmp;
-          this.placeholders = copy;
-        },
-        copyTag(key) {
-          const text = '{{' + key + '}}';
-          navigator.clipboard?.writeText(text);
-        }
-      }">
+<script>
+  function suratFormBuilderApp() {
+    const meta = JSON.parse(document.getElementById('tpl-meta-raw')?.textContent || '{}');
+    return {
+      isEdit: Boolean(meta.isEdit),
+      title: meta.title || '',
+      slug: meta.slug || '',
+      slugTouched: Boolean(meta.isEdit),
+      placeholders: JSON.parse(document.getElementById('tpl-placeholders-raw')?.textContent || '[]'),
+      autoCatalog: JSON.parse(document.getElementById('tpl-catalog-raw')?.textContent || '[]'),
+      autoSlug() {
+        if (this.slugTouched || this.isEdit) return;
+        this.slug = (this.title || '')
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9\s-]/g, '')
+          .replace(/\s+/g, '-')
+          .replace(/-+/g, '-');
+      },
+      moveField(idx, dir) {
+        const target = idx + dir;
+        if (target < 0 || target >= this.placeholders.length) return;
+        const copy = [...this.placeholders];
+        const tmp = copy[idx];
+        copy[idx] = copy[target];
+        copy[target] = tmp;
+        this.placeholders = copy;
+      },
+      copyTag(key) {
+        const text = '{{' + key + '}}';
+        navigator.clipboard?.writeText(text);
+      }
+    };
+  }
+</script>
+
+<main class="flex-1 py-8 px-4 sm:px-6 lg:px-8 w-full max-w-full space-y-6" x-data="suratFormBuilderApp()">
 
   <!-- Header -->
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
