@@ -448,10 +448,14 @@ export const ncrPdfService = {
   },
 
   /**
-   * Slices a single page (the employee's pay slip) from the filtered master PDF
+   * Slices one or more pages from the filtered master PDF
    * and returns the binary PDF Buffer ready for streaming / download.
    */
-  async extractEmployeeSlipPdf(filteredPdfUrlOrPath: string, pageNumber: number): Promise<Uint8Array> {
+  async extractSlipPagesPdf(filteredPdfUrlOrPath: string, pageNumbers: number[]): Promise<Uint8Array> {
+    if (!Array.isArray(pageNumbers) || pageNumbers.length === 0) {
+      throw new Error('Tidak ada halaman slip yang dipilih.');
+    }
+
     let fullPath = filteredPdfUrlOrPath;
     if (filteredPdfUrlOrPath.startsWith('/uploads/ncr/')) {
       fullPath = path.join(getTenantUploadsDir('ncr'), path.basename(filteredPdfUrlOrPath));
@@ -460,7 +464,6 @@ export const ncrPdfService = {
     }
 
     if (!fs.existsSync(fullPath)) {
-      // Try tmpdir fallback
       const tmpPath = path.join(os.tmpdir(), filteredPdfUrlOrPath.replace(/^\//, ''));
       if (fs.existsSync(tmpPath)) {
         fullPath = tmpPath;
@@ -473,16 +476,27 @@ export const ncrPdfService = {
     const masterDoc = await PDFDocument.load(masterBytes, { ignoreEncryption: true });
 
     const totalPages = masterDoc.getPageCount();
-    if (pageNumber < 1 || pageNumber > totalPages) {
-      throw new Error(`Nomor halaman slip (${pageNumber}) di luar jangkauan total halaman berkas (${totalPages})`);
+    const zeroBasedIndices: number[] = [];
+    for (const p of pageNumbers) {
+      if (p < 1 || p > totalPages) {
+        throw new Error(`Nomor halaman slip (${p}) di luar jangkauan total halaman berkas (${totalPages})`);
+      }
+      zeroBasedIndices.push(p - 1);
     }
 
-    // Create a new 1-page PDF document
-    const singleDoc = await PDFDocument.create();
-    const [copiedPage] = await singleDoc.copyPages(masterDoc, [pageNumber - 1]);
-    singleDoc.addPage(copiedPage);
+    const slicedDoc = await PDFDocument.create();
+    const copiedPages = await slicedDoc.copyPages(masterDoc, zeroBasedIndices);
+    for (const page of copiedPages) {
+      slicedDoc.addPage(page);
+    }
 
-    const singleBytes = await singleDoc.save();
-    return singleBytes;
+    return slicedDoc.save();
+  },
+
+  /**
+   * Slices a single page (the employee's pay slip) from the filtered master PDF.
+   */
+  async extractEmployeeSlipPdf(filteredPdfUrlOrPath: string, pageNumber: number): Promise<Uint8Array> {
+    return this.extractSlipPagesPdf(filteredPdfUrlOrPath, [pageNumber]);
   }
 };

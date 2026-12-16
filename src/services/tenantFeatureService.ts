@@ -40,6 +40,14 @@ export type AbsensiPublicMode = 'PER_PEGAWAI' | 'PER_SEKOLAH';
 export interface TenantSettings {
   features: TenantFeatureMap;
   absensiPublicMode: AbsensiPublicMode;
+  ncrPerPegawaiEnabled: boolean;
+  ncrPerSekolahEnabled: boolean;
+}
+
+export interface TenantModeOptions {
+  absensiPublicMode?: AbsensiPublicMode;
+  ncrPerPegawaiEnabled?: boolean;
+  ncrPerSekolahEnabled?: boolean;
 }
 
 const FEATURE_TTL_MS = 60 * 1000;
@@ -96,13 +104,27 @@ export async function getTenantSettings(slug: string): Promise<TenantSettings> {
     const rawMode = parsed?.__absensiPublicMode;
     const absensiPublicMode: AbsensiPublicMode =
       rawMode === 'PER_SEKOLAH' ? 'PER_SEKOLAH' : 'PER_PEGAWAI';
+    const ncrPerPegawaiEnabled =
+      typeof parsed?.__ncrPerPegawaiEnabled === 'boolean' ? parsed.__ncrPerPegawaiEnabled : true;
+    const ncrPerSekolahEnabled =
+      typeof parsed?.__ncrPerSekolahEnabled === 'boolean' ? parsed.__ncrPerSekolahEnabled : true;
 
-    const result: TenantSettings = { features, absensiPublicMode };
+    const result: TenantSettings = {
+      features,
+      absensiPublicMode,
+      ncrPerPegawaiEnabled,
+      ncrPerSekolahEnabled,
+    };
     settingsCache.set(slug, { data: result, expiresAt: now + FEATURE_TTL_MS });
     return result;
   } catch (err) {
     console.error(`[TenantFeatures] Failed loading features for ${slug}:`, err);
-    return { features: getDefaultTenantFeatures(), absensiPublicMode: 'PER_PEGAWAI' };
+    return {
+      features: getDefaultTenantFeatures(),
+      absensiPublicMode: 'PER_PEGAWAI',
+      ncrPerPegawaiEnabled: true,
+      ncrPerSekolahEnabled: true,
+    };
   }
 }
 
@@ -119,12 +141,18 @@ export async function getTenantAbsensiMode(slug: string): Promise<AbsensiPublicM
 export async function saveTenantFeatures(
   slug: string,
   rawFeatures: Record<string, boolean>,
-  absensiPublicMode?: AbsensiPublicMode
+  modes?: TenantModeOptions
 ): Promise<TenantFeatureMap> {
   const normalized = normalizeFeatureMap(rawFeatures);
   const existing = await getTenantSettings(slug);
-  const modeToSave: AbsensiPublicMode = absensiPublicMode || existing.absensiPublicMode;
-  const payload = { ...normalized, __absensiPublicMode: modeToSave };
+  const payload = {
+    ...normalized,
+    __absensiPublicMode: modes?.absensiPublicMode || existing.absensiPublicMode,
+    __ncrPerPegawaiEnabled:
+      typeof modes?.ncrPerPegawaiEnabled === 'boolean' ? modes.ncrPerPegawaiEnabled : existing.ncrPerPegawaiEnabled,
+    __ncrPerSekolahEnabled:
+      typeof modes?.ncrPerSekolahEnabled === 'boolean' ? modes.ncrPerSekolahEnabled : existing.ncrPerSekolahEnabled,
+  };
   const master = getMasterPrisma();
 
   await master.cmsConfig.upsert({
@@ -142,10 +170,15 @@ export async function saveTenantFeatures(
 
 export async function saveFeaturesForAllTenants(
   rawFeatures: Record<string, boolean>,
-  absensiPublicMode: AbsensiPublicMode = 'PER_PEGAWAI'
+  modes: TenantModeOptions = {}
 ): Promise<void> {
   const normalized = normalizeFeatureMap(rawFeatures);
-  const json = JSON.stringify({ ...normalized, __absensiPublicMode: absensiPublicMode });
+  const json = JSON.stringify({
+    ...normalized,
+    __absensiPublicMode: modes.absensiPublicMode || 'PER_PEGAWAI',
+    __ncrPerPegawaiEnabled: typeof modes.ncrPerPegawaiEnabled === 'boolean' ? modes.ncrPerPegawaiEnabled : true,
+    __ncrPerSekolahEnabled: typeof modes.ncrPerSekolahEnabled === 'boolean' ? modes.ncrPerSekolahEnabled : true,
+  });
   const master = getMasterPrisma();
 
   for (const kec of KECAMATAN_LIST) {

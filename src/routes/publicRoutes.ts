@@ -86,6 +86,7 @@ router.get('/ncr-gaji', requireFeature('pub_ncr_gaji'), checkMaintenance('ncr', 
 router.get('/ncr-gaji/search-employees', requireFeature('pub_ncr_gaji'), ncrPublicController.searchEmployees);
 router.post('/ncr-gaji/check', requireFeature('pub_ncr_gaji'), checkMaintenance('ncr', 'NCR Gaji Pegawai'), ncrPublicController.checkEligibility);
 router.post('/ncr-gaji/download', requireFeature('pub_ncr_gaji'), checkMaintenance('ncr', 'NCR Gaji Pegawai'), ncrPublicController.downloadSlip);
+router.post('/ncr-gaji/download-school', requireFeature('pub_ncr_gaji'), checkMaintenance('ncr', 'NCR Gaji Pegawai'), ncrPublicController.downloadSchoolSlip);
 
 // Rekap Cuti Pegawai (Cek Mandiri Pengunjung)
 router.get('/cuti', requireFeature('pub_cuti'), cutiPublicController.show);

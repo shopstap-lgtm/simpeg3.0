@@ -2,12 +2,32 @@
 <%- include('partials/public-nav') %>
 <%- include('partials/toast') %>
 
+<%
+  const allowPegawai = typeof ncrPerPegawaiEnabled === 'undefined' ? true : Boolean(ncrPerPegawaiEnabled);
+  const allowSekolah = typeof ncrPerSekolahEnabled === 'undefined' ? true : Boolean(ncrPerSekolahEnabled);
+  const monthOptions = [
+    { val: 1, label: 'Januari' }, { val: 2, label: 'Februari' }, { val: 3, label: 'Maret' },
+    { val: 4, label: 'April' }, { val: 5, label: 'Mei' }, { val: 6, label: 'Juni' },
+    { val: 7, label: 'Juli' }, { val: 8, label: 'Agustus' }, { val: 9, label: 'September' },
+    { val: 10, label: 'Oktober' }, { val: 11, label: 'November' }, { val: 12, label: 'Desember' }
+  ];
+%>
+
+<script id="ncr-page-config" type="application/json">
+  <%- JSON.stringify({
+    currentMonth,
+    currentYear,
+    allowPegawai,
+    allowSekolah
+  }) %>
+</script>
+
 <main class="flex-grow py-6 sm:py-10 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto w-full flex flex-col justify-center"
       style="min-height: calc(100vh - 140px);"
       x-data="ncrPublicPage()">
 
   <div class="w-full space-y-4">
-    <!-- Header Minimalis & Clean -->
+    <!-- Header -->
     <div class="text-center space-y-1">
       <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-[11px] font-bold tracking-wide uppercase">
         <i data-lucide="banknote" class="w-3.5 h-3.5"></i>
@@ -17,157 +37,238 @@
         Unduh Lembar Slip NCR Gaji
       </h1>
       <p class="text-xs text-slate-500 max-w-md mx-auto">
-        Kecamatan <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Korwil' %> &bull; Masukkan NIP dan periode penggajian
+        Kecamatan <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Korwil' %> &bull; Pilih metode unduh dan periode penggajian
       </p>
     </div>
 
-    <!-- Form Bar Card: Berjajar Seri (Single Row / Inline) -->
-    <div class="custom-card p-3.5 sm:p-4 bg-white border border-slate-200 shadow-sm rounded-2xl">
-      <form @submit.prevent="submitDownload()" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2.5 items-center w-full">
+    <% if (!allowPegawai && !allowSekolah) { %>
+      <div class="custom-card p-8 bg-white border border-slate-200 shadow-sm rounded-2xl text-center space-y-2 max-w-xl mx-auto">
+        <i data-lucide="lock" class="w-8 h-8 text-amber-500 mx-auto"></i>
+        <h2 class="text-sm font-bold text-slate-900">Unduh NCR Gaji Dinonaktifkan Sementara</h2>
+        <p class="text-xs text-slate-500">Mode pengunduhan slip NCR (Per Pegawai maupun Per Sekolah) sedang dinonaktifkan oleh admin pusat.</p>
+      </div>
+    <% } else { %>
 
-        <!-- 1. Input NIP Pegawai -->
-        <div class="relative col-span-1 sm:col-span-2 md:col-span-5 min-w-0">
-          <div class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
-            <i data-lucide="user" class="w-4 h-4 text-indigo-500"></i>
-          </div>
-
-          <input type="text" 
-                 x-model="nipInput" 
-                 placeholder="Masukkan 18 digit NIP pegawai..."
-                 required
-                 autocomplete="off"
-                 class="w-full pl-10 pr-3 h-10 text-xs sm:text-sm font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all placeholder:text-slate-400 shadow-2xs">
-        </div>
-
-        <!-- 2. Pilihan Bulan -->
-        <div class="col-span-1 sm:col-span-1 md:col-span-2 min-w-0">
-          <select x-model="bulan" required class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
-            <option value="1">Januari</option>
-            <option value="2">Februari</option>
-            <option value="3">Maret</option>
-            <option value="4">April</option>
-            <option value="5">Mei</option>
-            <option value="6">Juni</option>
-            <option value="7">Juli</option>
-            <option value="8">Agustus</option>
-            <option value="9">September</option>
-            <option value="10">Oktober</option>
-            <option value="11">November</option>
-            <option value="12">Desember</option>
-          </select>
-        </div>
-
-        <!-- 3. Pilihan Tahun -->
-        <div class="col-span-1 sm:col-span-1 md:col-span-2 min-w-0">
-          <select x-model="tahun" required class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
-            <option value="2026">2026</option>
-            <option value="2025">2025</option>
-          </select>
-        </div>
-
-        <!-- 4. Tombol Unduh Slip Gaji -->
-        <div class="col-span-1 sm:col-span-1 md:col-span-3 min-w-0">
-          <button type="submit" 
-                  :disabled="isDownloading"
-                  class="w-full h-10 btn-primary py-2 px-3 text-xs sm:text-sm font-bold justify-center gap-1.5 shadow-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap">
-            <template x-if="!isDownloading">
-              <div class="flex items-center justify-center gap-1.5">
-                <i data-lucide="download" class="w-4 h-4 shrink-0"></i>
-                <span>Unduh Slip Gaji</span>
-              </div>
-            </template>
-            <template x-if="isDownloading">
-              <div class="flex items-center justify-center gap-1.5">
-                <div class="animate-spin rounded-full h-3.5 w-3.5 border-2 border-white border-t-transparent"></div>
-                <span>Memproses...</span>
-              </div>
-            </template>
-          </button>
-        </div>
-
-      </form>
-
-      <!-- Quick Periode Tersedia (if any) -->
-      <% if (periods && periods.length > 0) { %>
-        <div class="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[11px]">
-          <span class="text-slate-400 font-medium">Periode Siap:</span>
-          <% periods.forEach(function(p) { %>
-            <button type="button" 
-                    @click="bulan = <%= p.bulan %>; tahun = <%= p.tahun %>;"
-                    :class="(bulan == <%= p.bulan %> && tahun == <%= p.tahun %>) ? 'bg-indigo-600 text-white font-bold' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
-                    class="px-2 py-0.5 rounded-md text-[11px] transition-colors cursor-pointer">
-              <%= p.namaBulan %> <%= p.tahun %>
+      <% if (allowPegawai && allowSekolah) { %>
+        <!-- Pilihan Mode Unduh (Per Pegawai vs Per Sekolah) -->
+        <div class="flex justify-center">
+          <div class="inline-flex p-1 rounded-2xl bg-slate-200/70 border border-slate-200/80 gap-1">
+            <button type="button"
+                    @click="switchMode('PER_PEGAWAI')"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                    :class="activeMode === 'PER_PEGAWAI' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+              <i data-lucide="user" class="w-3.5 h-3.5"></i>
+              <span>Per Pegawai</span>
             </button>
-          <% }); %>
+            <button type="button"
+                    @click="switchMode('PER_SEKOLAH')"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                    :class="activeMode === 'PER_SEKOLAH' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+              <i data-lucide="school" class="w-3.5 h-3.5"></i>
+              <span>Per Sekolah</span>
+            </button>
+          </div>
         </div>
       <% } %>
 
-      <!-- Dynamic Alert Messages -->
-      <div x-show="errorMessage" 
-           class="mt-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5"
-           style="display: none;">
-        <i data-lucide="alert-circle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
-        <div class="text-left">
-          <p class="font-semibold" x-text="errorMessage"></p>
+      <!-- Form Card -->
+      <div class="custom-card p-3.5 sm:p-4 bg-white border border-slate-200 shadow-sm rounded-2xl">
+        <% if (allowPegawai) { %>
+        <form x-show="activeMode === 'PER_PEGAWAI'" @submit.prevent="submitDownload()" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2.5 items-center w-full">
+          <!-- 1. Input NIP Pegawai -->
+          <div class="relative col-span-1 sm:col-span-2 md:col-span-5 min-w-0">
+            <div class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+              <i data-lucide="user" class="w-4 h-4 text-indigo-500"></i>
+            </div>
+            <input type="text"
+                   x-model="nipInput"
+                   inputmode="numeric"
+                   placeholder="Masukkan 18 digit NIP pegawai..."
+                   required
+                   autocomplete="off"
+                   class="w-full pl-10 pr-3 h-10 text-xs sm:text-sm font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all placeholder:text-slate-400 shadow-2xs">
+          </div>
+
+          <!-- 2. Pilihan Bulan -->
+          <div class="col-span-1 sm:col-span-1 md:col-span-2 min-w-0">
+            <select x-model="bulan" required class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
+              <% monthOptions.forEach(function(m) { %>
+                <option value="<%= m.val %>"><%= m.label %></option>
+              <% }); %>
+            </select>
+          </div>
+
+          <!-- 3. Pilihan Tahun -->
+          <div class="col-span-1 sm:col-span-1 md:col-span-2 min-w-0">
+            <select x-model="tahun" required class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
+              <option value="2026">2026</option>
+              <option value="2025">2025</option>
+            </select>
+          </div>
+
+          <!-- 4. Tombol Unduh Slip Gaji -->
+          <div class="col-span-1 sm:col-span-2 md:col-span-3 min-w-0">
+            <button type="submit"
+                    :disabled="isDownloading"
+                    class="w-full h-10 btn-primary py-2 px-3 text-xs sm:text-sm font-bold justify-center gap-1.5 shadow-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap">
+              <template x-if="!isDownloading">
+                <div class="flex items-center justify-center gap-1.5">
+                  <i data-lucide="download" class="w-4 h-4 shrink-0"></i>
+                  <span>Unduh Slip Gaji</span>
+                </div>
+              </template>
+              <template x-if="isDownloading">
+                <div class="flex items-center justify-center gap-1.5">
+                  <div class="animate-spin rounded-full h-3.5 w-3.5 border-2 border-white border-t-transparent"></div>
+                  <span>Memproses...</span>
+                </div>
+              </template>
+            </button>
+          </div>
+        </form>
+        <% } %>
+
+        <% if (allowSekolah) { %>
+        <form x-show="activeMode === 'PER_SEKOLAH'" x-cloak @submit.prevent="submitSchoolDownload()" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2.5 items-center w-full">
+          <!-- 1. Pilih Sekolah / Unit Kerja -->
+          <div class="col-span-1 sm:col-span-1 md:col-span-3 min-w-0">
+            <select x-model="selectedUnitId" required class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
+              <option value="">Pilih Sekolah / Unit...</option>
+              <% (units || []).forEach(function(u) { %>
+                <option value="<%= u.id %>"><%= u.namaUnit %></option>
+              <% }); %>
+            </select>
+          </div>
+
+          <!-- 2. Input NIP Kepala Sekolah -->
+          <div class="relative col-span-1 sm:col-span-1 md:col-span-3 min-w-0">
+            <div class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+              <i data-lucide="key-round" class="w-4 h-4 text-indigo-500"></i>
+            </div>
+            <input type="text"
+                   x-model="kepsekNipInput"
+                   inputmode="numeric"
+                   placeholder="NIP Kepala Sekolah..."
+                   required
+                   autocomplete="off"
+                   class="w-full pl-10 pr-3 h-10 text-xs sm:text-sm font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all placeholder:text-slate-400 shadow-2xs">
+          </div>
+
+          <!-- 3. Pilihan Bulan -->
+          <div class="col-span-1 sm:col-span-1 md:col-span-2 min-w-0">
+            <select x-model="bulan" required class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
+              <% monthOptions.forEach(function(m) { %>
+                <option value="<%= m.val %>"><%= m.label %></option>
+              <% }); %>
+            </select>
+          </div>
+
+          <!-- 4. Pilihan Tahun -->
+          <div class="col-span-1 sm:col-span-1 md:col-span-2 min-w-0">
+            <select x-model="tahun" required class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
+              <option value="2026">2026</option>
+              <option value="2025">2025</option>
+            </select>
+          </div>
+
+          <!-- 5. Tombol Unduh NCR Sekolah -->
+          <div class="col-span-1 sm:col-span-2 md:col-span-2 min-w-0">
+            <button type="submit"
+                    :disabled="isDownloading"
+                    class="w-full h-10 btn-primary py-2 px-3 text-xs sm:text-sm font-bold justify-center gap-1.5 shadow-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap">
+              <template x-if="!isDownloading">
+                <div class="flex items-center justify-center gap-1.5">
+                  <i data-lucide="download" class="w-4 h-4 shrink-0"></i>
+                  <span>Unduh Sekolah</span>
+                </div>
+              </template>
+              <template x-if="isDownloading">
+                <div class="flex items-center justify-center gap-1.5">
+                  <div class="animate-spin rounded-full h-3.5 w-3.5 border-2 border-white border-t-transparent"></div>
+                  <span>Memproses...</span>
+                </div>
+              </template>
+            </button>
+          </div>
+        </form>
+        <% } %>
+
+        <!-- Quick Periode Tersedia -->
+        <% if (periods && periods.length > 0) { %>
+          <div class="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span class="text-slate-400 font-medium">Periode Siap:</span>
+            <% periods.forEach(function(p) { %>
+              <button type="button"
+                      @click="bulan = <%= p.bulan %>; tahun = <%= p.tahun %>;"
+                      :class="(bulan == <%= p.bulan %> && tahun == <%= p.tahun %>) ? 'bg-indigo-600 text-white font-bold' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                      class="px-2 py-0.5 rounded-md text-[11px] transition-colors cursor-pointer">
+                <%= p.namaBulan %> <%= p.tahun %>
+              </button>
+            <% }); %>
+          </div>
+        <% } %>
+
+        <!-- Dynamic Alert Messages -->
+        <div x-show="errorMessage" x-cloak
+             class="mt-2.5 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5">
+          <i data-lucide="alert-circle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+          <div class="text-left">
+            <p class="font-semibold" x-text="errorMessage"></p>
+          </div>
+        </div>
+
+        <div x-show="successMessage" x-cloak
+             class="mt-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2.5">
+          <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+          <div class="text-left">
+            <p class="font-semibold" x-text="successMessage"></p>
+          </div>
         </div>
       </div>
 
-      <div x-show="successMessage" 
-           class="mt-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2.5"
-           style="display: none;">
-        <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
-        <div class="text-left">
-          <p class="font-semibold" x-text="successMessage"></p>
-        </div>
+      <div class="text-center text-[11px] text-slate-400 flex items-center justify-center gap-1.5">
+        <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500"></i>
+        <span x-text="activeMode === 'PER_SEKOLAH' ? 'Akses per sekolah diverifikasi dengan NIP Kepala Sekolah bersangkutan' : 'Slip gaji resmi hanya memuat lembar pegawai bersangkutan \u2022 Langsung unduh perorangan'"></span>
       </div>
-    </div>
-
-    <!-- Small Discrete Footer Note (1 Line, No Extra Cards) -->
-    <div class="text-center text-[11px] text-slate-400 flex items-center justify-center gap-1.5">
-      <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500"></i>
-      <span>Slip gaji resmi hanya memuat lembar pegawai bersangkutan &bull; Langsung unduh perorangan</span>
-    </div>
-
+    <% } %>
   </div>
 
 </main>
 
 <script>
 function ncrPublicPage() {
-  return {
-    bulan: <%= currentMonth %>,
-    tahun: <%= currentYear %>,
-    nipInput: '',
-    npwpFirst4: '',
+  const cfg = JSON.parse(document.getElementById('ncr-page-config')?.textContent || '{}');
+  const initialMode = cfg.allowPegawai ? 'PER_PEGAWAI' : (cfg.allowSekolah ? 'PER_SEKOLAH' : 'DISABLED');
 
-    // Process states
+  return {
+    activeMode: initialMode,
+    bulan: cfg.currentMonth || 1,
+    tahun: cfg.currentYear || 2026,
+    nipInput: '',
+    selectedUnitId: '',
+    kepsekNipInput: '',
     isDownloading: false,
     errorMessage: '',
     successMessage: '',
 
-    submitDownload() {
-      const cleanNip = this.nipInput.replace(/\D/g, '');
-
+    switchMode(mode) {
+      this.activeMode = mode;
       this.errorMessage = '';
       this.successMessage = '';
+    },
 
-      if (!cleanNip) {
-        this.errorMessage = 'Silakan masukkan NIP pegawai dengan benar.';
-        return;
-      }
-
+    async triggerPdfDownload(endpoint, bodyPayload, fallbackName, okMessage) {
+      this.errorMessage = '';
+      this.successMessage = '';
       this.isDownloading = true;
 
-      fetch('/ncr-gaji/download', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nip: cleanNip,
-          bulan: this.bulan,
-          tahun: this.tahun
-        })
-      })
-      .then(async res => {
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyPayload)
+        });
+
         if (!res.ok) {
           const errData = await res.json().catch(() => null);
           throw new Error(errData?.message || 'Gagal memproses slip NCR.');
@@ -180,7 +281,7 @@ function ncrPublicPage() {
         a.href = url;
 
         const disposition = res.headers.get('content-disposition');
-        let filename = 'NCR_Gaji_' + this.bulan + '_' + this.tahun + '_' + cleanNip + '.pdf';
+        let filename = fallbackName;
         if (disposition && disposition.indexOf('filename=') !== -1) {
           const matches = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/.exec(disposition);
           if (matches != null && matches[1]) {
@@ -194,19 +295,48 @@ function ncrPublicPage() {
         window.URL.revokeObjectURL(url);
         document.body.removeChild(a);
 
-        this.successMessage = 'Slip NCR Gaji berhasil diunduh!';
-      })
-      .catch(err => {
-        this.errorMessage = err.message || 'Terjadi kesalahan sistem saat mengunduh.';
-      })
-      .finally(() => {
+        this.successMessage = okMessage;
+      } catch (err) {
+        this.errorMessage = err?.message || 'Terjadi kesalahan sistem saat mengunduh.';
+      } finally {
         this.isDownloading = false;
         this.$nextTick(() => {
-          if (window.lucide) {
-            lucide.createIcons();
-          }
+          if (window.lucide) lucide.createIcons();
         });
-      });
+      }
+    },
+
+    submitDownload() {
+      const cleanNip = (this.nipInput || '').replace(/\D/g, '');
+      if (!cleanNip) {
+        this.errorMessage = 'Silakan masukkan NIP pegawai dengan benar.';
+        return;
+      }
+      this.triggerPdfDownload(
+        '/ncr-gaji/download',
+        { nip: cleanNip, bulan: this.bulan, tahun: this.tahun },
+        'NCR_Gaji_' + this.bulan + '_' + this.tahun + '_' + cleanNip + '.pdf',
+        'Slip NCR Gaji berhasil diunduh!'
+      );
+    },
+
+    submitSchoolDownload() {
+      const cleanKepsekNip = (this.kepsekNipInput || '').replace(/\D/g, '');
+      if (!this.selectedUnitId || !cleanKepsekNip) {
+        this.errorMessage = 'Pilih sekolah dan masukkan NIP Kepala Sekolah dengan benar.';
+        return;
+      }
+      this.triggerPdfDownload(
+        '/ncr-gaji/download-school',
+        {
+          unitId: this.selectedUnitId,
+          nipKepalaSekolah: cleanKepsekNip,
+          bulan: this.bulan,
+          tahun: this.tahun
+        },
+        'NCR_Gaji_Sekolah_' + this.bulan + '_' + this.tahun + '.pdf',
+        'Berkas NCR Gaji sekolah berhasil diunduh!'
+      );
     }
   };
 }

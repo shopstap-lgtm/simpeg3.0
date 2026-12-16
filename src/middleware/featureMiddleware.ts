@@ -7,6 +7,8 @@ export async function loadTenantFeatures(req: Request, res: Response, next: Next
   const settings = await getTenantSettings(slug);
   res.locals.tenantFeatures = settings.features;
   res.locals.absensiPublicMode = settings.absensiPublicMode;
+  res.locals.ncrPerPegawaiEnabled = settings.ncrPerPegawaiEnabled;
+  res.locals.ncrPerSekolahEnabled = settings.ncrPerSekolahEnabled;
   res.locals.isFeatureEnabled = (key: string) => settings.features[key] !== false;
   next();
 }

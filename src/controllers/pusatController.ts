@@ -183,6 +183,8 @@ export const pusatController = {
       totalFeatures: TENANT_FEATURES.length,
       featureMap: activeSettings.features,
       absensiPublicMode: activeSettings.absensiPublicMode,
+      ncrPerPegawaiEnabled: activeSettings.ncrPerPegawaiEnabled,
+      ncrPerSekolahEnabled: activeSettings.ncrPerSekolahEnabled,
       toast,
     });
   },
@@ -192,10 +194,13 @@ export const pusatController = {
     const features = parseFeaturesFromBody(req.body);
     const absensiPublicMode: AbsensiPublicMode =
       req.body.absensiPublicMode === 'PER_SEKOLAH' ? 'PER_SEKOLAH' : 'PER_PEGAWAI';
+    const ncrPerPegawaiEnabled = Boolean(req.body.ncrPerPegawaiEnabled);
+    const ncrPerSekolahEnabled = Boolean(req.body.ncrPerSekolahEnabled);
+    const modeOptions = { absensiPublicMode, ncrPerPegawaiEnabled, ncrPerSekolahEnabled };
 
     try {
       if (target === 'all') {
-        await saveFeaturesForAllTenants(features, absensiPublicMode);
+        await saveFeaturesForAllTenants(features, modeOptions);
         (req as any).session.pusatToast = {
           type: 'success',
           message: 'Pengaturan menu & fitur diterapkan ke seluruh 23 kecamatan.',
@@ -208,7 +213,7 @@ export const pusatController = {
         return res.status(404).send('Kecamatan tidak ditemukan.');
       }
 
-      await saveTenantFeatures(kec.slug, features, absensiPublicMode);
+      await saveTenantFeatures(kec.slug, features, modeOptions);
       (req as any).session.pusatToast = {
         type: 'success',
         message: `Pengaturan fitur Kecamatan ${kec.nama} disimpan.`,
