@@ -53,7 +53,99 @@ const parseDateRange = (str: string): { start: string; end: string } => {
   return { start: t, end: t };
 };
 
+const ADMIN_ROLES = new Set([
+  'ADMIN',
+  'SUPERADMIN',
+  'SUPER_ADMIN',
+  'ADMIN_DINAS',
+  'ADMIN_SEKOLAH',
+  'ADMIN_KORWIL',
+]);
+
+function isAdminSession(sessionUser: any): boolean {
+  return !!sessionUser && ADMIN_ROLES.has(sessionUser.role);
+}
+
+function getVerifiedSchool(req: Request): { tenantSlug: string; unitId: string; unitNama: string } | null {
+  const vs = (req as any).session?.verifiedAbsensiSchool;
+  if (!vs || vs.tenantSlug !== getCurrentTenantSlug()) {
+    return null;
+  }
+  return vs;
+}
+
 export const absensiController = {
+  verifySchool: async (req: Request, res: Response) => {
+    try {
+      const { unitId, nipKepalaSekolah, bulan, tahun, cekMandiri } = req.body;
+      const cleanNip = String(nipKepalaSekolah || '').replace(/\D/g, '');
+      const qSuffix = `?bulan=${encodeURIComponent(bulan || '')}&tahun=${encodeURIComponent(tahun || '')}${cekMandiri ? '&cekMandiri=1' : ''}`;
+
+      if (!unitId || !cleanNip) {
+        if ((req as any).session) {
+          (req as any).session.schoolVerifyError = 'Pilih sekolah dan masukkan NIP Kepala Sekolah terlebih dahulu.';
+          return (req as any).session.save(() => res.redirect(`/absensi${qSuffix}`));
+        }
+        return res.redirect(`/absensi${qSuffix}`);
+      }
+
+      const unit = await prisma.unit.findUnique({ where: { id: String(unitId) } });
+      if (!unit) {
+        if ((req as any).session) {
+          (req as any).session.schoolVerifyError = 'Sekolah / Unit Kerja tidak ditemukan.';
+          return (req as any).session.save(() => res.redirect(`/absensi${qSuffix}`));
+        }
+        return res.redirect(`/absensi${qSuffix}`);
+      }
+
+      const storedNip = String(unit.nipKepalaSekolah || '').replace(/\D/g, '');
+      if (!storedNip) {
+        if ((req as any).session) {
+          (req as any).session.schoolVerifyError = `NIP Kepala Sekolah untuk ${unit.namaUnit} belum diisi oleh Admin Korwil.`;
+          return (req as any).session.save(() => res.redirect(`/absensi${qSuffix}`));
+        }
+        return res.redirect(`/absensi${qSuffix}`);
+      }
+
+      if (cleanNip !== storedNip) {
+        if ((req as any).session) {
+          (req as any).session.schoolVerifyError = `NIP Kepala Sekolah tidak cocok untuk ${unit.namaUnit}.`;
+          return (req as any).session.save(() => res.redirect(`/absensi${qSuffix}`));
+        }
+        return res.redirect(`/absensi${qSuffix}`);
+      }
+
+      if ((req as any).session) {
+        (req as any).session.verifiedAbsensiSchool = {
+          tenantSlug: getCurrentTenantSlug(),
+          unitId: unit.id,
+          unitNama: unit.namaUnit,
+        };
+        delete (req as any).session.schoolVerifyError;
+        return (req as any).session.save(() => res.redirect(`/absensi${qSuffix}`));
+      }
+
+      return res.redirect(`/absensi${qSuffix}`);
+    } catch (error) {
+      console.error('Error in verifySchool:', error);
+      return res.redirect('/absensi');
+    }
+  },
+
+  resetSchool: (req: Request, res: Response) => {
+    const bulan = req.query.bulan || '';
+    const tahun = req.query.tahun || '';
+    const cekMandiri = req.query.cekMandiri ? '&cekMandiri=1' : '';
+    if ((req as any).session) {
+      delete (req as any).session.verifiedAbsensiSchool;
+      delete (req as any).session.schoolVerifyError;
+      return (req as any).session.save(() =>
+        res.redirect(`/absensi?bulan=${encodeURIComponent(String(bulan))}&tahun=${encodeURIComponent(String(tahun))}${cekMandiri}`)
+      );
+    }
+    return res.redirect('/absensi');
+  },
+
   show: async (req: Request, res: Response) => {
     try {
       const cms = await getCachedCmsConfig();
@@ -61,14 +153,13 @@ export const absensiController = {
       const activeDefaultYear = cms?.selectedYear || 2026;
 
       const sessionUser = (req as any).session?.user || null;
-      const isAdmin = !!sessionUser && (
-        sessionUser.role === 'ADMIN' || 
-        sessionUser.role === 'SUPERADMIN' || 
-        sessionUser.role === 'SUPER_ADMIN' || 
-        sessionUser.role === 'ADMIN_DINAS' ||
-        sessionUser.role === 'ADMIN_SEKOLAH' ||
-        sessionUser.role === 'ADMIN_KORWIL'
-      );
+      const isAdmin = isAdminSession(sessionUser);
+      const absensiPublicMode: string = res.locals.absensiPublicMode || 'PER_PEGAWAI';
+      const verifiedSchool = getVerifiedSchool(req);
+      const schoolVerifyError = (req as any).session?.schoolVerifyError || null;
+      if ((req as any).session?.schoolVerifyError) {
+        delete (req as any).session.schoolVerifyError;
+      }
 
       const bulan = parseInt(req.query.bulan as string) || activeDefaultMonth;
       const tahun = parseInt(req.query.tahun as string) || activeDefaultYear;
@@ -127,9 +218,46 @@ export const absensiController = {
       let periodDays: any[] = [];
       let clarifications: any[] = [];
 
-      // JIKA NIP DIISI (Opsi 1: Cek Mandiri Pegawai - berlaku baik untuk publik maupun admin yang sedang mencoba)
+      // JIKA MODE PUBLIK / TRIAL
       const isCekPresensiClosed = !isAdmin && !!(cms as any)?.maintenanceCekPresensi;
-      if (nipQuery && !isCekPresensiClosed) {
+      if ((!isAdmin || isCekMandiri) && absensiPublicMode === 'PER_SEKOLAH') {
+        if (verifiedSchool && !isCekPresensiClosed) {
+          const empList = await prisma.employee.findMany({
+            where: { unitId: verifiedSchool.unitId, aktif: true },
+            include: { unit: true },
+            orderBy: { nama: 'asc' }
+          });
+          employees = empList;
+          totalFilteredEmployees = empList.length;
+
+          if (empList.length > 0) {
+            const empIds = empList.map(e => e.id);
+            const [periodOnly, empClars] = await Promise.all([
+              prisma.attendancePeriod.findUnique({
+                where: { bulan_tahun: { bulan, tahun } },
+                select: { id: true }
+              }),
+              prisma.clarification.findMany({
+                where: { employeeId: { in: empIds } },
+                include: { employee: { include: { unit: true } } },
+                orderBy: { createdAt: 'desc' }
+              })
+            ]);
+            clarifications = empClars;
+            if (periodOnly) {
+              periodDays = await prisma.attendanceDay.findMany({
+                where: {
+                  periodId: periodOnly.id,
+                  employeeId: { in: empIds }
+                }
+              });
+            }
+          }
+        } else {
+          employees = [];
+          totalFilteredEmployees = 0;
+        }
+      } else if (nipQuery && !isCekPresensiClosed) {
         const foundEmp = await prisma.employee.findFirst({
           where: { nip: nipQuery, aktif: true },
           include: { unit: true }
@@ -474,6 +602,9 @@ export const absensiController = {
         nipQuery,
         nipNotFound,
         checkedEmployee,
+        absensiPublicMode,
+        verifiedSchool,
+        schoolVerifyError,
         isCekMandiri,
         isDefaultPeriod,
         holidays: Object.fromEntries(holidayService.getHolidaysForMonth(tahun, bulan)),
@@ -1069,13 +1200,22 @@ export const absensiController = {
 
   exportExcel: async (req: Request, res: Response) => {
     try {
+      const sessionUser = (req as any).session?.user || null;
+      const isAdmin = isAdminSession(sessionUser);
+      const absensiPublicMode: string = res.locals.absensiPublicMode || 'PER_PEGAWAI';
+      const verifiedSchool = getVerifiedSchool(req);
+
+      if (!isAdmin && !(absensiPublicMode === 'PER_SEKOLAH' && verifiedSchool)) {
+        return res.status(403).send('Akses ditolak.');
+      }
+
       const cms = await prisma.cmsConfig.findUnique({ where: { id: 'cms-main' } });
       const activeDefaultMonth = cms?.selectedMonth || 7;
       const activeDefaultYear = cms?.selectedYear || 2026;
 
       const bulan = parseInt(req.query.bulan as string) || activeDefaultMonth;
       const tahun = parseInt(req.query.tahun as string) || activeDefaultYear;
-      const selectedUnit = (req.query.unit as string) || 'unit-all';
+      const selectedUnit = !isAdmin && verifiedSchool ? verifiedSchool.unitId : ((req.query.unit as string) || 'unit-all');
       const search = ((req.query.search as string) || '').trim();
       const statusFilter = ((req.query.statusFilter as string) || 'all').trim();
 
@@ -1289,13 +1429,22 @@ export const absensiController = {
 
   exportPdf: async (req: Request, res: Response) => {
     try {
+      const sessionUser = (req as any).session?.user || null;
+      const isAdmin = isAdminSession(sessionUser);
+      const absensiPublicMode: string = res.locals.absensiPublicMode || 'PER_PEGAWAI';
+      const verifiedSchool = getVerifiedSchool(req);
+
+      if (!isAdmin && !(absensiPublicMode === 'PER_SEKOLAH' && verifiedSchool)) {
+        return res.status(403).send('Akses ditolak.');
+      }
+
       const cms = await prisma.cmsConfig.findUnique({ where: { id: 'cms-main' } });
       const activeDefaultMonth = cms?.selectedMonth || 7;
       const activeDefaultYear = cms?.selectedYear || 2026;
 
       const bulan = parseInt(req.query.bulan as string) || activeDefaultMonth;
       const tahun = parseInt(req.query.tahun as string) || activeDefaultYear;
-      const selectedUnit = (req.query.unit as string) || 'unit-all';
+      const selectedUnit = !isAdmin && verifiedSchool ? verifiedSchool.unitId : ((req.query.unit as string) || 'unit-all');
       const search = ((req.query.search as string) || '').trim();
       const statusFilter = ((req.query.statusFilter as string) || 'all').trim();
 

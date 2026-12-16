@@ -1,12 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
 import { getCurrentTenantSlug } from '../lib/tenantContext';
-import { getTenantFeatures, TenantFeatureMap } from '../services/tenantFeatureService';
+import { getTenantFeatures, getTenantSettings, TenantFeatureMap } from '../services/tenantFeatureService';
 
 export async function loadTenantFeatures(req: Request, res: Response, next: NextFunction) {
   const slug = getCurrentTenantSlug();
-  const features: TenantFeatureMap = await getTenantFeatures(slug);
-  res.locals.tenantFeatures = features;
-  res.locals.isFeatureEnabled = (key: string) => features[key] !== false;
+  const settings = await getTenantSettings(slug);
+  res.locals.tenantFeatures = settings.features;
+  res.locals.absensiPublicMode = settings.absensiPublicMode;
+  res.locals.isFeatureEnabled = (key: string) => settings.features[key] !== false;
   next();
 }
 

@@ -64,6 +64,8 @@ router.get('/ping', (req, res) => {
 router.get('/', checkMaintenance('dashboard', 'Dashboard Utama'), dashboardController.show);
 
 // Absensi & Klarifikasi
+router.post('/absensi/verify-school', requireFeature('pub_absensi'), absensiController.verifySchool);
+router.get('/absensi/reset-school', requireFeature('pub_absensi'), absensiController.resetSchool);
 router.get('/absensi/export/excel', requireFeature('pub_absensi'), absensiController.exportExcel);
 router.get('/absensi/export/pdf', requireFeature('pub_absensi'), absensiController.exportPdf);
 router.get('/absensi', requireFeature('pub_absensi'), checkMaintenance('absensi', 'Rekap Absensi Harian'), absensiController.show);

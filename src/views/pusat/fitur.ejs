@@ -194,6 +194,30 @@
                   </label>
                 <% }); %>
               </div>
+
+              <div class="pt-3 space-y-2">
+                <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-1">Mode Publik Rekap Absensi</h2>
+                <div class="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
+                  <label class="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-slate-50/70 cursor-pointer">
+                    <div class="min-w-0">
+                      <div class="text-xs font-semibold text-slate-800">Per Pegawai</div>
+                      <div class="text-[11px] text-slate-400">Akses mandiri memakai NIP masing-masing</div>
+                    </div>
+                    <input type="radio" name="absensiPublicMode" value="PER_PEGAWAI"
+                           <%= absensiPublicMode !== 'PER_SEKOLAH' ? 'checked' : '' %>
+                           class="w-4 h-4 accent-slate-900 cursor-pointer">
+                  </label>
+                  <label class="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-slate-50/70 cursor-pointer">
+                    <div class="min-w-0">
+                      <div class="text-xs font-semibold text-slate-800">Per Sekolah</div>
+                      <div class="text-[11px] text-slate-400">Verifikasi NIP Kepala Sekolah untuk buka 1 sekolah</div>
+                    </div>
+                    <input type="radio" name="absensiPublicMode" value="PER_SEKOLAH"
+                           <%= absensiPublicMode === 'PER_SEKOLAH' ? 'checked' : '' %>
+                           class="w-4 h-4 accent-slate-900 cursor-pointer">
+                  </label>
+                </div>
+              </div>
             </div>
 
             <!-- Group 2: Menu Admin -->

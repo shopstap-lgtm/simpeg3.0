@@ -4,8 +4,10 @@ import { KECAMATAN_LIST, getKecamatanBySlug } from '../config/kecamatan';
 import { getMasterPrisma, getPrismaForTenant } from '../lib/prisma';
 import { TENANT_COOKIE_NAME } from '../lib/tenantContext';
 import {
+  AbsensiPublicMode,
   TENANT_FEATURES,
   getTenantFeatures,
+  getTenantSettings,
   saveFeaturesForAllTenants,
   saveTenantFeatures,
 } from '../services/tenantFeatureService';
@@ -158,15 +160,14 @@ export const pusatController = {
     const isAllMode = requestedSlug === 'all';
     const selectedKec = isAllMode ? null : getKecamatanBySlug(requestedSlug) || KECAMATAN_LIST[0];
 
-    const featureMap = selectedKec
-      ? await getTenantFeatures(selectedKec.slug)
-      : await getTenantFeatures(KECAMATAN_LIST[0].slug);
+    const targetSlug = selectedKec ? selectedKec.slug : KECAMATAN_LIST[0].slug;
+    const activeSettings = await getTenantSettings(targetSlug);
 
     const summaries = await Promise.all(
       KECAMATAN_LIST.map(async (k) => {
-        const fm = await getTenantFeatures(k.slug);
-        const count = TENANT_FEATURES.filter((f) => fm[f.key] !== false).length;
-        return { slug: k.slug, nama: k.nama, enabledCount: count };
+        const st = await getTenantSettings(k.slug);
+        const count = TENANT_FEATURES.filter((f) => st.features[f.key] !== false).length;
+        return { slug: k.slug, nama: k.nama, enabledCount: count, absensiPublicMode: st.absensiPublicMode };
       })
     );
 
@@ -180,7 +181,8 @@ export const pusatController = {
       publicFeatures: TENANT_FEATURES.filter((f) => f.group === 'public'),
       adminFeatures: TENANT_FEATURES.filter((f) => f.group === 'admin'),
       totalFeatures: TENANT_FEATURES.length,
-      featureMap,
+      featureMap: activeSettings.features,
+      absensiPublicMode: activeSettings.absensiPublicMode,
       toast,
     });
   },
@@ -188,10 +190,12 @@ export const pusatController = {
   saveFeatures: async (req: Request, res: Response) => {
     const target = (req.params.slug || 'all').toLowerCase();
     const features = parseFeaturesFromBody(req.body);
+    const absensiPublicMode: AbsensiPublicMode =
+      req.body.absensiPublicMode === 'PER_SEKOLAH' ? 'PER_SEKOLAH' : 'PER_PEGAWAI';
 
     try {
       if (target === 'all') {
-        await saveFeaturesForAllTenants(features);
+        await saveFeaturesForAllTenants(features, absensiPublicMode);
         (req as any).session.pusatToast = {
           type: 'success',
           message: 'Pengaturan menu & fitur diterapkan ke seluruh 23 kecamatan.',
@@ -204,7 +208,7 @@ export const pusatController = {
         return res.status(404).send('Kecamatan tidak ditemukan.');
       }
 
-      await saveTenantFeatures(kec.slug, features);
+      await saveTenantFeatures(kec.slug, features, absensiPublicMode);
       (req as any).session.pusatToast = {
         type: 'success',
         message: `Pengaturan fitur Kecamatan ${kec.nama} disimpan.`,

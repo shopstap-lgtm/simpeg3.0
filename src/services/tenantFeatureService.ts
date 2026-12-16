@@ -33,9 +33,15 @@ export const TENANT_FEATURES: TenantFeatureItem[] = [
 ];
 
 export type TenantFeatureMap = Record<string, boolean>;
+export type AbsensiPublicMode = 'PER_PEGAWAI' | 'PER_SEKOLAH';
+
+export interface TenantSettings {
+  features: TenantFeatureMap;
+  absensiPublicMode: AbsensiPublicMode;
+}
 
 const FEATURE_TTL_MS = 60 * 1000;
-const featureCache = new Map<string, { data: TenantFeatureMap; expiresAt: number }>();
+const settingsCache = new Map<string, { data: TenantSettings; expiresAt: number }>();
 
 export function getDefaultTenantFeatures(): TenantFeatureMap {
   const map: TenantFeatureMap = {};
@@ -59,15 +65,15 @@ function normalizeFeatureMap(raw: any): TenantFeatureMap {
 
 export function invalidateTenantFeaturesCache(slug?: string): void {
   if (slug) {
-    featureCache.delete(slug);
+    settingsCache.delete(slug);
   } else {
-    featureCache.clear();
+    settingsCache.clear();
   }
 }
 
-export async function getTenantFeatures(slug: string): Promise<TenantFeatureMap> {
+export async function getTenantSettings(slug: string): Promise<TenantSettings> {
   const now = Date.now();
-  const cached = featureCache.get(slug);
+  const cached = settingsCache.get(slug);
   if (cached && now < cached.expiresAt) {
     return cached.data;
   }
@@ -84,25 +90,47 @@ export async function getTenantFeatures(slug: string): Promise<TenantFeatureMap>
       parsed = JSON.parse(record.roleMenuPermissions);
     }
 
-    const normalized = normalizeFeatureMap(parsed);
-    featureCache.set(slug, { data: normalized, expiresAt: now + FEATURE_TTL_MS });
-    return normalized;
+    const features = normalizeFeatureMap(parsed);
+    const rawMode = parsed?.__absensiPublicMode;
+    const absensiPublicMode: AbsensiPublicMode =
+      rawMode === 'PER_SEKOLAH' ? 'PER_SEKOLAH' : 'PER_PEGAWAI';
+
+    const result: TenantSettings = { features, absensiPublicMode };
+    settingsCache.set(slug, { data: result, expiresAt: now + FEATURE_TTL_MS });
+    return result;
   } catch (err) {
     console.error(`[TenantFeatures] Failed loading features for ${slug}:`, err);
-    return getDefaultTenantFeatures();
+    return { features: getDefaultTenantFeatures(), absensiPublicMode: 'PER_PEGAWAI' };
   }
 }
 
-export async function saveTenantFeatures(slug: string, rawFeatures: Record<string, boolean>): Promise<TenantFeatureMap> {
+export async function getTenantFeatures(slug: string): Promise<TenantFeatureMap> {
+  const settings = await getTenantSettings(slug);
+  return settings.features;
+}
+
+export async function getTenantAbsensiMode(slug: string): Promise<AbsensiPublicMode> {
+  const settings = await getTenantSettings(slug);
+  return settings.absensiPublicMode;
+}
+
+export async function saveTenantFeatures(
+  slug: string,
+  rawFeatures: Record<string, boolean>,
+  absensiPublicMode?: AbsensiPublicMode
+): Promise<TenantFeatureMap> {
   const normalized = normalizeFeatureMap(rawFeatures);
+  const existing = await getTenantSettings(slug);
+  const modeToSave: AbsensiPublicMode = absensiPublicMode || existing.absensiPublicMode;
+  const payload = { ...normalized, __absensiPublicMode: modeToSave };
   const master = getMasterPrisma();
 
   await master.cmsConfig.upsert({
     where: { id: `features:${slug}` },
-    update: { roleMenuPermissions: JSON.stringify(normalized) },
+    update: { roleMenuPermissions: JSON.stringify(payload) },
     create: {
       id: `features:${slug}`,
-      roleMenuPermissions: JSON.stringify(normalized),
+      roleMenuPermissions: JSON.stringify(payload),
     },
   });
 
@@ -110,9 +138,12 @@ export async function saveTenantFeatures(slug: string, rawFeatures: Record<strin
   return normalized;
 }
 
-export async function saveFeaturesForAllTenants(rawFeatures: Record<string, boolean>): Promise<void> {
+export async function saveFeaturesForAllTenants(
+  rawFeatures: Record<string, boolean>,
+  absensiPublicMode: AbsensiPublicMode = 'PER_PEGAWAI'
+): Promise<void> {
   const normalized = normalizeFeatureMap(rawFeatures);
-  const json = JSON.stringify(normalized);
+  const json = JSON.stringify({ ...normalized, __absensiPublicMode: absensiPublicMode });
   const master = getMasterPrisma();
 
   for (const kec of KECAMATAN_LIST) {

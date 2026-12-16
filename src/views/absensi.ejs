@@ -5,6 +5,16 @@
       <% 
         const isAdmin = typeof user !== 'undefined' && user !== null;
         const isSuperAdminOrDinas = typeof user !== 'undefined' && user !== null && (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN_DINAS');
+        const currentAbsensiMode = typeof absensiPublicMode !== 'undefined' && absensiPublicMode === 'PER_SEKOLAH' ? 'PER_SEKOLAH' : 'PER_PEGAWAI';
+        const activeVerifiedSchool = typeof verifiedSchool !== 'undefined' ? verifiedSchool : null;
+        const isPublicModeView = !isAdmin || (typeof isCekMandiri !== 'undefined' && isCekMandiri);
+        const hasPublicQuery = currentAbsensiMode === 'PER_SEKOLAH' ? Boolean(activeVerifiedSchool) : Boolean(nipQuery);
+        const monthOptions = [
+          { val: 1, label: 'Januari' }, { val: 2, label: 'Februari' }, { val: 3, label: 'Maret' },
+          { val: 4, label: 'April' }, { val: 5, label: 'Mei' }, { val: 6, label: 'Juni' },
+          { val: 7, label: 'Juli' }, { val: 8, label: 'Agustus' }, { val: 9, label: 'September' },
+          { val: 10, label: 'Oktober' }, { val: 11, label: 'November' }, { val: 12, label: 'Desember' }
+        ];
         const isDefaultPeriod = (bulan === activeDefaultMonth && tahun === activeDefaultYear);
         const rawPolicies = (typeof klarifikasiConfig !== 'undefined' && klarifikasiConfig.policies) ? klarifikasiConfig.policies : {};
         const currentMonthPolicy = rawPolicies[String(bulan)] || null;
@@ -545,12 +555,14 @@
                           </div>
                         </div>
                       <% } %>
-                      <div class="max-w-4xl mx-auto flex items-center justify-between gap-2 mb-2">
+                      <div class="max-w-5xl mx-auto flex items-center justify-between gap-2 mb-2">
                         <div class="flex items-center gap-2">
                           <div class="w-6 h-6 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                            <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>
+                            <i data-lucide="<%= currentAbsensiMode === 'PER_SEKOLAH' ? 'school' : 'calendar-check' %>" class="w-3.5 h-3.5"></i>
                           </div>
-                          <h2 class="text-xs sm:text-sm font-extrabold text-slate-900">Cek Presensi Pegawai Mandiri</h2>
+                          <h2 class="text-xs sm:text-sm font-extrabold text-slate-900">
+                            <%= currentAbsensiMode === 'PER_SEKOLAH' ? 'Rekap Presensi Per Sekolah' : 'Cek Presensi Pegawai Mandiri' %>
+                          </h2>
                         </div>
                         <% if (isAdmin) { %>
                           <a href="/absensi?bulan=<%= bulan %>&tahun=<%= tahun %>"
@@ -562,66 +574,178 @@
                         <% } %>
                       </div>
 
-                      <!-- Form Berjajar Seri (Single Row / Inline) -->
-                      <form action="/absensi" method="GET" class="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2.5 items-center w-full">
-                        <% if (typeof isCekMandiri !=='undefined' && isCekMandiri) { %>
-                          <input type="hidden" name="cekMandiri" value="1">
+                      <% if (currentAbsensiMode === 'PER_SEKOLAH') { %>
+                        <% if (activeVerifiedSchool) { %>
+                          <div class="max-w-5xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80">
+                            <div class="flex items-center gap-3 min-w-0">
+                              <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                                <i data-lucide="shield-check" class="w-4 h-4"></i>
+                              </div>
+                              <div class="min-w-0 text-left">
+                                <span class="block text-[10px] font-bold uppercase tracking-wider text-emerald-700">Sekolah Terverifikasi</span>
+                                <h3 class="text-sm font-extrabold text-slate-900 truncate"><%= activeVerifiedSchool.unitNama %></h3>
+                              </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                              <form action="/absensi" method="GET" class="flex items-center gap-1.5">
+                                <% if (typeof isCekMandiri !== 'undefined' && isCekMandiri) { %>
+                                  <input type="hidden" name="cekMandiri" value="1">
+                                <% } %>
+                                <select name="bulan" onchange="this.form.submit()"
+                                  class="form-select h-9 py-1.5 pl-2.5 pr-7 text-xs font-semibold text-slate-800 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 cursor-pointer">
+                                  <% monthOptions.forEach(m => { %>
+                                    <option value="<%= m.val %>" <%= bulan === m.val ? 'selected' : '' %>><%= m.label %></option>
+                                  <% }); %>
+                                </select>
+                                <select name="tahun" onchange="this.form.submit()"
+                                  class="form-select h-9 py-1.5 pl-2.5 pr-7 text-xs font-semibold text-slate-800 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 cursor-pointer">
+                                  <option value="2026" <%= tahun === 2026 ? 'selected' : '' %>>2026</option>
+                                  <option value="2025" <%= tahun === 2025 ? 'selected' : '' %>>2025</option>
+                                </select>
+                              </form>
+
+                              <a href="/absensi/export/excel?bulan=<%= bulan %>&tahun=<%= tahun %>&unit=<%= activeVerifiedSchool.unitId %>"
+                                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs border border-emerald-200 shadow-2xs transition-colors"
+                                title="Unduh Rekap Absensi Sekolah Bulan Ini (.xlsx)">
+                                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-600"></i>
+                                <span>Export Excel</span>
+                              </a>
+                              <a href="/absensi/export/pdf?bulan=<%= bulan %>&tahun=<%= tahun %>&unit=<%= activeVerifiedSchool.unitId %>"
+                                target="_blank"
+                                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200 shadow-2xs transition-colors"
+                                title="Cetak Dokumen PDF Rekap Absensi Sekolah Bulan Ini">
+                                <i data-lucide="printer" class="w-3.5 h-3.5 text-rose-600"></i>
+                                <span>Cetak PDF</span>
+                              </a>
+                              <a href="/absensi/reset-school?bulan=<%= bulan %>&tahun=<%= tahun %><%= typeof isCekMandiri !== 'undefined' && isCekMandiri ? '&cekMandiri=1' : '' %>"
+                                class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs border border-slate-200 shadow-2xs transition-colors"
+                                title="Kunci sesi sekolah ini atau pilih sekolah lain">
+                                <i data-lucide="lock" class="w-3.5 h-3.5 text-slate-500"></i>
+                                <span>Ganti / Kunci</span>
+                              </a>
+                            </div>
+                          </div>
+                        <% } else { %>
+                          <form action="/absensi/verify-school" method="POST" class="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2.5 items-center w-full">
+                            <% if (typeof isCekMandiri !== 'undefined' && isCekMandiri) { %>
+                              <input type="hidden" name="cekMandiri" value="1">
+                            <% } %>
+
+                            <div class="col-span-1 sm:col-span-1 md:col-span-3 min-w-0">
+                              <select name="unitId" required
+                                class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
+                                <option value="">Pilih Sekolah / Unit Kerja...</option>
+                                <% (units || []).filter(u => u.id !== 'unit-all').forEach(u => { %>
+                                  <option value="<%= u.id %>"><%= u.namaUnit %></option>
+                                <% }); %>
+                              </select>
+                            </div>
+
+                            <div class="relative col-span-1 sm:col-span-1 md:col-span-3 min-w-0">
+                              <div class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                                <i data-lucide="key-round" class="w-4 h-4 text-indigo-500"></i>
+                              </div>
+                              <input type="text" name="nipKepalaSekolah" inputmode="numeric"
+                                placeholder="NIP Kepala Sekolah..." required autocomplete="off"
+                                class="w-full pl-10 pr-3 h-10 text-xs sm:text-sm font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all placeholder:text-slate-400 shadow-2xs">
+                            </div>
+
+                            <div class="col-span-1 sm:col-span-1 md:col-span-2 min-w-0">
+                              <select name="bulan"
+                                class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
+                                <% monthOptions.forEach(m => { %>
+                                  <option value="<%= m.val %>" <%= bulan === m.val ? 'selected' : '' %>><%= m.label %></option>
+                                <% }); %>
+                              </select>
+                            </div>
+
+                            <div class="col-span-1 sm:col-span-1 md:col-span-2 min-w-0">
+                              <select name="tahun"
+                                class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
+                                <option value="2026" <%= tahun === 2026 ? 'selected' : '' %>>2026</option>
+                                <option value="2025" <%= tahun === 2025 ? 'selected' : '' %>>2025</option>
+                              </select>
+                            </div>
+
+                            <div class="col-span-1 sm:col-span-2 md:col-span-2 min-w-0">
+                              <button type="submit"
+                                class="w-full h-10 btn-primary py-2 px-3 text-xs sm:text-sm font-bold justify-center gap-1.5 shadow-indigo-200 whitespace-nowrap cursor-pointer">
+                                <i data-lucide="unlock" class="w-4 h-4 shrink-0"></i>
+                                <span>Buka Rekap</span>
+                              </button>
+                            </div>
+                          </form>
+
+                          <% if (typeof schoolVerifyError !== 'undefined' && schoolVerifyError) { %>
+                            <div
+                              class="max-w-5xl mx-auto mt-2.5 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 flex items-start gap-2.5 text-xs">
+                              <i data-lucide="alert-circle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+                              <div class="text-left">
+                                <span class="font-bold text-rose-900">Verifikasi Sekolah Gagal:</span>
+                                <%= schoolVerifyError %>
+                              </div>
+                            </div>
+                          <% } %>
                         <% } %>
-                        
-                        <!-- 1. Input NIP -->
-                        <div class="relative col-span-1 sm:col-span-2 md:col-span-5 min-w-0">
-                          <div class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
-                            <i data-lucide="user" class="w-4 h-4 text-indigo-500"></i>
+                      <% } else { %>
+                        <!-- Form Berjajar Seri (Single Row / Inline) -->
+                        <form action="/absensi" method="GET" class="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2.5 items-center w-full">
+                          <% if (typeof isCekMandiri !=='undefined' && isCekMandiri) { %>
+                            <input type="hidden" name="cekMandiri" value="1">
+                          <% } %>
+                          
+                          <!-- 1. Input NIP -->
+                          <div class="relative col-span-1 sm:col-span-2 md:col-span-5 min-w-0">
+                            <div class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
+                              <i data-lucide="user" class="w-4 h-4 text-indigo-500"></i>
+                            </div>
+                            <input type="text" name="nip" id="nipInput"
+                              value="<%= typeof nipQuery !== 'undefined' ? nipQuery : '' %>"
+                              placeholder="Masukkan 18 digit NIP..." required autocomplete="off"
+                              class="w-full pl-10 pr-3 h-10 text-xs sm:text-sm font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all placeholder:text-slate-400 shadow-2xs">
                           </div>
-                          <input type="text" name="nip" id="nipInput"
-                            value="<%= typeof nipQuery !== 'undefined' ? nipQuery : '' %>"
-                            placeholder="Masukkan 18 digit NIP..." required autocomplete="off"
-                            class="w-full pl-10 pr-3 h-10 text-xs sm:text-sm font-semibold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all placeholder:text-slate-400 shadow-2xs">
-                        </div>
 
-                        <!-- 2. Pilihan Bulan -->
-                        <div class="col-span-1 sm:col-span-1 md:col-span-3 min-w-0">
-                          <select name="bulan"
-                            class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
-                            <% [ { val: 1, label: 'Januari' }, { val: 2, label: 'Februari' }, { val: 3,
-                              label: 'Maret' }, { val: 4, label: 'April' }, { val: 5, label: 'Mei' }, { val: 6,
-                              label: 'Juni' }, { val: 7, label: 'Juli' }, { val: 8, label: 'Agustus' }, { val: 9,
-                              label: 'September' }, { val: 10, label: 'Oktober' }, { val: 11, label: 'November' }, {
-                              val: 12, label: 'Desember' } ].forEach(m=> { %>
-                              <option value="<%= m.val %>" <%=bulan===m.val ? 'selected' : '' %>><%= m.label %></option>
-                            <% }); %>
-                          </select>
-                        </div>
-
-                        <!-- 3. Pilihan Tahun -->
-                        <div class="col-span-1 sm:col-span-1 md:col-span-2 min-w-0">
-                          <select name="tahun"
-                            class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
-                            <option value="2026" <%=tahun===2026 ? 'selected' : '' %>>2026</option>
-                            <option value="2025" <%=tahun===2025 ? 'selected' : '' %>>2025</option>
-                          </select>
-                        </div>
-
-                        <!-- 4. Tombol Submit -->
-                        <div class="col-span-1 sm:col-span-2 md:col-span-2 min-w-0">
-                          <button type="submit"
-                            class="w-full h-10 btn-primary py-2 px-3 text-xs sm:text-sm font-bold justify-center gap-1.5 shadow-indigo-200 whitespace-nowrap cursor-pointer">
-                            <i data-lucide="search" class="w-4 h-4 shrink-0"></i>
-                            <span>Cek Presensi</span>
-                          </button>
-                        </div>
-                      </form>
-
-                      <!-- Alert Jika NIP Tidak Ditemukan -->
-                      <% if (typeof nipNotFound !=='undefined' && nipNotFound) { %>
-                        <div
-                          class="max-w-4xl mx-auto mt-2.5 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 flex items-start gap-2.5 text-xs">
-                          <i data-lucide="alert-circle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
-                          <div class="text-left">
-                            <span class="font-bold text-rose-900">Pegawai Tidak Ditemukan:</span>
-                            NIP "<b><%= nipQuery %></b>" tidak terdaftar atau tidak aktif. Silakan periksa kembali angka NIP Anda.
+                          <!-- 2. Pilihan Bulan -->
+                          <div class="col-span-1 sm:col-span-1 md:col-span-3 min-w-0">
+                            <select name="bulan"
+                              class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
+                              <% monthOptions.forEach(m => { %>
+                                <option value="<%= m.val %>" <%= bulan === m.val ? 'selected' : '' %>><%= m.label %></option>
+                              <% }); %>
+                            </select>
                           </div>
-                        </div>
+
+                          <!-- 3. Pilihan Tahun -->
+                          <div class="col-span-1 sm:col-span-1 md:col-span-2 min-w-0">
+                            <select name="tahun"
+                              class="form-select w-full h-10 py-2 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:border-indigo-500 shadow-2xs cursor-pointer">
+                              <option value="2026" <%=tahun===2026 ? 'selected' : '' %>>2026</option>
+                              <option value="2025" <%=tahun===2025 ? 'selected' : '' %>>2025</option>
+                            </select>
+                          </div>
+
+                          <!-- 4. Tombol Submit -->
+                          <div class="col-span-1 sm:col-span-2 md:col-span-2 min-w-0">
+                            <button type="submit"
+                              class="w-full h-10 btn-primary py-2 px-3 text-xs sm:text-sm font-bold justify-center gap-1.5 shadow-indigo-200 whitespace-nowrap cursor-pointer">
+                              <i data-lucide="search" class="w-4 h-4 shrink-0"></i>
+                              <span>Cek Presensi</span>
+                            </button>
+                          </div>
+                        </form>
+
+                        <!-- Alert Jika NIP Tidak Ditemukan -->
+                        <% if (typeof nipNotFound !=='undefined' && nipNotFound) { %>
+                          <div
+                            class="max-w-5xl mx-auto mt-2.5 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 flex items-start gap-2.5 text-xs">
+                            <i data-lucide="alert-circle" class="w-4 h-4 text-rose-600 shrink-0 mt-0.5"></i>
+                            <div class="text-left">
+                              <span class="font-bold text-rose-900">Pegawai Tidak Ditemukan:</span>
+                              NIP "<b><%= nipQuery %></b>" tidak terdaftar atau tidak aktif. Silakan periksa kembali angka NIP Anda.
+                            </div>
+                          </div>
+                        <% } %>
                       <% } %>
 
 
@@ -1072,7 +1196,7 @@
 
                       <!-- MOBILE VIEW: Card list layout (sm and down) -->
                       <div class="block lg:hidden space-y-4">
-                        <% if (recap.length===0 && (isAdmin || nipQuery)) { %>
+                        <% if (recap.length===0 && (!isPublicModeView || hasPublicQuery)) { %>
                           <div class="custom-card p-8 text-center text-slate-500">
                             <i data-lucide="user-x" class="w-10 h-10 mx-auto text-slate-300 mb-2"></i>
                             <p class="font-bold text-slate-700">Tidak ada pegawai ditemukan</p>
@@ -1296,19 +1420,18 @@
                               </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
-                              <% if (recap.length===0 && (isAdmin || nipQuery)) { %>
+                              <% if (recap.length===0 && (!isPublicModeView || hasPublicQuery)) { %>
                                 <tr>
                                   <td colspan="<%= daysInMonth + 6 %>" class="py-12 text-center text-slate-500">
                                     <i data-lucide="user-x" class="w-8 h-8 mx-auto text-slate-300 mb-2"></i>
                                     <p class="font-bold text-sm text-slate-700">Tidak ada pegawai ditemukan</p>
                                   </td>
                                 </tr>
-                                <% } else if (recap.length===0 && !isAdmin && !nipQuery) { %>
+                                <% } else if (recap.length===0 && isPublicModeView && !hasPublicQuery) { %>
                                   <tr>
                                     <td colspan="<%= daysInMonth + 6 %>" class="py-12 text-center text-slate-400">
-                                      <i data-lucide="search" class="w-8 h-8 mx-auto text-slate-300 mb-2"></i>
-                                      <p class="font-medium text-xs text-slate-500">Silakan masukkan NIP pada form di
-                                        atas untuk menampilkan data presensi Anda</p>
+                                      <i data-lucide="<%= currentAbsensiMode === 'PER_SEKOLAH' ? 'school' : 'search' %>" class="w-8 h-8 mx-auto text-slate-300 mb-2"></i>
+                                      <p class="font-medium text-xs text-slate-500"><%= currentAbsensiMode === 'PER_SEKOLAH' ? 'Silakan pilih sekolah dan masukkan NIP Kepala Sekolah pada form di atas untuk menampilkan rekap presensi' : 'Silakan masukkan NIP pada form di atas untuk menampilkan data presensi Anda' %></p>
                                     </td>
                                   </tr>
                                   <% } %>
