@@ -36,9 +36,26 @@
       // Auto-Match Upload Surat Cuti PDF (Standalone)
       autoUploadModal: false,
       isAutoUploading: false,
+      autoUploadProgress: 0,
+      autoUploadStatus: '',
+      uploadReport: null,
+      uploadReportExpanded: true,
+
+      init() {
+        this.uploadReport = window.cutiAutoUploadHelper ? window.cutiAutoUploadHelper.loadReport() : null;
+      },
+
+      dismissUploadReport() {
+        this.uploadReport = null;
+        if (window.cutiAutoUploadHelper) {
+          window.cutiAutoUploadHelper.dismissReport();
+        }
+      },
 
       openAutoUpload() {
         this.isAutoUploading = false;
+        this.autoUploadProgress = 0;
+        this.autoUploadStatus = '';
         this.autoUploadModal = true;
         this.$nextTick(() => {
           if (window.lucide) lucide.createIcons();
@@ -133,6 +150,8 @@
       </div>
     <% } %>
   </div>
+
+  <%- include('partials/cuti-upload-report') %>
 
   <!-- Form Pencarian NIP Pegawai (Untuk Publik atau saat NIP dimasukkan) -->
   <% if (!isAdmin || employee) { %>
@@ -1261,7 +1280,7 @@
           <form action="/admin/cuti/upload-auto"
                 method="POST"
                 enctype="multipart/form-data"
-                @submit="isAutoUploading = true"
+                @submit.prevent="window.cutiAutoUploadHelper.submitBatches($el, $data)"
                 class="mt-4 space-y-4">
             <input type="hidden" name="returnTo" :value="window.location.pathname + window.location.search">
 
@@ -1282,6 +1301,16 @@
                      multiple
                      required
                      class="block w-full text-xs text-slate-700 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 border border-slate-300 rounded-xl p-1.5 bg-white cursor-pointer">
+            </div>
+
+            <div x-show="isAutoUploading" class="space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] font-semibold text-emerald-700">
+                <span x-text="autoUploadStatus || 'Menyiapkan...'"></span>
+                <span x-text="autoUploadProgress + '%'"></span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                <div class="h-full bg-emerald-600 transition-all duration-200" :style="'width:' + autoUploadProgress + '%'"></div>
+              </div>
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">

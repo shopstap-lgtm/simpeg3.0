@@ -1,0 +1,199 @@
+<script>
+  window.cutiAutoUploadHelper = window.cutiAutoUploadHelper || {
+    STORAGE_KEY: 'cutiAutoUploadReport',
+
+    loadReport() {
+      try {
+        const raw = sessionStorage.getItem(this.STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : null;
+      } catch {
+        return null;
+      }
+    },
+
+    saveReport(report) {
+      try {
+        sessionStorage.setItem(this.STORAGE_KEY, JSON.stringify(report));
+      } catch {}
+    },
+
+    dismissReport() {
+      try {
+        sessionStorage.removeItem(this.STORAGE_KEY);
+      } catch {}
+    },
+
+    async submitBatches(formEl, state) {
+      const fileInput = formEl.querySelector('input[type=file]');
+      const allFiles = Array.from(fileInput?.files || []);
+      if (!allFiles.length || state.isAutoUploading) return;
+
+      state.isAutoUploading = true;
+      state.autoUploadProgress = 0;
+      const BATCH_SIZE = 10;
+      const totalBatches = Math.ceil(allFiles.length / BATCH_SIZE);
+      const agg = {
+        timestamp: new Date().toLocaleString('id-ID'),
+        totalFiles: allFiles.length,
+        matched: [],
+        corrected: [],
+        created: [],
+        skipped: [],
+        errors: []
+      };
+
+      try {
+        for (let i = 0; i < totalBatches; i++) {
+          const slice = allFiles.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
+          const processed = Math.min((i + 1) * BATCH_SIZE, allFiles.length);
+          state.autoUploadStatus = `Batch ${i + 1}/${totalBatches} (${processed}/${allFiles.length} file)...`;
+          const fd = new FormData();
+          fd.append('ajax', '1');
+          slice.forEach(f => fd.append('suratCuti', f));
+
+          const resp = await fetch('/admin/cuti/upload-auto', {
+            method: 'POST',
+            headers: { 'Accept': 'application/json' },
+            body: fd
+          });
+          const ct = resp.headers.get('content-type') || '';
+          const data = ct.includes('application/json') ? await resp.json().catch(() => null) : null;
+          if (!resp.ok || !data?.success) {
+            agg.errors.push(data?.message || `Batch ${i + 1} gagal (HTTP ${resp.status})`);
+          } else {
+            agg.matched.push(...(data.matchedLogs || []));
+            agg.corrected.push(...(data.correctedLogs || []));
+            agg.created.push(...(data.createdLogs || []));
+            agg.skipped.push(...(data.skippedLogs || []));
+            agg.errors.push(...(data.errorLogs || []));
+          }
+          state.autoUploadProgress = Math.round(((i + 1) / totalBatches) * 100);
+        }
+
+        this.saveReport(agg);
+        window.location.reload();
+      } catch (err) {
+        agg.errors.push('Koneksi terputus saat upload: ' + (err?.message || err));
+        this.saveReport(agg);
+        state.uploadReport = agg;
+        state.uploadReportExpanded = true;
+        state.isAutoUploading = false;
+        state.autoUploadModal = false;
+        if (window.lucide) setTimeout(() => window.lucide.createIcons(), 50);
+      }
+    }
+  };
+</script>
+
+<!-- PANEL NOTIFIKASI HASIL UPLOAD CUTI (DITAHAN SAMPAI ADMIN KLIK TUTUP) -->
+<div x-cloak x-show="uploadReport" class="bg-white rounded-2xl border border-indigo-200 shadow-sm overflow-hidden">
+  <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="flex items-start sm:items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+        <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h3 class="text-sm font-bold text-slate-900">Hasil Upload Rekap Cuti</h3>
+          <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700"
+                x-text="(uploadReport?.totalFiles || 0) + ' File Diproses'"></span>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-0.5" x-text="'Waktu selesai: ' + (uploadReport?.timestamp || '-')"></p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+      <button type="button"
+              @click="uploadReportExpanded = !uploadReportExpanded"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer">
+        <i data-lucide="list" class="w-3.5 h-3.5"></i>
+        <span x-text="uploadReportExpanded ? 'Sembunyikan Rincian' : 'Lihat Rincian'"></span>
+      </button>
+      <button type="button"
+              @click="dismissUploadReport()"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        <span>Tutup Notifikasi</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Ringkasan Badge -->
+  <div class="px-5 py-3 flex flex-wrap items-center gap-2 border-b border-slate-100 bg-white">
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+      Dibuat Baru: <span x-text="uploadReport?.created?.length || 0"></span>
+    </span>
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold">
+      Cocok: <span x-text="uploadReport?.matched?.length || 0"></span>
+    </span>
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 text-xs font-bold">
+      Diperbaiki: <span x-text="uploadReport?.corrected?.length || 0"></span>
+    </span>
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+      Duplikat Dilewati: <span x-text="uploadReport?.skipped?.length || 0"></span>
+    </span>
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+      Gagal: <span x-text="uploadReport?.errors?.length || 0"></span>
+    </span>
+  </div>
+
+  <!-- Rincian Lengkap -->
+  <div x-show="uploadReportExpanded" class="px-5 py-4 max-h-80 overflow-y-auto custom-scrollbar space-y-3 bg-slate-50/50 text-xs">
+    <template x-if="(uploadReport?.created?.length || 0) > 0">
+      <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+        <p class="font-bold text-emerald-900 mb-1.5" x-text="'Dibuat Baru (' + uploadReport.created.length + ')'"></p>
+        <ul class="list-disc pl-4 space-y-0.5 text-emerald-800">
+          <template x-for="(row, idx) in uploadReport.created" :key="'cr-' + idx">
+            <li x-text="row"></li>
+          </template>
+        </ul>
+      </div>
+    </template>
+
+    <template x-if="(uploadReport?.matched?.length || 0) > 0">
+      <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/80">
+        <p class="font-bold text-indigo-900 mb-1.5" x-text="'Cocok / Lampiran Terupdate (' + uploadReport.matched.length + ')'"></p>
+        <ul class="list-disc pl-4 space-y-0.5 text-indigo-800">
+          <template x-for="(row, idx) in uploadReport.matched" :key="'mt-' + idx">
+            <li x-text="row"></li>
+          </template>
+        </ul>
+      </div>
+    </template>
+
+    <template x-if="(uploadReport?.corrected?.length || 0) > 0">
+      <div class="p-3 rounded-xl bg-sky-50/70 border border-sky-200/80">
+        <p class="font-bold text-sky-900 mb-1.5" x-text="'Tanggal Diperbaiki (' + uploadReport.corrected.length + ')'"></p>
+        <ul class="list-disc pl-4 space-y-0.5 text-sky-800">
+          <template x-for="(row, idx) in uploadReport.corrected" :key="'co-' + idx">
+            <li x-text="row"></li>
+          </template>
+        </ul>
+      </div>
+    </template>
+
+    <template x-if="(uploadReport?.skipped?.length || 0) > 0">
+      <div class="p-3 rounded-xl bg-amber-50/80 border border-amber-200">
+        <p class="font-bold text-amber-900 mb-1.5" x-text="'Duplikat Dilewati (' + uploadReport.skipped.length + ')'"></p>
+        <ul class="list-disc pl-4 space-y-0.5 text-amber-800">
+          <template x-for="(row, idx) in uploadReport.skipped" :key="'sk-' + idx">
+            <li x-text="row"></li>
+          </template>
+        </ul>
+      </div>
+    </template>
+
+    <template x-if="(uploadReport?.errors?.length || 0) > 0">
+      <div class="p-3 rounded-xl bg-rose-50/80 border border-rose-200">
+        <p class="font-bold text-rose-900 mb-1.5" x-text="'Gagal Diproses (' + uploadReport.errors.length + ')'"></p>
+        <ul class="list-disc pl-4 space-y-0.5 text-rose-800">
+          <template x-for="(row, idx) in uploadReport.errors" :key="'er-' + idx">
+            <li x-text="row"></li>
+          </template>
+        </ul>
+      </div>
+    </template>
+  </div>
+</div>

@@ -1,16 +1,16 @@
 <% if (typeof toast !== 'undefined' && toast) { %>
   <div x-data="{ show: true }" 
        x-show="show" 
-       x-init="setTimeout(() => show = false, 5000)"
+       <% if (!toast.persistent) { %>x-init="setTimeout(() => show = false, 5000)"<% } %>
        x-transition:enter="transition ease-out duration-300"
        x-transition:enter-start="opacity-0 translate-y-2 sm:translate-y-0 sm:translate-x-2"
        x-transition:enter-end="opacity-100 translate-y-0 sm:translate-x-0"
        x-transition:leave="transition ease-in duration-200"
        x-transition:leave-start="opacity-100 scale-100"
        x-transition:leave-end="opacity-0 scale-95"
-       class="fixed bottom-5 right-5 z-50 max-w-md w-full sm:w-auto p-4 rounded-2xl shadow-xl border <%= toast.type === 'success' ? 'bg-emerald-900/95 text-white border-emerald-700' : toast.type === 'warning' ? 'bg-amber-900/95 text-white border-amber-700' : 'bg-rose-900/95 text-white border-rose-700' %> backdrop-blur-md flex items-start gap-3">
+       class="fixed bottom-5 right-5 z-50 <%= toast.persistent ? 'max-w-lg max-h-[75vh]' : 'max-w-md' %> w-full sm:w-auto p-4 rounded-2xl shadow-xl border <%= toast.type === 'success' ? 'bg-emerald-900/95 text-white border-emerald-700' : toast.type === 'warning' ? 'bg-amber-900/95 text-white border-amber-700' : 'bg-rose-900/95 text-white border-rose-700' %> backdrop-blur-md flex items-start gap-3">
     
-    <div class="p-1 rounded-lg <%= toast.type === 'success' ? 'bg-emerald-500/20 text-emerald-300' : toast.type === 'warning' ? 'bg-amber-500/20 text-amber-300' : 'bg-rose-500/20 text-rose-300' %>">
+    <div class="p-1 rounded-lg shrink-0 <%= toast.type === 'success' ? 'bg-emerald-500/20 text-emerald-300' : toast.type === 'warning' ? 'bg-amber-500/20 text-amber-300' : 'bg-rose-500/20 text-rose-300' %>">
       <% if (toast.type === 'success') { %>
         <i data-lucide="check-circle-2" class="w-5 h-5"></i>
       <% } else if (toast.type === 'warning') { %>
@@ -20,15 +20,17 @@
       <% } %>
     </div>
 
-    <div class="flex-1 pr-2">
+    <div class="flex-1 pr-2 min-w-0 <%= toast.persistent ? 'max-h-[60vh] overflow-y-auto' : '' %>">
       <p class="text-xs font-bold uppercase tracking-wider <%= toast.type === 'success' ? 'text-emerald-300' : toast.type === 'warning' ? 'text-amber-300' : 'text-rose-300' %>">
         <%= toast.type === 'success' ? 'Berhasil' : toast.type === 'warning' ? 'Perhatian' : 'Gagal' %>
       </p>
-      <p class="text-xs text-slate-200 mt-0.5"><%= toast.message %></p>
+      <p class="text-xs text-slate-200 mt-0.5 whitespace-pre-line break-words"><%= toast.message %></p>
     </div>
 
-    <button @click="show = false" class="text-slate-400 hover:text-white transition-colors p-1">
+    <button @click="show = false" type="button" title="Tutup"
+            class="text-slate-300 hover:text-white transition-colors p-1 shrink-0 cursor-pointer <%= toast.persistent ? 'bg-white/10 hover:bg-white/20 rounded-lg px-2 py-1 text-[11px] font-bold inline-flex items-center gap-1' : '' %>">
       <i data-lucide="x" class="w-4 h-4"></i>
+      <% if (toast.persistent) { %><span>Tutup</span><% } %>
     </button>
   </div>
 <% } %>

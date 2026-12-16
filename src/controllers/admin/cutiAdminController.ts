@@ -418,6 +418,7 @@ export const cutiAdminController = {
         if ((req as any).session) {
           (req as any).session.toast = {
             type: 'error',
+            persistent: true,
             message: `Data cuti untuk ${duplicateCuti.employee?.nama || 'pegawai ini'} pada tanggal ${formatTanggalCutiRapi(tglMulai, tglSelesai)} sudah ada. Pegawai dengan tanggal cuti yang sama persis tidak dapat didobel.`
           };
         }
@@ -478,6 +479,7 @@ export const cutiAdminController = {
       if ((req as any).session) {
         (req as any).session.toast = {
           type: 'success',
+          persistent: true,
           message: `Data cuti (${parsedHari} hari) untuk ${newCuti.employee.nama} berhasil ditambahkan.${file ? ' Surat cuti tersimpan dan status absensi otomatis menjadi CT.' : ''}`
         };
       }
@@ -541,6 +543,7 @@ export const cutiAdminController = {
         if ((req as any).session) {
           (req as any).session.toast = {
             type: 'error',
+            persistent: true,
             message: `Gagal memperbarui: data cuti untuk ${existing.employee.nama} pada tanggal ${formatTanggalCutiRapi(tglMulai, tglSelesai)} sudah ada.`
           };
         }
@@ -593,6 +596,7 @@ export const cutiAdminController = {
       if ((req as any).session) {
         (req as any).session.toast = {
           type: 'success',
+          persistent: true,
           message: `Data cuti untuk ${existing.employee.nama} berhasil diperbarui.${file ? ' Berkas surat diperbarui dan absensi disinkronkan ke CT.' : ''}`
         };
       }
@@ -672,6 +676,7 @@ export const cutiAdminController = {
       if ((req as any).session) {
         (req as any).session.toast = {
           type: 'success',
+          persistent: true,
           message: `Surat cuti untuk ${existing.employee.nama} berhasil diunggah. Status absensi pada tanggal cuti otomatis disesuaikan menjadi CT.`
         };
       }
@@ -901,6 +906,7 @@ export const cutiAdminController = {
           type: errorLogs.length > 0
             ? (hasSuccess ? 'warning' : 'error')
             : (skippedLogs.length > 0 ? 'warning' : 'success'),
+          persistent: true,
           message: summaryMsg
         };
       }

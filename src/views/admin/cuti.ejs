@@ -31,6 +31,8 @@
       isAutoUploading: false,
       autoUploadProgress: 0,
       autoUploadStatus: '',
+      uploadReport: null,
+      uploadReportExpanded: true,
 
       // PDF Viewer
       pdfUrl: '',
@@ -74,6 +76,8 @@
       },
 
       init() {
+        this.uploadReport = window.cutiAutoUploadHelper ? window.cutiAutoUploadHelper.loadReport() : null;
+
         this.$watch('selectAll', val => {
           if (val) {
             this.selectedIds = this.items.map(item => item.id);
@@ -197,6 +201,13 @@
       closePdf() {
         this.pdfModal = false;
         this.pdfUrl = '';
+      },
+
+      dismissUploadReport() {
+        this.uploadReport = null;
+        if (window.cutiAutoUploadHelper) {
+          window.cutiAutoUploadHelper.dismissReport();
+        }
       }
     };
   }
@@ -238,6 +249,8 @@
       </button>
     </div>
   </div>
+
+  <%- include('../partials/cuti-upload-report') %>
 
   <!-- KPI / Summary Cards (Kecil, Sederhana & 1 Baris Rapi) -->
   <div class="bg-white p-2.5 rounded-2xl border border-slate-200/80 shadow-xs">
@@ -1235,56 +1248,7 @@
           </button>
         </div>
         <form action="/admin/cuti/upload-auto" method="POST" enctype="multipart/form-data"
-              @submit.prevent="
-                const fileInput = $el.querySelector('input[type=file]');
-                const allFiles = Array.from(fileInput?.files || []);
-                if (!allFiles.length) return;
-                isAutoUploading = true;
-                autoUploadProgress = 0;
-                const BATCH_SIZE = 10;
-                const totalBatches = Math.ceil(allFiles.length / BATCH_SIZE);
-                const agg = { matched: [], corrected: [], created: [], skipped: [], errors: [] };
-                (async () => {
-                  try {
-                    for (let i = 0; i < totalBatches; i++) {
-                      const slice = allFiles.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
-                      const processed = Math.min((i + 1) * BATCH_SIZE, allFiles.length);
-                      autoUploadStatus = `Batch ${i + 1}/${totalBatches} (${processed}/${allFiles.length} file)...`;
-                      const fd = new FormData();
-                      fd.append('ajax', '1');
-                      slice.forEach(f => fd.append('suratCuti', f));
-                      const resp = await fetch('/admin/cuti/upload-auto', {
-                        method: 'POST',
-                        headers: { 'Accept': 'application/json' },
-                        body: fd
-                      });
-                      const data = await resp.json().catch(() => null);
-                      if (!resp.ok || !data?.success) {
-                        agg.errors.push(data?.message || `Batch ${i + 1} gagal (HTTP ${resp.status})`);
-                      } else {
-                        agg.matched.push(...(data.matchedLogs || []));
-                        agg.corrected.push(...(data.correctedLogs || []));
-                        agg.created.push(...(data.createdLogs || []));
-                        agg.skipped.push(...(data.skippedLogs || []));
-                        agg.errors.push(...(data.errorLogs || []));
-                      }
-                      autoUploadProgress = Math.round(((i + 1) / totalBatches) * 100);
-                    }
-                    const summary = [
-                      agg.matched.length ? `Cocok: ${agg.matched.length}` : '',
-                      agg.corrected.length ? `Diperbaiki: ${agg.corrected.length}` : '',
-                      agg.created.length ? `Dibuat baru: ${agg.created.length}` : '',
-                      agg.skipped.length ? `Duplikat dilewati: ${agg.skipped.length} (${agg.skipped.slice(0, 5).join(', ')})` : '',
-                      agg.errors.length ? `Gagal: ${agg.errors.length} (${agg.errors.slice(0, 5).join('; ')})` : ''
-                    ].filter(Boolean).join('\n');
-                    alert('Upload selesai!\n\n' + (summary || 'Tidak ada perubahan.'));
-                    window.location.reload();
-                  } catch (err) {
-                    alert('Gagal upload: ' + (err?.message || err));
-                    isAutoUploading = false;
-                  }
-                })();
-              "
+              @submit.prevent="window.cutiAutoUploadHelper.submitBatches($el, $data)"
               class="mt-4 space-y-4">
           <input type="hidden" name="filterUnit" value="<%= filterUnit %>">
           <input type="hidden" name="filterBulan" value="<%= filterBulan %>">
