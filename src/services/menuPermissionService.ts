@@ -52,6 +52,14 @@ export const ADMIN_MENU_CONFIG: AdminMenuItem[] = [
     defaultRoles: ['SUPER_ADMIN', 'ADMIN_KORWIL'] 
   },
   { 
+    id: 'surat_generator', 
+    label: 'Generator Surat', 
+    route: '/admin/surat-generator', 
+    icon: 'file-signature', 
+    group: 'operasional', 
+    defaultRoles: ['SUPER_ADMIN', 'ADMIN_KORWIL'] 
+  },
+  { 
     id: 'cuti', 
     label: 'Rekap Cuti Pegawai', 
     route: '/admin/cuti', 

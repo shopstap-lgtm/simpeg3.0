@@ -1,0 +1,220 @@
+<%- include('../partials/head') %>
+<%- include('../partials/public-nav') %>
+
+<script id="pub-fill-placeholders-raw" type="application/json">
+  <%- JSON.stringify(Array.isArray(template.placeholders) ? template.placeholders : []) %>
+</script>
+
+<main class="flex-1 py-8 sm:py-12 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto w-full space-y-6"
+      x-data="{
+        slug: <%= JSON.stringify(template.slug) %>,
+        requirePegawaiNip: <%= template.requirePegawaiNip ? 'true' : 'false' %>,
+        placeholders: JSON.parse(document.getElementById('pub-fill-placeholders-raw')?.textContent || '[]'),
+        nipInput: '',
+        verifiedEmployee: null,
+        isLookingUp: false,
+        lookupError: '',
+        inputs: {},
+        isGenerating: false,
+        generateError: '',
+        init() {
+          for (const f of this.placeholders) {
+            if (f.source === 'MANUAL') {
+              this.inputs[f.key] = f.defaultValue || '';
+            }
+          }
+        },
+        get manualFields() {
+          return this.placeholders.filter(f => f.source === 'MANUAL');
+        },
+        async lookupNip() {
+          this.lookupError = '';
+          const clean = (this.nipInput || '').replace(/\D/g, '');
+          if (clean.length < 16) {
+            this.lookupError = 'Masukkan 18 digit NIP pegawai dengan benar.';
+            return;
+          }
+          this.isLookingUp = true;
+          try {
+            const resp = await fetch('/surat/' + this.slug + '/lookup-nip', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ nip: clean })
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data?.success) {
+              this.verifiedEmployee = null;
+              this.lookupError = data?.message || 'Pegawai tidak ditemukan.';
+              return;
+            }
+            this.verifiedEmployee = data.employee;
+            this.nipInput = data.employee.nip;
+          } catch (err) {
+            this.lookupError = 'Gagal terhubung ke server untuk memeriksa NIP.';
+          } finally {
+            this.isLookingUp = false;
+          }
+        },
+        resetEmployee() {
+          this.verifiedEmployee = null;
+          this.lookupError = '';
+        },
+        async submitGenerate(format) {
+          this.generateError = '';
+          if (this.requirePegawaiNip && !this.verifiedEmployee) {
+            this.generateError = 'Silakan cek dan verifikasi NIP pegawai terlebih dahulu.';
+            return;
+          }
+          this.isGenerating = true;
+          try {
+            const resp = await fetch('/surat/' + this.slug + '/generate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                nip: this.verifiedEmployee ? this.verifiedEmployee.nip : this.nipInput,
+                inputs: this.inputs,
+                format
+              })
+            });
+
+            if (format === 'docx') {
+              if (!resp.ok) {
+                const errJson = await resp.json().catch(() => null);
+                throw new Error(errJson?.message || 'Gagal mengunduh file Word.');
+              }
+              const blob = await resp.blob();
+              const cd = resp.headers.get('Content-Disposition') || '';
+              const m = cd.match(/filename=\"?([^\";]+)\"?/i);
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = m ? m[1] : 'Surat.docx';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+              return;
+            }
+
+            const data = await resp.json();
+            if (!resp.ok || !data?.success) {
+              throw new Error(data?.message || 'Gagal membuat surat.');
+            }
+            await window.simpegDocxPreview.open(data);
+          } catch (err) {
+            this.generateError = err?.message || 'Gagal memproses surat.';
+          } finally {
+            this.isGenerating = false;
+          }
+        }
+      }">
+
+  <div>
+    <a href="/surat" class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-indigo-600 transition-colors mb-3">
+      <i data-lucide="arrow-left" class="w-4 h-4"></i>
+      <span>Kembali ke Daftar Surat</span>
+    </a>
+  </div>
+
+  <% if (isClosed) { %>
+    <div class="bg-white rounded-3xl border border-slate-200/80 shadow-md p-8 text-center space-y-3">
+      <div class="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+        <i data-lucide="lock" class="w-7 h-7"></i>
+      </div>
+      <h1 class="text-xl font-extrabold text-slate-900"><%= template.title %></h1>
+      <p class="text-xs sm:text-sm text-slate-500">Layanan generator surat ini sedang ditutup sementara oleh admin.</p>
+    </div>
+  <% } else { %>
+    <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
+      <div class="p-6 sm:p-8 border-b border-slate-100 bg-slate-50/70 space-y-2">
+        <span class="px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200">
+          <%= template.category %>
+        </span>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900"><%= template.title %></h1>
+        <% if (template.description) { %>
+          <p class="text-xs sm:text-sm text-slate-500"><%= template.description %></p>
+        <% } %>
+      </div>
+
+      <form @submit.prevent="submitGenerate('preview')" class="p-6 sm:p-8 space-y-6">
+        <% if (template.requirePegawaiNip) { %>
+        <!-- Langkah 1: Verifikasi NIP Pegawai -->
+        <div class="space-y-3 pb-5 border-b border-slate-100">
+          <label class="block text-xs font-extrabold uppercase tracking-wider text-slate-700">
+            1. Data Pegawai (Masukkan NIP) <span class="text-rose-500">*</span>
+          </label>
+
+          <template x-if="!verifiedEmployee">
+            <div class="space-y-2">
+              <div class="flex flex-col sm:flex-row gap-2.5">
+                <input type="text"
+                       x-model="nipInput"
+                       @keydown.enter.prevent="lookupNip()"
+                       inputmode="numeric"
+                       placeholder="Masukkan 18 digit NIP Anda..."
+                       class="flex-1 h-10 px-3.5 text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:outline-none">
+                <button type="button" @click="lookupNip()" :disabled="isLookingUp"
+                        class="btn-primary h-10 px-5 text-xs justify-center gap-1.5 shrink-0 cursor-pointer">
+                  <i data-lucide="search" class="w-4 h-4"></i>
+                  <span x-text="isLookingUp ? 'Mencari...' : 'Cek NIP'"></span>
+                </button>
+              </div>
+              <div x-cloak x-show="lookupError" class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold" x-text="lookupError"></div>
+            </div>
+          </template>
+
+          <template x-if="verifiedEmployee">
+            <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="space-y-0.5 text-xs">
+                <p class="font-extrabold text-slate-900 text-sm" x-text="verifiedEmployee.nama"></p>
+                <p class="font-mono text-slate-600" x-text="'NIP: ' + verifiedEmployee.nip"></p>
+                <p class="text-emerald-800 font-semibold">
+                  <span x-text="verifiedEmployee.jabatan"></span> &bull; <span x-text="verifiedEmployee.unitNama"></span>
+                </p>
+              </div>
+              <button type="button" @click="resetEmployee()"
+                      class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold shrink-0 cursor-pointer">
+                Ganti NIP
+              </button>
+            </div>
+          </template>
+        </div>
+        <% } %>
+
+        <!-- Langkah 2: Kolom Isian Manual -->
+        <div class="space-y-4">
+          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+            <%= template.requirePegawaiNip ? '2. Lengkapi Isian Tambahan' : 'Isian Formulir Surat' %>
+          </h2>
+
+          <%- include('../partials/surat-manual-inputs') %>
+
+          <template x-if="manualFields.length === 0">
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+              Tidak ada isian tambahan. Setelah data pegawai terverifikasi, langsung klik tombol cetak/download di bawah.
+            </div>
+          </template>
+        </div>
+
+        <div x-cloak x-show="generateError" class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold" x-text="generateError"></div>
+
+        <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <button type="submit" :disabled="isGenerating"
+                  class="flex-1 btn-primary py-3 px-5 text-xs sm:text-sm justify-center gap-2 shadow-md shadow-indigo-600/20 cursor-pointer disabled:opacity-60">
+            <i data-lucide="printer" class="w-4 h-4"></i>
+            <span x-text="isGenerating ? 'Menyiapkan Dokumen...' : 'Pratinjau &amp; Download PDF'"></span>
+          </button>
+
+          <button type="button" @click="submitGenerate('docx')" :disabled="isGenerating"
+                  class="btn-secondary py-3 px-4 text-xs justify-center gap-2 cursor-pointer disabled:opacity-60">
+            <i data-lucide="download" class="w-4 h-4 text-emerald-600"></i>
+            <span>Download Word (.docx)</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  <% } %>
+</main>
+
+<%- include('../partials/docx-print-preview') %>
+<%- include('../partials/footer') %>

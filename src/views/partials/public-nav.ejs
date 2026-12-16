@@ -21,14 +21,14 @@
       <% const featOk = (k) => (typeof isFeatureEnabled !== 'function') || isFeatureEnabled(k); %>
       <nav class="hidden md:flex items-center gap-1 bg-slate-100/80 p-1.5 rounded-2xl border border-slate-200/60">
         <a href="/" 
-           class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'dashboard') ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-white/50' %>">
+           class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'dashboard') ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-white/50' %>">
           <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
           <span>Dashboard</span>
         </a>
 
         <% if (featOk('pub_absensi')) { %>
         <a href="/absensi" 
-           class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'absensi') ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-white/50' %>">
+           class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'absensi') ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-white/50' %>">
           <i data-lucide="calendar-check-2" class="w-4 h-4"></i>
           <span>Rekap Absensi</span>
         </a>
@@ -36,7 +36,7 @@
 
         <% if (featOk('pub_ekinerja')) { %>
         <a href="/ekinerja" 
-           class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'ekinerja') ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-white/50' %>">
+           class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'ekinerja') ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-white/50' %>">
           <i data-lucide="file-check-2" class="w-4 h-4"></i>
           <span>Laporan E-Kinerja</span>
         </a>
@@ -44,7 +44,7 @@
 
         <% if (featOk('pub_ncr_gaji')) { %>
         <a href="/ncr-gaji" 
-           class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'ncr-gaji') ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-white/50' %>">
+           class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'ncr-gaji') ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-white/50' %>">
           <i data-lucide="banknote" class="w-4 h-4"></i>
           <span>NCR Gaji</span>
         </a>
@@ -52,9 +52,17 @@
 
         <% if (featOk('pub_cuti')) { %>
         <a href="/cuti" 
-           class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'cuti') ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-white/50' %>">
+           class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'cuti') ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-white/50' %>">
           <i data-lucide="calendar-days" class="w-4 h-4"></i>
           <span>Rekap Cuti</span>
+        </a>
+        <% } %>
+
+        <% if (featOk('pub_surat_generator')) { %>
+        <a href="/surat" 
+           class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs lg:text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'surat') ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-white/50' %>">
+          <i data-lucide="file-signature" class="w-4 h-4"></i>
+          <span>Generate Surat</span>
         </a>
         <% } %>
       </nav>
@@ -138,6 +146,14 @@
        class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'cuti') ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-50' %>">
       <i data-lucide="calendar-days" class="w-5 h-5"></i>
       <span>Rekap Cuti Pegawai</span>
+    </a>
+    <% } %>
+
+    <% if (featOk('pub_surat_generator')) { %>
+    <a href="/surat" 
+       class="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all <%= (typeof page !== 'undefined' && page === 'surat') ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-50' %>">
+      <i data-lucide="file-signature" class="w-5 h-5"></i>
+      <span>Generate Surat &amp; Formulir</span>
     </a>
     <% } %>
 

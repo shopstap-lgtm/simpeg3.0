@@ -1,0 +1,194 @@
+<script src="/vendor/jszip/jszip.min.js"></script>
+<script src="/vendor/docx-preview/docx-preview.min.js"></script>
+
+<style>
+  #docx-print-scroll .docx-wrapper {
+    background: transparent !important;
+    padding: 0 !important;
+  }
+  #docx-print-scroll .docx-wrapper > section.docx {
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.25) !important;
+    margin: 0 auto 24px auto !important;
+  }
+  @media print {
+    html, body {
+      height: auto !important;
+      overflow: visible !important;
+      background: #ffffff !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    body.docx-printing > *:not(#docx-print-root) {
+      display: none !important;
+    }
+    #docx-print-root {
+      position: static !important;
+      inset: auto !important;
+      display: block !important;
+      width: 100% !important;
+      height: auto !important;
+      overflow: visible !important;
+      background: #ffffff !important;
+      padding: 0 !important;
+    }
+    #docx-print-root .no-print {
+      display: none !important;
+    }
+    #docx-print-scroll {
+      position: static !important;
+      overflow: visible !important;
+      height: auto !important;
+      max-height: none !important;
+      padding: 0 !important;
+      background: #ffffff !important;
+    }
+    .docx-print-item {
+      margin: 0 !important;
+      padding: 0 !important;
+      page-break-after: always;
+      break-after: page;
+    }
+    .docx-print-item:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+    #docx-print-scroll .docx-wrapper > section.docx {
+      box-shadow: none !important;
+      margin: 0 auto !important;
+    }
+  }
+</style>
+
+<div id="docx-print-root" class="fixed inset-0 z-[100] hidden flex-col bg-slate-900/80 backdrop-blur-xs">
+  <!-- Toolbar (Disembunyikan saat cetak / simpan PDF) -->
+  <div class="no-print bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0 shadow-sm">
+    <div class="min-w-0">
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200">Pratinjau Dokumen</span>
+        <span id="docx-preview-count" class="text-xs font-semibold text-slate-500"></span>
+      </div>
+      <h3 id="docx-preview-title" class="text-sm sm:text-base font-extrabold text-slate-900 truncate mt-0.5">Surat Siap Cetak</h3>
+      <p class="text-[11px] text-slate-500">Klik <b>Simpan PDF / Cetak</b> lalu pilih <i>Save as PDF / Simpan sebagai PDF</i> pada jendela cetak browser.</p>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+      <button type="button" id="docx-btn-download-word" onclick="window.simpegDocxPreview.downloadWord()"
+              class="hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200 transition-colors cursor-pointer">
+        <i data-lucide="file-text" class="w-4 h-4 text-blue-600"></i>
+        <span>Download Word (.docx)</span>
+      </button>
+      <button type="button" onclick="window.simpegDocxPreview.printPdf()"
+              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer">
+        <i data-lucide="printer" class="w-4 h-4"></i>
+        <span>Simpan PDF / Cetak</span>
+      </button>
+      <button type="button" onclick="window.simpegDocxPreview.close()"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-rose-50 text-slate-700 hover:text-rose-700 text-xs font-bold border border-slate-200 transition-colors cursor-pointer">
+        <i data-lucide="x" class="w-4 h-4"></i>
+        <span>Tutup</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Stage Pratinjau -->
+  <div id="docx-print-scroll" class="flex-1 overflow-y-auto p-4 sm:p-8 bg-slate-200/80">
+    <div id="docx-preview-stage" class="max-w-5xl mx-auto space-y-6"></div>
+  </div>
+</div>
+
+<script>
+  window.simpegDocxPreview = {
+    currentFiles: [],
+
+    base64ToUint8Array(b64) {
+      const bin = atob(b64);
+      const len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = bin.charCodeAt(i);
+      }
+      return bytes;
+    },
+
+    async open(payload) {
+      const root = document.getElementById('docx-print-root');
+      const stage = document.getElementById('docx-preview-stage');
+      const titleEl = document.getElementById('docx-preview-title');
+      const countEl = document.getElementById('docx-preview-count');
+      const btnWord = document.getElementById('docx-btn-download-word');
+      if (!root || !stage) return;
+
+      if (root.parentElement !== document.body) {
+        document.body.appendChild(root);
+      }
+
+      const files = Array.isArray(payload?.files) ? payload.files : [];
+      this.currentFiles = files;
+
+      if (titleEl) titleEl.textContent = payload?.title || 'Dokumen Surat';
+      if (countEl) countEl.textContent = files.length + ' Dokumen';
+      if (btnWord) {
+        btnWord.classList.toggle('hidden', files.length !== 1);
+      }
+
+      stage.innerHTML = '';
+      root.classList.remove('hidden');
+      root.classList.add('flex');
+      document.body.classList.add('docx-printing');
+
+      if (!window.docx || typeof window.docx.renderAsync !== 'function') {
+        stage.innerHTML = '<div class="bg-white rounded-2xl p-6 text-center text-sm text-rose-700 font-semibold border border-rose-200">Komponen pratinjau dokumen gagal dimuat. Anda tetap dapat mengunduh file Word (.docx).</div>';
+        return;
+      }
+
+      for (let i = 0; i < files.length; i++) {
+        const item = files[i];
+        const wrapper = document.createElement('div');
+        wrapper.className = 'docx-print-item';
+        stage.appendChild(wrapper);
+
+        const bytes = this.base64ToUint8Array(item.base64);
+        await window.docx.renderAsync(bytes, wrapper, null, {
+          className: 'docx',
+          inWrapper: true,
+          ignoreWidth: false,
+          ignoreHeight: false,
+          breakPages: true,
+          useBase64URL: true
+        });
+      }
+
+      if (window.lucide) window.lucide.createIcons();
+    },
+
+    printPdf() {
+      window.print();
+    },
+
+    downloadWord() {
+      if (!this.currentFiles || this.currentFiles.length === 0) return;
+      const item = this.currentFiles[0];
+      const bytes = this.base64ToUint8Array(item.base64);
+      const blob = new Blob([bytes], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = item.fileName || 'Surat.docx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+
+    close() {
+      const root = document.getElementById('docx-print-root');
+      if (root) {
+        root.classList.add('hidden');
+        root.classList.remove('flex');
+      }
+      document.body.classList.remove('docx-printing');
+    }
+  };
+</script>

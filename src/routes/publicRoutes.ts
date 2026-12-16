@@ -12,6 +12,7 @@ import { sheetPublicController } from '../controllers/sheetPublicController';
 import { smartSheetController } from '../controllers/admin/smartSheetController';
 import { cutiPublicController } from '../controllers/cutiPublicController';
 import { liveChatController } from '../controllers/liveChatController';
+import { publicLetterController } from '../controllers/publicLetterController';
 import { checkMaintenance } from '../middleware/maintenanceMiddleware';
 import { requireFeature } from '../middleware/featureMiddleware';
 import { presenceService } from '../services/presenceService';
@@ -88,6 +89,12 @@ router.post('/ncr-gaji/download', requireFeature('pub_ncr_gaji'), checkMaintenan
 
 // Rekap Cuti Pegawai (Cek Mandiri Pengunjung)
 router.get('/cuti', requireFeature('pub_cuti'), cutiPublicController.show);
+
+// Generator Surat / Formulir Mandiri
+router.get('/surat', requireFeature('pub_surat_generator'), publicLetterController.list);
+router.get('/surat/:slug', requireFeature('pub_surat_generator'), publicLetterController.showForm);
+router.post('/surat/:slug/lookup-nip', requireFeature('pub_surat_generator'), publicLetterController.lookupNip);
+router.post('/surat/:slug/generate', requireFeature('pub_surat_generator'), publicLetterController.generate);
 
 // Dynamic Forms (Public & Pegawai)
 router.get('/form/:slug', publicFormController.renderForm);

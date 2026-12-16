@@ -1,0 +1,273 @@
+<%- include('../../partials/head') %>
+<%- include('../../partials/admin-nav') %>
+<%- include('../../partials/toast') %>
+
+<script id="gen-placeholders-raw" type="application/json">
+  <%- JSON.stringify(Array.isArray(template.placeholders) ? template.placeholders : []) %>
+</script>
+<script id="gen-employees-raw" type="application/json">
+  <%- JSON.stringify(employees || []) %>
+</script>
+<script id="gen-units-raw" type="application/json">
+  <%- JSON.stringify(units || []) %>
+</script>
+
+<main class="flex-1 py-8 px-4 sm:px-6 lg:px-8 w-full max-w-full space-y-6"
+      x-data="{
+        templateId: <%= JSON.stringify(template.id) %>,
+        templateTitle: <%= JSON.stringify(template.title) %>,
+        requirePegawaiNip: <%= template.requirePegawaiNip ? 'true' : 'false' %>,
+        placeholders: JSON.parse(document.getElementById('gen-placeholders-raw')?.textContent || '[]'),
+        employees: JSON.parse(document.getElementById('gen-employees-raw')?.textContent || '[]'),
+        units: JSON.parse(document.getElementById('gen-units-raw')?.textContent || '[]'),
+        mode: 'single',
+        empSearch: '',
+        unitFilter: 'ALL',
+        selectedEmployeeId: '',
+        selectedBulkIds: [],
+        inputs: {},
+        isGenerating: false,
+        errorMsg: '',
+        init() {
+          for (const f of this.placeholders) {
+            if (f.source === 'MANUAL') {
+              this.inputs[f.key] = f.defaultValue || '';
+            }
+          }
+        },
+        get manualFields() {
+          return this.placeholders.filter(f => f.source === 'MANUAL');
+        },
+        get autoFields() {
+          return this.placeholders.filter(f => f.source !== 'MANUAL');
+        },
+        get filteredEmployees() {
+          const term = (this.empSearch || '').trim().toLowerCase();
+          return this.employees.filter(e => {
+            const matchUnit = this.unitFilter === 'ALL' || e.unitId === this.unitFilter;
+            const matchTerm = !term || e.nama.toLowerCase().includes(term) || e.nip.includes(term) || (e.unit?.namaUnit || '').toLowerCase().includes(term);
+            return matchUnit && matchTerm;
+          });
+        },
+        get selectedSingleEmp() {
+          return this.employees.find(e => e.id === this.selectedEmployeeId) || null;
+        },
+        toggleSelectAllFiltered() {
+          const visibleIds = this.filteredEmployees.slice(0, 200).map(e => e.id);
+          const allSelected = visibleIds.length > 0 && visibleIds.every(id => this.selectedBulkIds.includes(id));
+          if (allSelected) {
+            this.selectedBulkIds = this.selectedBulkIds.filter(id => !visibleIds.includes(id));
+          } else {
+            const set = new Set([...this.selectedBulkIds, ...visibleIds]);
+            this.selectedBulkIds = Array.from(set).slice(0, 200);
+          }
+        },
+        async runGenerate(format) {
+          this.errorMsg = '';
+          if (this.requirePegawaiNip) {
+            if (this.mode === 'single' && !this.selectedEmployeeId) {
+              this.errorMsg = 'Pilih 1 pegawai terlebih dahulu.';
+              return;
+            }
+            if (this.mode === 'bulk' && this.selectedBulkIds.length === 0) {
+              this.errorMsg = 'Pilih minimal 1 pegawai untuk generate massal.';
+              return;
+            }
+          }
+
+          this.isGenerating = true;
+          try {
+            const payload = {
+              mode: this.mode,
+              format,
+              employeeId: this.mode === 'single' ? this.selectedEmployeeId : undefined,
+              employeeIds: this.mode === 'bulk' ? this.selectedBulkIds : (this.selectedEmployeeId ? [this.selectedEmployeeId] : []),
+              inputs: this.inputs
+            };
+
+            const resp = await fetch('/admin/surat-generator/' + this.templateId + '/generate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+
+            if (format === 'docx' || format === 'zip') {
+              if (!resp.ok) {
+                const errJson = await resp.json().catch(() => null);
+                throw new Error(errJson?.message || 'Gagal mengunduh file.');
+              }
+              const blob = await resp.blob();
+              const cd = resp.headers.get('Content-Disposition') || '';
+              const m = cd.match(/filename=\"?([^\";]+)\"?/i);
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = m ? m[1] : (format === 'zip' ? 'Surat_Massal.zip' : 'Surat.docx');
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+              return;
+            }
+
+            const data = await resp.json();
+            if (!resp.ok || !data?.success) {
+              throw new Error(data?.message || 'Gagal memproses surat.');
+            }
+            await window.simpegDocxPreview.open(data);
+          } catch (err) {
+            this.errorMsg = err?.message || 'Terjadi kesalahan saat memproses surat.';
+          } finally {
+            this.isGenerating = false;
+          }
+        }
+      }">
+
+  <!-- Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+    <div class="flex items-center gap-3">
+      <a href="/admin/surat-generator" class="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-600">
+        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+      </a>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200"><%= template.category %></span>
+          <span class="text-xs font-mono text-slate-400"><%= template.fileName %></span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-0.5"><%= template.title %></h1>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <a href="/admin/surat-generator/<%= template.id %>/edit" class="btn-secondary py-2 px-3.5 text-xs gap-1.5">
+        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+        <span>Atur Template</span>
+      </a>
+      <a href="/admin/surat-generator/<%= template.id %>/logs" class="btn-secondary py-2 px-3.5 text-xs gap-1.5">
+        <i data-lucide="history" class="w-3.5 h-3.5"></i>
+        <span>Riwayat</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Mode Switcher (Satuan vs Massal) -->
+  <% if (template.requirePegawaiNip) { %>
+  <div class="inline-flex p-1 rounded-2xl bg-white border border-slate-200 shadow-2xs gap-1">
+    <button type="button" @click="mode = 'single'; errorMsg = ''"
+            class="px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            :class="mode === 'single' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'">
+      Generate Satuan (1 Pegawai)
+    </button>
+    <button type="button" @click="mode = 'bulk'; errorMsg = ''"
+            class="px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            :class="mode === 'bulk' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'">
+      Generate Massal (Banyak Pegawai)
+    </button>
+  </div>
+  <% } %>
+
+  <div x-cloak x-show="errorMsg" class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2.5">
+    <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+    <span x-text="errorMsg"></span>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- Kiri: Pilih Pegawai -->
+    <% if (template.requirePegawaiNip) { %>
+    <div class="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-sm font-extrabold text-slate-900" x-text="mode === 'single' ? '1. Pilih Pegawai' : '1. Pilih Daftar Pegawai (Maks. 200)'"></h2>
+        <span x-show="mode === 'bulk'" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold"
+              x-text="selectedBulkIds.length + ' Dipilih'"></span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <select x-model="unitFilter" class="form-select w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50">
+          <option value="ALL">Semua Unit / Sekolah</option>
+          <template x-for="u in units" :key="u.id">
+            <option :value="u.id" x-text="u.namaUnit"></option>
+          </template>
+        </select>
+
+        <input type="text" x-model="empSearch" placeholder="Cari nama atau NIP..."
+               class="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:outline-none">
+      </div>
+
+      <template x-if="mode === 'bulk'">
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <button type="button" @click="toggleSelectAllFiltered()"
+                  class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer">
+            Pilih / Batal Semua Tampil
+          </button>
+          <button type="button" @click="selectedBulkIds = []" x-show="selectedBulkIds.length > 0"
+                  class="text-rose-600 hover:underline font-semibold cursor-pointer">
+            Kosongkan Pilihan
+          </button>
+        </div>
+      </template>
+
+      <div class="max-h-80 overflow-y-auto custom-scrollbar divide-y divide-slate-100 border border-slate-200/80 rounded-2xl">
+        <template x-for="emp in filteredEmployees.slice(0, 150)" :key="emp.id">
+          <label class="flex items-center gap-3 px-3.5 py-2.5 hover:bg-slate-50 cursor-pointer transition-colors"
+                 :class="(mode === 'single' ? selectedEmployeeId === emp.id : selectedBulkIds.includes(emp.id)) ? 'bg-indigo-50/70' : ''">
+            <template x-if="mode === 'single'">
+              <input type="radio" name="singleEmp" :value="emp.id" x-model="selectedEmployeeId" class="text-indigo-600 focus:ring-indigo-500">
+            </template>
+            <template x-if="mode === 'bulk'">
+              <input type="checkbox" :value="emp.id" x-model="selectedBulkIds" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+            </template>
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-bold text-slate-900 truncate" x-text="emp.nama"></p>
+              <p class="text-[11px] text-slate-500 truncate">
+                <span class="font-mono" x-text="emp.nip"></span> &bull; <span x-text="emp.unit?.namaUnit || '-'"></span>
+              </p>
+            </div>
+          </label>
+        </template>
+        <template x-if="filteredEmployees.length === 0">
+          <div class="py-8 text-center text-xs text-slate-400">Tidak ada pegawai yang cocok.</div>
+        </template>
+      </div>
+    </div>
+    <% } %>
+
+    <!-- Kanan: Isian Form Manual & Tombol Generate -->
+    <div class="<%= template.requirePegawaiNip ? 'lg:col-span-6' : 'lg:col-span-8 lg:col-start-3' %> bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 space-y-5">
+      <div>
+        <h2 class="text-sm font-extrabold text-slate-900">
+          <%= template.requirePegawaiNip ? '2. Lengkapi Isian Surat' : '1. Lengkapi Isian Surat' %>
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5" x-show="autoFields.length > 0">
+          <span x-text="autoFields.length"></span> placeholder data pegawai/kecamatan terisi otomatis.
+        </p>
+      </div>
+
+      <%- include('../../partials/surat-manual-inputs') %>
+
+      <template x-if="manualFields.length === 0">
+        <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 font-medium">
+          Seluruh isi surat pada template ini otomatis diambil dari data pegawai &amp; sistem. Langsung klik Generate di bawah.
+        </div>
+      </template>
+
+      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
+        <button type="button" @click="runGenerate('preview')" :disabled="isGenerating"
+                class="flex-1 min-w-[200px] btn-primary py-2.5 px-4 text-xs sm:text-sm justify-center gap-2 shadow-md shadow-indigo-600/20 cursor-pointer disabled:opacity-60">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          <span x-text="isGenerating ? 'Memproses...' : (mode === 'bulk' ? 'Pratinjau & Simpan PDF Massal' : 'Pratinjau & Simpan PDF')"></span>
+        </button>
+
+        <button type="button"
+                @click="runGenerate(mode === 'bulk' ? 'zip' : 'docx')"
+                :disabled="isGenerating"
+                class="btn-secondary py-2.5 px-4 text-xs font-bold gap-2 cursor-pointer disabled:opacity-60">
+          <i data-lucide="download" class="w-4 h-4 text-emerald-600"></i>
+          <span x-text="mode === 'bulk' ? 'Download ZIP (.docx)' : 'Download Word (.docx)'"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<%- include('../../partials/docx-print-preview') %>
+<%- include('../../partials/footer') %>

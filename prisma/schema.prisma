@@ -319,6 +319,49 @@ model FormResponse {
   @@index([nip])
 }
 
+model LetterTemplate {
+  id                String              @id @default(cuid())
+  slug              String              @unique
+  title             String
+  category          String              @default("Surat Dinas")
+  description       String?
+  fileName          String
+  fileBytes         Bytes
+  placeholders      Json
+  requirePegawaiNip Boolean             @default(true)
+  accessMode        String              @default("PUBLIC") // PUBLIC | ADMIN_ONLY
+  status            String              @default("ACTIVE") // ACTIVE | DRAFT | CLOSED
+  createdBy         String?
+
+  logs              LetterGenerateLog[]
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([slug])
+  @@index([status])
+  @@index([accessMode])
+}
+
+model LetterGenerateLog {
+  id          String         @id @default(cuid())
+  templateId  String
+  employeeId  String?
+  pegawaiNip  String?
+  pegawaiNama String?
+  unitNama    String?
+  values      Json
+  generatedBy String         @default("Publik")
+
+  template    LetterTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime       @default(now())
+
+  @@index([templateId])
+  @@index([pegawaiNip])
+  @@index([createdAt])
+}
+
 model DataSheet {
   id                  String         @id @default(cuid())
   slug                String         @unique

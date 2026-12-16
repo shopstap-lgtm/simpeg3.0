@@ -1,0 +1,85 @@
+<%- include('../../partials/head') %>
+<%- include('../../partials/admin-nav') %>
+<%- include('../../partials/toast') %>
+
+<%
+  const placeholders = Array.isArray(template.placeholders) ? template.placeholders : [];
+  const manualFields = placeholders.filter(p => p && p.source === 'MANUAL');
+%>
+
+<main class="flex-1 py-8 px-4 sm:px-6 lg:px-8 w-full max-w-full space-y-6">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-200">
+    <div class="flex items-center gap-3">
+      <a href="/admin/surat-generator" class="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-600">
+        <i data-lucide="arrow-left" class="w-4 h-4"></i>
+      </a>
+      <div>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">Riwayat Generate Surat</h1>
+        <p class="text-xs text-slate-500"><%= template.title %> (<%= logs.length %> catatan terbaru)</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <a href="/admin/surat-generator/<%= template.id %>/logs/export"
+         class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs">
+        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+        <span>Export Excel</span>
+      </a>
+      <a href="/admin/surat-generator/<%= template.id %>/generate" class="btn-primary py-2 px-4 text-xs gap-1.5">
+        <i data-lucide="sparkles" class="w-4 h-4"></i>
+        <span>Generate Surat</span>
+      </a>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse text-xs">
+        <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[11px] font-bold">
+          <tr>
+            <th class="py-3.5 px-4">No</th>
+            <th class="py-3.5 px-4">Waktu</th>
+            <th class="py-3.5 px-4">Pegawai / NIP</th>
+            <th class="py-3.5 px-4">Unit Kerja</th>
+            <% manualFields.slice(0, 5).forEach(f => { %>
+              <th class="py-3.5 px-4"><%= f.label %></th>
+            <% }); %>
+            <th class="py-3.5 px-4">Oleh</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <% if (logs.length === 0) { %>
+            <tr>
+              <td colspan="<%= 5 + Math.min(manualFields.length, 5) %>" class="py-12 text-center text-slate-400">
+                Belum ada riwayat generate surat untuk template ini.
+              </td>
+            </tr>
+          <% } %>
+          <% logs.forEach((log, idx) => {
+            const vals = (log.values && typeof log.values === 'object') ? log.values : {};
+          %>
+            <tr class="hover:bg-slate-50/80">
+              <td class="py-3 px-4 font-semibold text-slate-500"><%= idx + 1 %></td>
+              <td class="py-3 px-4 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                <%= new Date(log.createdAt).toLocaleString('id-ID') %>
+              </td>
+              <td class="py-3 px-4">
+                <p class="font-bold text-slate-900"><%= log.pegawaiNama || '-' %></p>
+                <% if (log.pegawaiNip) { %>
+                  <p class="font-mono text-[11px] text-slate-500"><%= log.pegawaiNip %></p>
+                <% } %>
+              </td>
+              <td class="py-3 px-4 text-slate-600"><%= log.unitNama || '-' %></td>
+              <% manualFields.slice(0, 5).forEach(f => { %>
+                <td class="py-3 px-4 text-slate-700 max-w-[200px] truncate"><%= vals[f.key] || '-' %></td>
+              <% }); %>
+              <td class="py-3 px-4 text-slate-600"><%= log.generatedBy %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<%- include('../../partials/footer') %>

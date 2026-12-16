@@ -15,6 +15,7 @@ export const TENANT_FEATURES: TenantFeatureItem[] = [
   { key: 'pub_ekinerja', label: 'Laporan E-Kinerja', route: '/ekinerja', group: 'public' },
   { key: 'pub_ncr_gaji', label: 'NCR Gaji', route: '/ncr-gaji', group: 'public' },
   { key: 'pub_cuti', label: 'Rekap Cuti', route: '/cuti', group: 'public' },
+  { key: 'pub_surat_generator', label: 'Generate Surat / Formulir', route: '/surat', group: 'public' },
   { key: 'pub_live_chat', label: 'Live Chat Pegawai', route: 'Widget Chat', group: 'public' },
 
   // Admin menus
@@ -23,6 +24,7 @@ export const TENANT_FEATURES: TenantFeatureItem[] = [
   { key: 'adm_upload_absensi', label: 'Upload Rekap Absensi', route: '/admin/upload-absensi', group: 'admin', adminMenuId: 'upload_absensi' },
   { key: 'adm_ncr_gaji', label: 'Kelola NCR Gaji', route: '/admin/ncr-gaji', group: 'admin', adminMenuId: 'ncr_gaji' },
   { key: 'adm_forms', label: 'Form & Smart Sheets', route: '/admin/forms', group: 'admin', adminMenuId: 'forms' },
+  { key: 'adm_surat_generator', label: 'Generator Surat (.docx)', route: '/admin/surat-generator', group: 'admin', adminMenuId: 'surat_generator' },
   { key: 'adm_cuti', label: 'Rekap Cuti Pegawai', route: '/admin/cuti', group: 'admin', adminMenuId: 'cuti' },
   { key: 'adm_live_chat', label: 'Live Chat Admin', route: '/admin/live-chat', group: 'admin', adminMenuId: 'live_chat' },
   { key: 'adm_pegawai', label: 'Data Pegawai', route: '/admin/pegawai', group: 'admin', adminMenuId: 'pegawai' },

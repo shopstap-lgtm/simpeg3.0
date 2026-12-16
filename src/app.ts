@@ -73,6 +73,16 @@ export function createApp(): Express {
     return staticMiddleware(req, res, next);
   });
 
+  // Expose local browser vendor assets for DOCX preview/PDF print (no external CDN dependency)
+  const jszipDist = path.join(cwd, 'node_modules', 'jszip', 'dist');
+  if (fs.existsSync(jszipDist)) {
+    app.use('/vendor/jszip', express.static(jszipDist, { maxAge: '7d' }));
+  }
+  const docxPreviewDist = path.join(cwd, 'node_modules', 'docx-preview', 'dist');
+  if (fs.existsSync(docxPreviewDist)) {
+    app.use('/vendor/docx-preview', express.static(docxPreviewDist, { maxAge: '7d' }));
+  }
+
   // 5. View Engine Setup (EJS) with robust path resolution for Vercel Serverless
   const candidatePaths = [
     path.join(cwd, 'src', 'views'),

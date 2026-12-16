@@ -18,6 +18,7 @@ import { formController } from '../controllers/admin/formController';
 import { sheetAdminController } from '../controllers/admin/sheetAdminController';
 import { smartSheetController } from '../controllers/admin/smartSheetController';
 import { cutiAdminController } from '../controllers/admin/cutiAdminController';
+import { letterAdminController } from '../controllers/admin/letterAdminController';
 import { liveChatController } from '../controllers/liveChatController';
 import { requireAdmin, requireSuperAdmin, requireSuperAdminOrDinas, requireNonDinas, requireMenuAccess } from '../middleware/requireAdmin';
 import { presenceService } from '../services/presenceService';
@@ -61,6 +62,19 @@ const smartSheetExcelUpload = withTenantMulter(multer({
       cb(null, true);
     } else {
       cb(new Error('Format file harus .xlsx, .xls, atau .csv'));
+    }
+  }
+}));
+
+const docxTemplateUpload = withTenantMulter(multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB .docx Word template
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (ext === '.docx') {
+      cb(null, true);
+    } else {
+      cb(new Error('Format file template harus Microsoft Word (.docx)'));
     }
   }
 }));
@@ -220,6 +234,21 @@ router.post('/forms/:id/delete', requireMenuAccess('forms'), formController.dele
 router.get('/forms/:id/responses', requireMenuAccess('forms'), formController.responses);
 router.post('/forms/:id/responses/:responseId/delete', requireMenuAccess('forms'), formController.deleteResponse);
 router.get('/forms/:id/export-excel', requireMenuAccess('forms'), formController.exportExcel);
+
+// 9b. Generator Surat & Formulir (.docx -> PDF Cetak)
+router.get('/surat-generator', requireMenuAccess('surat_generator'), letterAdminController.list);
+router.get('/surat-generator/create', requireMenuAccess('surat_generator'), letterAdminController.renderCreate);
+router.get('/surat-generator/sample-docx', requireMenuAccess('surat_generator'), letterAdminController.sampleDocx);
+router.post('/surat-generator/create', requireMenuAccess('surat_generator'), docxTemplateUpload.single('templateFile'), letterAdminController.create);
+router.get('/surat-generator/:id/edit', requireMenuAccess('surat_generator'), letterAdminController.renderEdit);
+router.post('/surat-generator/:id/edit', requireMenuAccess('surat_generator'), docxTemplateUpload.single('templateFile'), letterAdminController.update);
+router.get('/surat-generator/:id/download-template', requireMenuAccess('surat_generator'), letterAdminController.downloadTemplate);
+router.post('/surat-generator/:id/toggle-status', requireMenuAccess('surat_generator'), letterAdminController.toggleStatus);
+router.post('/surat-generator/:id/delete', requireMenuAccess('surat_generator'), letterAdminController.delete);
+router.get('/surat-generator/:id/generate', requireMenuAccess('surat_generator'), letterAdminController.renderGenerate);
+router.post('/surat-generator/:id/generate', requireMenuAccess('surat_generator'), letterAdminController.processGenerate);
+router.get('/surat-generator/:id/logs', requireMenuAccess('surat_generator'), letterAdminController.logs);
+router.get('/surat-generator/:id/logs/export', requireMenuAccess('surat_generator'), letterAdminController.exportLogsExcel);
 
 // 10. Kelola Spreadsheet Dinamis (Google Sheet Builder)
 router.get('/sheets', requireMenuAccess('forms'), sheetAdminController.list);

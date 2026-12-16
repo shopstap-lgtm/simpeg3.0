@@ -1,0 +1,97 @@
+<%- include('../partials/head') %>
+<%- include('../partials/public-nav') %>
+
+<script id="pub-surat-list-raw" type="application/json">
+  <%- JSON.stringify((templates || []).map(t => ({
+    id: t.id,
+    slug: t.slug,
+    title: t.title,
+    category: t.category,
+    description: t.description || '',
+    requirePegawaiNip: t.requirePegawaiNip
+  }))) %>
+</script>
+
+<main class="flex-1 py-8 sm:py-12 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto w-full space-y-6"
+      x-data="{
+        items: JSON.parse(document.getElementById('pub-surat-list-raw')?.textContent || '[]'),
+        search: '',
+        category: 'ALL',
+        get categories() {
+          return ['ALL', ...Array.from(new Set(this.items.map(i => i.category)))];
+        },
+        get filteredItems() {
+          const term = (this.search || '').trim().toLowerCase();
+          return this.items.filter(i => {
+            const matchCat = this.category === 'ALL' || i.category === this.category;
+            const matchTerm = !term || i.title.toLowerCase().includes(term) || i.category.toLowerCase().includes(term) || i.description.toLowerCase().includes(term);
+            return matchCat && matchTerm;
+          });
+        }
+      }">
+
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div>
+      <span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold uppercase tracking-wider border border-indigo-100">
+        Layanan Mandiri Surat
+      </span>
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1.5">Generate Surat &amp; Formulir</h1>
+      <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+        Pilih jenis surat atau formulir di bawah ini, isi kolom yang dibutuhkan, lalu unduh hasilnya dalam format PDF siap cetak.
+      </p>
+    </div>
+  </div>
+
+  <!-- Filter & Search -->
+  <div class="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
+    <div class="relative w-full sm:w-80">
+      <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+      <input type="text" x-model="search" placeholder="Cari nama surat atau formulir..."
+             class="w-full h-10 pl-9 pr-4 text-xs font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:outline-none">
+    </div>
+
+    <div class="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto">
+      <template x-for="cat in categories" :key="cat">
+        <button type="button" @click="category = cat"
+                class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors"
+                :class="category === cat ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+                x-text="cat === 'ALL' ? 'Semua' : cat"></button>
+      </template>
+    </div>
+  </div>
+
+  <!-- Empty -->
+  <template x-if="filteredItems.length === 0">
+    <div class="bg-white rounded-3xl border border-slate-200/80 p-12 text-center space-y-2">
+      <i data-lucide="file-text" class="w-10 h-10 text-slate-300 mx-auto"></i>
+      <h3 class="text-sm font-bold text-slate-700">Belum Ada Template Surat Aktif</h3>
+      <p class="text-xs text-slate-500">Admin kecamatan belum mempublikasikan template surat pada menu ini.</p>
+    </div>
+  </template>
+
+  <!-- Grid -->
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+    <template x-for="item in filteredItems" :key="item.id">
+      <div class="bg-white rounded-3xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all p-6 flex flex-col justify-between gap-4">
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-100" x-text="item.category"></span>
+            <span x-show="item.requirePegawaiNip" class="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+              Auto Data NIP
+            </span>
+          </div>
+          <h2 class="text-base font-extrabold text-slate-900 leading-snug" x-text="item.title"></h2>
+          <p class="text-xs text-slate-500 line-clamp-3" x-text="item.description || 'Isi kolom formulir dan unduh dokumen surat siap cetak.'"></p>
+        </div>
+
+        <a :href="'/surat/' + item.slug"
+           class="btn-primary w-full py-2.5 px-4 text-xs justify-center gap-2">
+          <i data-lucide="file-signature" class="w-4 h-4"></i>
+          <span>Isi &amp; Generate Surat</span>
+        </a>
+      </div>
+    </template>
+  </div>
+</main>
+
+<%- include('../partials/footer') %>
