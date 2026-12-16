@@ -636,7 +636,12 @@ export const cutiAdminController = {
       const user = (req as any).session?.user;
       const uploadedByName = user?.namaLengkap || 'Admin';
 
+      const isAjax = req.xhr || req.headers.accept?.includes('application/json') || req.body?.ajax === '1';
+
       if (uploadedFiles.length === 0) {
+        if (isAjax) {
+          return res.status(400).json({ success: false, message: 'Silakan pilih minimal 1 berkas PDF Surat Cuti.' });
+        }
         if ((req as any).session) {
           (req as any).session.toast = {
             type: 'warning',
@@ -803,10 +808,23 @@ export const cutiAdminController = {
       if (errorLogs.length > 0) parts.push(`Gagal: ${errorLogs.join('; ')}`);
 
       const hasSuccess = matchedLogs.length + correctedLogs.length + createdLogs.length > 0;
+      const summaryMsg = parts.join(' | ') || 'Proses upload selesai.';
+
+      if (req.xhr || req.headers.accept?.includes('application/json') || req.body?.ajax === '1') {
+        return res.json({
+          success: true,
+          matchedLogs,
+          correctedLogs,
+          createdLogs,
+          errorLogs,
+          message: summaryMsg
+        });
+      }
+
       if ((req as any).session) {
         (req as any).session.toast = {
           type: errorLogs.length > 0 ? (hasSuccess ? 'warning' : 'error') : 'success',
-          message: parts.join(' | ') || 'Proses upload selesai.'
+          message: summaryMsg
         };
       }
 
@@ -815,6 +833,12 @@ export const cutiAdminController = {
       console.error('Error in cutiAdminController.uploadSuratAuto:', error);
       for (const f of uploadedFiles) {
         safeDeleteLocalFile(`/uploads/${f.filename}`);
+      }
+      if (req.xhr || req.headers.accept?.includes('application/json') || req.body?.ajax === '1') {
+        return res.status(500).json({
+          success: false,
+          message: error.message || 'Gagal memproses upload surat cuti otomatis.'
+        });
       }
       if ((req as any).session) {
         (req as any).session.toast = {

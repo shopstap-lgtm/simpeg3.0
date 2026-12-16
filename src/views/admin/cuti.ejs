@@ -29,6 +29,8 @@
       bulkDeleteModal: false,
       autoUploadModal: false,
       isAutoUploading: false,
+      autoUploadProgress: 0,
+      autoUploadStatus: '',
 
       // PDF Viewer
       pdfUrl: '',
@@ -1232,7 +1234,56 @@
             <i data-lucide="x" class="w-5 h-5"></i>
           </button>
         </div>
-        <form action="/admin/cuti/upload-auto" method="POST" enctype="multipart/form-data" @submit="isAutoUploading = true" class="mt-4 space-y-4">
+        <form action="/admin/cuti/upload-auto" method="POST" enctype="multipart/form-data"
+              @submit.prevent="
+                const fileInput = $el.querySelector('input[type=file]');
+                const allFiles = Array.from(fileInput?.files || []);
+                if (!allFiles.length) return;
+                isAutoUploading = true;
+                autoUploadProgress = 0;
+                const BATCH_SIZE = 10;
+                const totalBatches = Math.ceil(allFiles.length / BATCH_SIZE);
+                const agg = { matched: [], corrected: [], created: [], errors: [] };
+                (async () => {
+                  try {
+                    for (let i = 0; i < totalBatches; i++) {
+                      const slice = allFiles.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
+                      const processed = Math.min((i + 1) * BATCH_SIZE, allFiles.length);
+                      autoUploadStatus = `Batch ${i + 1}/${totalBatches} (${processed}/${allFiles.length} file)...`;
+                      const fd = new FormData();
+                      fd.append('ajax', '1');
+                      slice.forEach(f => fd.append('suratCuti', f));
+                      const resp = await fetch('/admin/cuti/upload-auto', {
+                        method: 'POST',
+                        headers: { 'Accept': 'application/json' },
+                        body: fd
+                      });
+                      const data = await resp.json().catch(() => null);
+                      if (!resp.ok || !data?.success) {
+                        agg.errors.push(data?.message || `Batch ${i + 1} gagal (HTTP ${resp.status})`);
+                      } else {
+                        agg.matched.push(...(data.matchedLogs || []));
+                        agg.corrected.push(...(data.correctedLogs || []));
+                        agg.created.push(...(data.createdLogs || []));
+                        agg.errors.push(...(data.errorLogs || []));
+                      }
+                      autoUploadProgress = Math.round(((i + 1) / totalBatches) * 100);
+                    }
+                    const summary = [
+                      agg.matched.length ? `Cocok: ${agg.matched.length}` : '',
+                      agg.corrected.length ? `Diperbaiki: ${agg.corrected.length}` : '',
+                      agg.created.length ? `Dibuat baru: ${agg.created.length}` : '',
+                      agg.errors.length ? `Gagal: ${agg.errors.length} (${agg.errors.slice(0, 5).join('; ')})` : ''
+                    ].filter(Boolean).join('\n');
+                    alert('Upload selesai!\n\n' + (summary || 'Tidak ada perubahan.'));
+                    window.location.reload();
+                  } catch (err) {
+                    alert('Gagal upload: ' + (err?.message || err));
+                    isAutoUploading = false;
+                  }
+                })();
+              "
+              class="mt-4 space-y-4">
           <input type="hidden" name="filterUnit" value="<%= filterUnit %>">
           <input type="hidden" name="filterBulan" value="<%= filterBulan %>">
           <input type="hidden" name="filterTahun" value="<%= filterTahun %>">
@@ -1249,6 +1300,15 @@
           <div>
             <label class="block text-xs font-bold text-slate-700 mb-1.5">Pilih File PDF Surat Cuti (Bisa pilih banyak) <span class="text-rose-500">*</span></label>
             <input type="file" name="suratCuti" accept=".pdf" multiple required class="block w-full text-xs text-slate-700 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 border border-slate-300 rounded-xl p-1.5 bg-white cursor-pointer">
+          </div>
+          <div x-show="isAutoUploading" class="space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-emerald-700">
+              <span x-text="autoUploadStatus || 'Menyiapkan...'"></span>
+              <span x-text="autoUploadProgress + '%'"></span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+              <div class="h-full bg-emerald-600 transition-all duration-200" :style="'width:' + autoUploadProgress + '%'"></div>
+            </div>
           </div>
           <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
             <button type="button" @click="autoUploadModal = false" :disabled="isAutoUploading" class="btn-secondary py-2 px-3.5 text-xs rounded-xl cursor-pointer">Batal</button>
