@@ -1243,7 +1243,7 @@
                 autoUploadProgress = 0;
                 const BATCH_SIZE = 10;
                 const totalBatches = Math.ceil(allFiles.length / BATCH_SIZE);
-                const agg = { matched: [], corrected: [], created: [], errors: [] };
+                const agg = { matched: [], corrected: [], created: [], skipped: [], errors: [] };
                 (async () => {
                   try {
                     for (let i = 0; i < totalBatches; i++) {
@@ -1265,6 +1265,7 @@
                         agg.matched.push(...(data.matchedLogs || []));
                         agg.corrected.push(...(data.correctedLogs || []));
                         agg.created.push(...(data.createdLogs || []));
+                        agg.skipped.push(...(data.skippedLogs || []));
                         agg.errors.push(...(data.errorLogs || []));
                       }
                       autoUploadProgress = Math.round(((i + 1) / totalBatches) * 100);
@@ -1273,6 +1274,7 @@
                       agg.matched.length ? `Cocok: ${agg.matched.length}` : '',
                       agg.corrected.length ? `Diperbaiki: ${agg.corrected.length}` : '',
                       agg.created.length ? `Dibuat baru: ${agg.created.length}` : '',
+                      agg.skipped.length ? `Duplikat dilewati: ${agg.skipped.length} (${agg.skipped.slice(0, 5).join(', ')})` : '',
                       agg.errors.length ? `Gagal: ${agg.errors.length} (${agg.errors.slice(0, 5).join('; ')})` : ''
                     ].filter(Boolean).join('\n');
                     alert('Upload selesai!\n\n' + (summary || 'Tidak ada perubahan.'));
@@ -1293,7 +1295,7 @@
             <p class="font-bold">Cara Kerja Otomatis:</p>
             <ul class="list-disc pl-4 space-y-0.5 text-emerald-800">
               <li>Mencocokkan <b>NIP / Nama</b> &amp; <b>Tanggal Cuti</b> di surat ke rekap pegawai.</li>
-              <li>Jika tanggal cuti di rekap berbeda, otomatis diperbaiki mengikuti surat.</li>
+              <li>Jika pegawai dan tanggal sama persis sudah terbit suratnya, duplikat otomatis dilewati; jika tanggal berbeda tetap dibuat terpisah.</li>
               <li>Jika belum ada data cuti, otomatis dibuatkan baru &amp; absensi disetel <b>CT</b>.</li>
             </ul>
           </div>

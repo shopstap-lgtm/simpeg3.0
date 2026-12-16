@@ -82,6 +82,38 @@ const safeDeleteLocalFile = (fileUrl: string | null | undefined) => {
   }
 };
 
+const normalizeCutiEndDate = (mulai?: string | null, selesai?: string | null) =>
+  (selesai || mulai || '').trim();
+
+const isExactSameCutiDates = (
+  cuti: { tanggalMulai?: string | null; tanggalSelesai?: string | null },
+  tanggalMulai: string,
+  tanggalSelesai: string
+) => {
+  const cStart = (cuti.tanggalMulai || '').trim();
+  const cEnd = normalizeCutiEndDate(cStart, cuti.tanggalSelesai);
+  const normStart = tanggalMulai.trim();
+  const normEnd = normalizeCutiEndDate(normStart, tanggalSelesai);
+  return cStart === normStart && cEnd === normEnd;
+};
+
+const findExactSameDateCuti = async (
+  employeeId: string,
+  tanggalMulai: string,
+  tanggalSelesai: string,
+  excludeId?: string
+) => {
+  const rows = await prisma.cuti.findMany({
+    where: {
+      employeeId,
+      ...(excludeId ? { id: { not: excludeId } } : {})
+    },
+    include: { employee: { select: { nama: true } } },
+    orderBy: [{ createdAt: 'desc' }]
+  });
+  return rows.find(c => isExactSameCutiDates(c, tanggalMulai, tanggalSelesai));
+};
+
 /**
  * Otomatis ubah status absensi pegawai pada tanggal cuti menjadi 'CT' (Cuti)
  * ketika surat cuti telah diupload oleh admin.
@@ -370,10 +402,27 @@ export const cutiAdminController = {
       }
 
       const tglMulai = (tanggalMulai || '').trim();
-      const tglSelesai = (tanggalSelesai || tglMulai).trim();
+      const tglSelesai = normalizeCutiEndDate(tglMulai, tanggalSelesai);
       const formattedTanggalCuti = (tglMulai === tglSelesai || !tglSelesai)
         ? tglMulai
         : `${tglMulai} s/d ${tglSelesai}`;
+
+      const file = req.file;
+
+      // Cegah duplikat untuk pegawai + tanggal mulai & selesai yang sama persis
+      const duplicateCuti = await findExactSameDateCuti(targetEmpId, tglMulai, tglSelesai);
+      if (duplicateCuti) {
+        if (file) {
+          safeDeleteLocalFile(`/uploads/${file.filename}`);
+        }
+        if ((req as any).session) {
+          (req as any).session.toast = {
+            type: 'error',
+            message: `Data cuti untuk ${duplicateCuti.employee?.nama || 'pegawai ini'} pada tanggal ${formatTanggalCutiRapi(tglMulai, tglSelesai)} sudah ada. Pegawai dengan tanggal cuti yang sama persis tidak dapat didobel.`
+          };
+        }
+        return res.redirect(buildRedirectUrl(req));
+      }
 
       // Hitung atau parsing hari cuti
       let parsedHari = parseInt(jumlahHari, 10);
@@ -391,7 +440,6 @@ export const cutiAdminController = {
       const numBulan = parseInt(bulan, 10) || (tglMulai ? new Date(tglMulai).getMonth() + 1 : new Date().getMonth() + 1);
       const numTahun = parseInt(tahun, 10) || (tglMulai ? new Date(tglMulai).getFullYear() : new Date().getFullYear());
 
-      const file = req.file;
       const fileSuratUrl = file ? `/uploads/${file.filename}` : null;
       const fileSuratName = file ? file.originalname : null;
       const statusSurat = file ? 'TERBIT' : 'MENUNGGU';
@@ -479,10 +527,25 @@ export const cutiAdminController = {
       }
 
       const tglMulai = (tanggalMulai || existing.tanggalMulai).trim();
-      const tglSelesai = (tanggalSelesai || tglMulai).trim();
+      const tglSelesai = normalizeCutiEndDate(tglMulai, tanggalSelesai || existing.tanggalSelesai);
       const formattedTanggalCuti = (tglMulai === tglSelesai || !tglSelesai)
         ? tglMulai
         : `${tglMulai} s/d ${tglSelesai}`;
+
+      const file = req.file;
+      const duplicateCuti = await findExactSameDateCuti(existing.employeeId, tglMulai, tglSelesai, id);
+      if (duplicateCuti) {
+        if (file) {
+          safeDeleteLocalFile(`/uploads/${file.filename}`);
+        }
+        if ((req as any).session) {
+          (req as any).session.toast = {
+            type: 'error',
+            message: `Gagal memperbarui: data cuti untuk ${existing.employee.nama} pada tanggal ${formatTanggalCutiRapi(tglMulai, tglSelesai)} sudah ada.`
+          };
+        }
+        return res.redirect(buildRedirectUrl(req));
+      }
 
       let parsedHari = parseInt(jumlahHari, 10);
       if (isNaN(parsedHari) || parsedHari <= 0) {
@@ -501,7 +564,6 @@ export const cutiAdminController = {
         catatanAdmin: catatanAdmin !== undefined ? catatanAdmin.trim() : existing.catatanAdmin
       };
 
-      const file = req.file;
       if (file) {
         if (existing.fileSuratUrl) {
           safeDeleteLocalFile(existing.fileSuratUrl);
@@ -655,6 +717,7 @@ export const cutiAdminController = {
       const matchedLogs: string[] = [];
       const correctedLogs: string[] = [];
       const createdLogs: string[] = [];
+      const skippedLogs: string[] = [];
       const errorLogs: string[] = [];
 
       for (const file of uploadedFiles) {
@@ -702,10 +765,12 @@ export const cutiAdminController = {
           continue;
         }
 
-        const formattedTanggalCuti = (parsed.tanggalMulai === parsed.tanggalSelesai || !parsed.tanggalSelesai)
-          ? parsed.tanggalMulai
-          : `${parsed.tanggalMulai} s/d ${parsed.tanggalSelesai}`;
-        const niceRange = formatTanggalCutiRapi(parsed.tanggalMulai, parsed.tanggalSelesai);
+        const parsedStart = (parsed.tanggalMulai || '').trim();
+        const parsedEnd = normalizeCutiEndDate(parsedStart, parsed.tanggalSelesai);
+        const formattedTanggalCuti = (parsedStart === parsedEnd || !parsedEnd)
+          ? parsedStart
+          : `${parsedStart} s/d ${parsedEnd}`;
+        const niceRange = formatTanggalCutiRapi(parsedStart, parsedEnd);
 
         // Cari data cuti yang sudah ada untuk pegawai tersebut
         const existingCutis = await prisma.cuti.findMany({
@@ -713,24 +778,31 @@ export const cutiAdminController = {
           orderBy: [{ tahun: 'desc' }, { bulan: 'desc' }, { createdAt: 'desc' }]
         });
 
-        let targetCuti =
-          // 1. Persis sama tanggal mulai & selesai
-          existingCutis.find(c => c.tanggalMulai === parsed.tanggalMulai && c.tanggalSelesai === parsed.tanggalSelesai) ||
-          // 2. Rentang tanggal tumpang tindih
+        // 1. Cek pegawai dengan tanggal mulai & selesai yang sama persis
+        const exactSameMatch =
+          existingCutis.find(c => isExactSameCutiDates(c, parsedStart, parsedEnd) && !c.fileSuratUrl) ||
+          existingCutis.find(c => isExactSameCutiDates(c, parsedStart, parsedEnd));
+
+        if (exactSameMatch && exactSameMatch.fileSuratUrl) {
+          // Cegah duplikat: data & surat cuti pada tanggal yang sama persis sudah ada
+          safeDeleteLocalFile(`/uploads/${file.filename}`);
+          skippedLogs.push(`${employee.nama} (${niceRange})`);
+          continue;
+        }
+
+        // 2. Untuk tanggal yang berbeda, jangan menimpa record yang sudah TERBIT; hanya tempel/perbaiki record yang belum punya surat
+        const targetCuti =
+          exactSameMatch ||
           existingCutis.find(c => {
-            const cEnd = c.tanggalSelesai || c.tanggalMulai;
-            return c.tanggalMulai <= parsed.tanggalSelesai && cEnd >= parsed.tanggalMulai;
+            if (c.fileSuratUrl) return false;
+            const cEnd = normalizeCutiEndDate(c.tanggalMulai, c.tanggalSelesai);
+            return c.tanggalMulai <= parsedEnd && cEnd >= parsedStart;
           }) ||
-          // 3. Bulan & tahun sama (utamakan yang belum terbit surat)
-          existingCutis.find(c => c.bulan === parsed.bulan && c.tahun === parsed.tahun && !c.fileSuratUrl) ||
-          existingCutis.find(c => c.bulan === parsed.bulan && c.tahun === parsed.tahun) ||
-          // 4. Tahun sama & masih menunggu surat dengan jenis cuti sama (mis. salah input bulan/tanggal)
-          existingCutis.find(c => c.tahun === parsed.tahun && c.statusSurat === 'MENUNGGU' && c.jenisCuti === parsed.jenisCuti);
+          existingCutis.find(c => !c.fileSuratUrl && c.bulan === parsed.bulan && c.tahun === parsed.tahun) ||
+          existingCutis.find(c => !c.fileSuratUrl && c.tahun === parsed.tahun && c.statusSurat === 'MENUNGGU' && c.jenisCuti === parsed.jenisCuti);
 
         if (targetCuti) {
-          const datesChanged =
-            targetCuti.tanggalMulai !== parsed.tanggalMulai ||
-            targetCuti.tanggalSelesai !== parsed.tanggalSelesai ||
+          const datesChanged = !isExactSameCutiDates(targetCuti, parsedStart, parsedEnd) ||
             targetCuti.bulan !== parsed.bulan ||
             targetCuti.tahun !== parsed.tahun ||
             targetCuti.jumlahHari !== parsed.jumlahHari;
@@ -744,8 +816,8 @@ export const cutiAdminController = {
             data: {
               bulan: parsed.bulan,
               tahun: parsed.tahun,
-              tanggalMulai: parsed.tanggalMulai,
-              tanggalSelesai: parsed.tanggalSelesai,
+              tanggalMulai: parsedStart,
+              tanggalSelesai: parsedEnd,
               tanggalCuti: formattedTanggalCuti,
               jumlahHari: parsed.jumlahHari,
               jenisCuti: parsed.jenisCuti || targetCuti.jenisCuti,
@@ -760,8 +832,8 @@ export const cutiAdminController = {
 
           await syncAttendanceCuti({
             employeeId: employee.id,
-            tanggalMulai: parsed.tanggalMulai,
-            tanggalSelesai: parsed.tanggalSelesai,
+            tanggalMulai: parsedStart,
+            tanggalSelesai: parsedEnd,
             jenisCuti: parsed.jenisCuti || targetCuti.jenisCuti
           });
 
@@ -777,8 +849,8 @@ export const cutiAdminController = {
               employeeId: employee.id,
               bulan: parsed.bulan,
               tahun: parsed.tahun,
-              tanggalMulai: parsed.tanggalMulai,
-              tanggalSelesai: parsed.tanggalSelesai,
+              tanggalMulai: parsedStart,
+              tanggalSelesai: parsedEnd,
               tanggalCuti: formattedTanggalCuti,
               jumlahHari: parsed.jumlahHari,
               jenisCuti: parsed.jenisCuti,
@@ -793,8 +865,8 @@ export const cutiAdminController = {
 
           await syncAttendanceCuti({
             employeeId: employee.id,
-            tanggalMulai: parsed.tanggalMulai,
-            tanggalSelesai: parsed.tanggalSelesai,
+            tanggalMulai: parsedStart,
+            tanggalSelesai: parsedEnd,
             jenisCuti: parsed.jenisCuti
           });
 
@@ -806,6 +878,7 @@ export const cutiAdminController = {
       if (matchedLogs.length > 0) parts.push(`Cocok: ${matchedLogs.join(', ')}`);
       if (correctedLogs.length > 0) parts.push(`Diperbaiki: ${correctedLogs.join(', ')}`);
       if (createdLogs.length > 0) parts.push(`Dibuat baru: ${createdLogs.join(', ')}`);
+      if (skippedLogs.length > 0) parts.push(`Duplikat dilewati: ${skippedLogs.join(', ')}`);
       if (errorLogs.length > 0) parts.push(`Gagal: ${errorLogs.join('; ')}`);
 
       const hasSuccess = matchedLogs.length + correctedLogs.length + createdLogs.length > 0;
@@ -817,6 +890,7 @@ export const cutiAdminController = {
           matchedLogs,
           correctedLogs,
           createdLogs,
+          skippedLogs,
           errorLogs,
           message: summaryMsg
         });
@@ -824,7 +898,9 @@ export const cutiAdminController = {
 
       if ((req as any).session) {
         (req as any).session.toast = {
-          type: errorLogs.length > 0 ? (hasSuccess ? 'warning' : 'error') : 'success',
+          type: errorLogs.length > 0
+            ? (hasSuccess ? 'warning' : 'error')
+            : (skippedLogs.length > 0 ? 'warning' : 'success'),
           message: summaryMsg
         };
       }
