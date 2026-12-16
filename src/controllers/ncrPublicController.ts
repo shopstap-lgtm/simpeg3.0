@@ -305,19 +305,28 @@ export const ncrPublicController = {
         return res.status(400).json({ success: false, message: 'Periode gaji wajib dipilih.' });
       }
 
-      const schoolPages = await prisma.ncrEmployeePage.findMany({
-        where: {
-          ncrPeriodId: targetPeriod.id,
-          employee: { unitId: unit.id }
-        },
-        select: { pageNumber: true }
-      });
+      // Cari seluruh halaman berurutan di berkas NCR PDF yang memuat nama sekolah ini.
+      let uniquePageNumbers = await ncrPdfService.findSchoolPageNumbers(
+        targetPeriod.fileUrl,
+        unit.namaUnit
+      );
 
-      const uniquePageNumbers = Array.from(new Set(schoolPages.map(p => p.pageNumber))).sort((a, b) => a - b);
+      // Fallback hanya jika berkas NCR (mis. format gabungan dinas) tidak mencantumkan nama sekolah.
+      if (uniquePageNumbers.length === 0) {
+        const schoolPages = await prisma.ncrEmployeePage.findMany({
+          where: {
+            ncrPeriodId: targetPeriod.id,
+            employee: { unitId: unit.id }
+          },
+          select: { pageNumber: true }
+        });
+        uniquePageNumbers = Array.from(new Set(schoolPages.map(p => p.pageNumber))).sort((a, b) => a - b);
+      }
+
       if (uniquePageNumbers.length === 0) {
         return res.status(404).json({
           success: false,
-          message: `Belum ada data slip NCR Gaji untuk ${unit.namaUnit} pada periode tersebut.`
+          message: `Belum ada lembar NCR Gaji untuk ${unit.namaUnit} pada periode tersebut.`
         });
       }
 

@@ -52,6 +52,186 @@ function normalizeText(text: string): string {
   return text.toLowerCase().replace(/[\s\-_.,/()]+/g, ' ').trim();
 }
 
+interface CanonicalSchoolKeys {
+  spaced: string;
+  compact: string;
+  unnumberedSpaced: string | null;
+  unnumberedCompact: string | null;
+}
+
+interface NcrPageIndexEntry {
+  pageNumber: number;
+  headerCompact: string | null;
+  spacedText: string;
+}
+
+interface NcrPageIndexCacheItem {
+  size: number;
+  mtimeMs: number;
+  pages: NcrPageIndexEntry[];
+}
+
+const NCR_PAGE_INDEX_CACHE = new Map<string, NcrPageIndexCacheItem>();
+const MAX_NCR_INDEX_MEMORY_CACHE = 12;
+
+function escapeRegexToken(token: string): string {
+  return token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function canonicalizeSchoolName(raw: string): CanonicalSchoolKeys {
+  const cleaned = (raw || '')
+    .replace(/\([^)]*\)/g, ' ')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const spaced = cleaned
+    .replace(/\bsd\s+negeri\b/g, 'sdn')
+    .replace(/\bsd\s+n\b/g, 'sdn')
+    .replace(/\bsmp\s+negeri\b/g, 'smpn')
+    .replace(/\bsmp\s+n\b/g, 'smpn')
+    .replace(/\bsma\s+negeri\b/g, 'sman')
+    .replace(/\bsma\s+n\b/g, 'sman')
+    .replace(/\bsmk\s+negeri\b/g, 'smkn')
+    .replace(/\bsmk\s+n\b/g, 'smkn')
+    .replace(/\btk\s+negeri\b/g, 'tkn')
+    .replace(/\btk\s+n\b/g, 'tkn')
+    .replace(/\bsatu\s+atap\b/g, 'satap')
+    .replace(/\b0+(\d+)\b/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const compact = spaced.replace(/\s+/g, '');
+  const unnumberedSpaced = /\s1$/.test(spaced) ? spaced.replace(/\s+1$/, '').trim() : null;
+  const unnumberedCompact = unnumberedSpaced ? unnumberedSpaced.replace(/\s+/g, '') : null;
+
+  return { spaced, compact, unnumberedSpaced, unnumberedCompact };
+}
+
+function extractSchoolHeaderFromNcrPage(pageText: string): string | null {
+  const clean = (pageText || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return null;
+
+  const legacyMatch = clean.match(/\[DINAS PENDIDIKAN\]\s+(.+?)\s+DAFTAR PEMBAYARAN/i);
+  if (legacyMatch?.[1]) {
+    return legacyMatch[1].trim();
+  }
+
+  const modernMatch = clean.match(/DAFTAR PEMBAYARAN\s+(.+?)\s+BULAN\s*:/i);
+  if (modernMatch?.[1]) {
+    const stripped = modernMatch[1]
+      .replace(
+        /^(?:(?:GAJI|TUNJANGAN|TPP|THR|KEKURANGAN|SUSULAN|TAMBAHAN|TERUSAN|INDUK|KE[-\s]*\d+|13|14|UANG\s+MAKAN|PNS\s*\/\s*CPNS|CPNS\s*\/\s*PNS|PNS|CPNS|PPPK|ASN|NON\s+ASN|UNIT\s+KERJA|SATKER)\s*:?\s*)+/i,
+        ''
+      )
+      .trim();
+    return stripped || modernMatch[1].trim();
+  }
+
+  return null;
+}
+
+function resolveNcrPdfPath(filteredPdfUrlOrPath: string): string {
+  let fullPath = filteredPdfUrlOrPath;
+  if (filteredPdfUrlOrPath.startsWith('/uploads/ncr/')) {
+    fullPath = path.join(getTenantUploadsDir('ncr'), path.basename(filteredPdfUrlOrPath));
+  } else if (filteredPdfUrlOrPath.startsWith('/uploads/')) {
+    fullPath = path.join(getTenantUploadsDir(), path.basename(filteredPdfUrlOrPath));
+  }
+
+  if (fs.existsSync(fullPath)) {
+    return fullPath;
+  }
+
+  const tmpPath = path.join(os.tmpdir(), filteredPdfUrlOrPath.replace(/^\//, ''));
+  if (fs.existsSync(tmpPath)) {
+    return tmpPath;
+  }
+
+  throw new Error(`Berkas PDF master tidak ditemukan di server: ${filteredPdfUrlOrPath}`);
+}
+
+function getNcrIndexCachePath(pdfFullPath: string): string {
+  const safeName = pdfFullPath.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-180);
+  return path.join(os.tmpdir(), 'simpeg-ncr-index', `${safeName}.pages.json`);
+}
+
+function setMemoryNcrIndexCache(pdfFullPath: string, item: NcrPageIndexCacheItem): void {
+  if (NCR_PAGE_INDEX_CACHE.has(pdfFullPath)) {
+    NCR_PAGE_INDEX_CACHE.delete(pdfFullPath);
+  } else if (NCR_PAGE_INDEX_CACHE.size >= MAX_NCR_INDEX_MEMORY_CACHE) {
+    const oldestKey = NCR_PAGE_INDEX_CACHE.keys().next().value;
+    if (oldestKey) NCR_PAGE_INDEX_CACHE.delete(oldestKey);
+  }
+  NCR_PAGE_INDEX_CACHE.set(pdfFullPath, item);
+}
+
+function matchesSchoolInSpacedText(spacedText: string, spacedPhrase: string, forbidTrailingDigit: boolean): boolean {
+  const tokens = spacedPhrase.split(' ').filter(Boolean);
+  if (tokens.length === 0) return false;
+  const patternBody = tokens.map(escapeRegexToken).join('\\s*');
+  const trailingGuard = forbidTrailingDigit ? '(?![a-z0-9]|\\s+\\d)' : '(?![a-z0-9])';
+  const regex = new RegExp(`(?:^|[^a-z0-9])${patternBody}${trailingGuard}`, 'i');
+  return regex.test(spacedText);
+}
+
+function matchSchoolPageNumbersFromIndex(pages: NcrPageIndexEntry[], schoolName: string): number[] {
+  const target = canonicalizeSchoolName(schoolName);
+  if (!target.compact) return [];
+
+  // Tier 1: Exact canonical header match across all pages
+  const exactMatches = pages
+    .filter((p) => p.headerCompact === target.compact)
+    .map((p) => p.pageNumber);
+  if (exactMatches.length > 0) {
+    return Array.from(new Set(exactMatches)).sort((a, b) => a - b);
+  }
+
+  // Tier 2: Unnumbered vs "01" school header match (e.g. "SDN PANTAI SEDERHANA 01" <-> "SDN PANTAI SEDERHANA")
+  const altMatches: number[] = [];
+  if (target.unnumberedCompact) {
+    for (const p of pages) {
+      if (p.headerCompact === target.unnumberedCompact) {
+        altMatches.push(p.pageNumber);
+      }
+    }
+  } else if (!/\d$/.test(target.compact)) {
+    const withOneCompact = `${target.compact}1`;
+    for (const p of pages) {
+      if (p.headerCompact === withOneCompact) {
+        altMatches.push(p.pageNumber);
+      }
+    }
+  }
+  if (altMatches.length > 0) {
+    return Array.from(new Set(altMatches)).sort((a, b) => a - b);
+  }
+
+  // Tier 3: Fallback full-text boundary match ONLY on pages without a parsed header
+  const fallbackPages = pages.filter((p) => !p.headerCompact && p.spacedText);
+  if (fallbackPages.length === 0) return [];
+
+  const exactTextMatches = fallbackPages
+    .filter((p) => matchesSchoolInSpacedText(p.spacedText, target.spaced, false))
+    .map((p) => p.pageNumber);
+  if (exactTextMatches.length > 0) {
+    return Array.from(new Set(exactTextMatches)).sort((a, b) => a - b);
+  }
+
+  if (target.unnumberedSpaced) {
+    const altTextMatches = fallbackPages
+      .filter((p) => matchesSchoolInSpacedText(p.spacedText, target.unnumberedSpaced!, true))
+      .map((p) => p.pageNumber);
+    if (altTextMatches.length > 0) {
+      return Array.from(new Set(altTextMatches)).sort((a, b) => a - b);
+    }
+  }
+
+  return [];
+}
+
 /**
  * Cleans digits only (for NIP or NPWP)
  */
@@ -448,6 +628,69 @@ export const ncrPdfService = {
   },
 
   /**
+   * Builds or loads a cached per-page school header index for a filtered NCR PDF.
+   */
+  async getOrBuildPageIndex(filteredPdfUrlOrPath: string): Promise<{ fullPath: string; pages: NcrPageIndexEntry[] }> {
+    const fullPath = resolveNcrPdfPath(filteredPdfUrlOrPath);
+    const stat = await fs.promises.stat(fullPath);
+
+    const memCached = NCR_PAGE_INDEX_CACHE.get(fullPath);
+    if (memCached && memCached.size === stat.size && memCached.mtimeMs === stat.mtimeMs) {
+      setMemoryNcrIndexCache(fullPath, memCached);
+      return { fullPath, pages: memCached.pages };
+    }
+
+    const diskCachePath = getNcrIndexCachePath(fullPath);
+    try {
+      if (fs.existsSync(diskCachePath)) {
+        const raw = await fs.promises.readFile(diskCachePath, 'utf-8');
+        const parsed = JSON.parse(raw) as NcrPageIndexCacheItem;
+        if (parsed && parsed.size === stat.size && parsed.mtimeMs === stat.mtimeMs && Array.isArray(parsed.pages)) {
+          setMemoryNcrIndexCache(fullPath, parsed);
+          return { fullPath, pages: parsed.pages };
+        }
+      }
+    } catch {
+      // Cache miss or corrupt cache is safely ignored and rebuilt
+    }
+
+    const masterBytes = await fs.promises.readFile(fullPath);
+    const extractedPages = await this.extractTextFromAllPages(masterBytes);
+    const indexPages: NcrPageIndexEntry[] = extractedPages.map((pg) => {
+      const headerRaw = extractSchoolHeaderFromNcrPage(pg.text);
+      const headerCompact = headerRaw ? canonicalizeSchoolName(headerRaw).compact : null;
+      return {
+        pageNumber: pg.pageNumber,
+        headerCompact: headerCompact || null,
+        spacedText: headerCompact ? '' : canonicalizeSchoolName(pg.text).spaced
+      };
+    });
+
+    const cacheItem: NcrPageIndexCacheItem = {
+      size: stat.size,
+      mtimeMs: stat.mtimeMs,
+      pages: indexPages
+    };
+    setMemoryNcrIndexCache(fullPath, cacheItem);
+    try {
+      await fs.promises.mkdir(path.dirname(diskCachePath), { recursive: true });
+      await fs.promises.writeFile(diskCachePath, JSON.stringify(cacheItem), 'utf-8');
+    } catch {
+      // Non-fatal if /tmp index write fails
+    }
+
+    return { fullPath, pages: indexPages };
+  },
+
+  /**
+   * Finds all sequential 1-based page numbers in the NCR PDF matching a school name.
+   */
+  async findSchoolPageNumbers(filteredPdfUrlOrPath: string, schoolName: string): Promise<number[]> {
+    const { pages } = await this.getOrBuildPageIndex(filteredPdfUrlOrPath);
+    return matchSchoolPageNumbersFromIndex(pages, schoolName);
+  },
+
+  /**
    * Slices one or more pages from the filtered master PDF
    * and returns the binary PDF Buffer ready for streaming / download.
    */
@@ -456,22 +699,7 @@ export const ncrPdfService = {
       throw new Error('Tidak ada halaman slip yang dipilih.');
     }
 
-    let fullPath = filteredPdfUrlOrPath;
-    if (filteredPdfUrlOrPath.startsWith('/uploads/ncr/')) {
-      fullPath = path.join(getTenantUploadsDir('ncr'), path.basename(filteredPdfUrlOrPath));
-    } else if (filteredPdfUrlOrPath.startsWith('/uploads/')) {
-      fullPath = path.join(getTenantUploadsDir(), path.basename(filteredPdfUrlOrPath));
-    }
-
-    if (!fs.existsSync(fullPath)) {
-      const tmpPath = path.join(os.tmpdir(), filteredPdfUrlOrPath.replace(/^\//, ''));
-      if (fs.existsSync(tmpPath)) {
-        fullPath = tmpPath;
-      } else {
-        throw new Error(`Berkas PDF master tidak ditemukan di server: ${filteredPdfUrlOrPath}`);
-      }
-    }
-
+    const fullPath = resolveNcrPdfPath(filteredPdfUrlOrPath);
     const masterBytes = await fs.promises.readFile(fullPath);
     const masterDoc = await PDFDocument.load(masterBytes, { ignoreEncryption: true });
 
