@@ -2,7 +2,7 @@ import 'dotenv/config';
 import fs from 'fs';
 import { getKecamatanBySlug } from '../config/kecamatan';
 import { runWithTenant } from '../lib/tenantContext';
-import { disconnectAllPrisma } from '../lib/prisma';
+import prisma from '../lib/prisma';
 import { ncrPdfService, ProcessNcrFileItem } from '../services/ncrPdfService';
 
 interface WorkerPayload {
@@ -59,12 +59,12 @@ process.on('message', async (payload: WorkerPayload) => {
     );
 
     cleanupTempFiles(files);
-    await disconnectAllPrisma().catch(() => {});
+    await prisma.$disconnect().catch(() => {});
     sendMsg({ type: 'done', result });
     process.exit(0);
   } catch (err: any) {
     cleanupTempFiles(files);
-    await disconnectAllPrisma().catch(() => {});
+    await prisma.$disconnect().catch(() => {});
     sendMsg({
       type: 'error',
       message: err?.message || 'Gagal memproses berkas PDF master NCR Gaji.'
