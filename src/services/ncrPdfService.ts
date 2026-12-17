@@ -32,6 +32,19 @@ export interface ProcessNcrFileItem {
   fileName: string;
 }
 
+export interface ProcessNcrProgress {
+  stage: 'preparing' | 'scanning' | 'copying' | 'saving' | 'syncing' | 'completed';
+  percent: number;
+  fileIndex: number;
+  totalFiles: number;
+  fileName: string;
+  currentPage: number;
+  totalPages: number;
+  keptPages: number;
+  matchedEmployees: number;
+  message: string;
+}
+
 export interface ProcessNcrOptions {
   files?: ProcessNcrFileItem[];
   filePath?: string;
@@ -39,7 +52,8 @@ export interface ProcessNcrOptions {
   bulan: number;
   tahun: number;
   uploadedBy?: string;
-  onProgress?: (current: number, total: number, status: string) => void;
+  mergeExisting?: boolean;
+  onProgress?: (progress: ProcessNcrProgress) => void;
 }
 
 // Regex to capture Indonesian NPWP (15 or 16 digits, with or without dots/dashes)
@@ -294,15 +308,15 @@ export const ncrPdfService = {
   },
 
   /**
-   * Processes the Master PDF 1-Kabupaten:
-   * 1. Extracts text from each page
-   * 2. Checks if page belongs to Cibitung (matches Cibitung unit name, 'Cibitung' keyword, or employee NIP/Name)
-   * 3. Slices and keeps only Cibitung pages, saving a new compact master PDF
+   * Processes the Master PDF 1-Kabupaten in staged batches:
+   * 1. Extracts text in small page batches (calling page.cleanup() & yielding event loop)
+   * 2. Checks if page belongs to active kecamatan (canonical unit header, keyword, or employee NIP)
+   * 3. Slices and keeps only active kecamatan pages, optionally merging into existing month period
    * 4. Extracts NPWP for each matched employee
    * 5. Persists NcrPeriod and NcrEmployeePage in database
    */
   async processMasterNcrPdf(options: ProcessNcrOptions): Promise<ProcessNcrResult> {
-    const { bulan, tahun, uploadedBy = 'Admin Korwil' } = options;
+    const { bulan, tahun, uploadedBy = 'Admin Korwil', mergeExisting = false, onProgress } = options;
 
     const inputFiles: ProcessNcrFileItem[] = [];
     if (options.files && options.files.length > 0) {
@@ -315,7 +329,19 @@ export const ncrPdfService = {
       throw new Error('Tidak ada berkas PDF Master NCR yang diberikan.');
     }
 
-    console.log(`[ncrPdfService] Starting master NCR processing for ${bulan}/${tahun} with ${inputFiles.length} file(s)...`);
+    const emitProgress = (p: ProcessNcrProgress) => {
+      if (typeof onProgress === 'function') {
+        try {
+          onProgress(p);
+        } catch {
+          // Ignore listener errors
+        }
+      }
+    };
+
+    const yieldEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+    console.log(`[ncrPdfService] Starting master NCR processing for ${bulan}/${tahun} with ${inputFiles.length} file(s) (merge=${mergeExisting})...`);
 
     const kecNama = getKecamatanName();
     const kecSlug = getCurrentTenantSlug();
@@ -323,6 +349,19 @@ export const ncrPdfService = {
     if (kecSlug === 'cibitung') {
       kecKeywords.push('wanasari', 'wanajaya', 'kertamukti', 'muktiwari', 'sarimukti', 'sukajaya', 'cibuntu');
     }
+
+    emitProgress({
+      stage: 'preparing',
+      percent: 2,
+      fileIndex: 0,
+      totalFiles: inputFiles.length,
+      fileName: inputFiles[0].fileName,
+      currentPage: 0,
+      totalPages: 0,
+      keptPages: 0,
+      matchedEmployees: 0,
+      message: `Memuat data pegawai dan unit kerja Kecamatan ${kecNama}...`
+    });
 
     // 1. Fetch all reference employees & units in current kecamatan
     const [employees, units] = await Promise.all([
@@ -338,9 +377,14 @@ export const ncrPdfService = {
       }),
       prisma.unit.findMany({ select: { namaUnit: true } })
     ]);
+
+    const unitCanonicalSet = new Set<string>();
     for (const u of units) {
       const cleanU = u.namaUnit.trim().toLowerCase();
       if (cleanU.length >= 4) kecKeywords.push(cleanU);
+      const canon = canonicalizeSchoolName(u.namaUnit);
+      if (canon.compact) unitCanonicalSet.add(canon.compact);
+      if (canon.unnumberedCompact) unitCanonicalSet.add(canon.unnumberedCompact);
     }
 
     const empByNip = new Map<string, typeof employees[0]>();
@@ -356,7 +400,7 @@ export const ncrPdfService = {
     const employeePageMap = new Map<string, {
       originalPageNumber: number;
       newFilteredPageNumber: number;
-      employeeId: string;
+      employeeId: string | null;
       nip: string;
       nama: string;
       unitNama: string;
@@ -365,18 +409,71 @@ export const ncrPdfService = {
       isSalaryRow: boolean;
     }>();
 
-    // 2. Initialize consolidated PDFDocument for kept Cibitung pages
+    // 2. Initialize consolidated PDFDocument for kept kecamatan pages
     const filteredDoc = await PDFDocument.create();
     let totalKeptPages = 0;
+    let previousOldFileToCleanup: string | null = null;
 
-    // 3. Process each input PDF file
+    if (mergeExisting) {
+      const existingPeriod = await prisma.ncrPeriod.findUnique({
+        where: { bulan_tahun: { bulan, tahun } },
+        include: { employeePages: true }
+      });
+
+      if (existingPeriod) {
+        try {
+          const existingPdfPath = resolveNcrPdfPath(existingPeriod.fileUrl);
+          const existingBytes = await fs.promises.readFile(existingPdfPath);
+          const existingDoc = await PDFDocument.load(existingBytes, { ignoreEncryption: true });
+          const existingIndices = existingDoc.getPageIndices();
+          const copiedExisting = await filteredDoc.copyPages(existingDoc, existingIndices);
+          for (const cp of copiedExisting) {
+            filteredDoc.addPage(cp);
+          }
+          totalKeptPages = copiedExisting.length;
+          totalOriginalPages += existingPeriod.totalOriginalPages || copiedExisting.length;
+          previousOldFileToCleanup = existingPeriod.fileUrl;
+
+          for (const ep of existingPeriod.employeePages) {
+            const cNip = cleanDigits(ep.nip);
+            if (cNip) {
+              employeePageMap.set(cNip, {
+                originalPageNumber: ep.pageNumber,
+                newFilteredPageNumber: ep.pageNumber,
+                employeeId: ep.employeeId,
+                nip: ep.nip,
+                nama: ep.nama,
+                unitNama: ep.unitNama || `Korwil ${kecNama}`,
+                npwp: ep.npwp,
+                npwpLast4: ep.npwpLast4,
+                isSalaryRow: true
+              });
+            }
+          }
+          console.log(`[ncrPdfService] Merging into existing ${bulan}/${tahun}: preloaded ${totalKeptPages} pages and ${employeePageMap.size} employee rows.`);
+        } catch (mergeErr) {
+          console.warn('[ncrPdfService] Could not preload existing period PDF for merge, starting fresh:', mergeErr);
+        }
+      }
+    }
+
+    const PAGE_BATCH_SIZE = 35;
+
+    // 3. Process each input PDF file in staged batches
     for (let fIdx = 0; fIdx < inputFiles.length; fIdx++) {
       const fileItem = inputFiles[fIdx];
       console.log(`[ncrPdfService] Processing file [${fIdx + 1}/${inputFiles.length}]: ${fileItem.fileName}`);
 
       const fileBuffer = await fs.promises.readFile(fileItem.filePath);
-      const extractedPages = await this.extractTextFromAllPages(fileBuffer);
-      totalOriginalPages += extractedPages.length;
+      const loadingTask = pdfjsLib.getDocument({
+        data: new Uint8Array(fileBuffer),
+        useSystemFonts: true,
+        disableFontFace: true,
+        verbosity: 0
+      });
+      const pdfDocReader = await loadingTask.promise;
+      const numPages = pdfDocReader.numPages;
+      totalOriginalPages += numPages;
 
       const fileKeptIndices: number[] = [];
       const fileMatchedEmpsPerPage = new Map<number, Array<{
@@ -390,62 +487,117 @@ export const ncrPdfService = {
         origPageNum: number;
       }>>();
 
-      for (let idx = 0; idx < extractedPages.length; idx++) {
-        const { pageNumber: origPageNum, text: rawText } = extractedPages[idx];
+      for (let startPage = 1; startPage <= numPages; startPage += PAGE_BATCH_SIZE) {
+        const endPage = Math.min(numPages, startPage + PAGE_BATCH_SIZE - 1);
 
-        // Check Kecamatan header
-        const headerMatch = rawText.match(/\[\s*DINAS\s+PENDIDIKAN\s*\]\s*([^]+?)\s*DAFTAR\s+PEMBAYARAN/i);
-        let isKecamatanPage = false;
-        let unitNamaFromHeader = `Korwil ${kecNama}`;
-
-        if (headerMatch) {
-          const headerUnit = headerMatch[1].toLowerCase().replace(/\s+/g, ' ').trim();
-          if (kecKeywords.some(kw => headerUnit.includes(kw))) {
-            isKecamatanPage = true;
-            unitNamaFromHeader = headerMatch[1].replace(/\s+/g, ' ').trim();
-            matchedUnitsSet.add(unitNamaFromHeader);
+        for (let pageNum = startPage; pageNum <= endPage; pageNum++) {
+          const idx = pageNum - 1;
+          let rawText = '';
+          try {
+            const page = await pdfDocReader.getPage(pageNum);
+            const textContent = await page.getTextContent();
+            rawText = textContent.items.map((item: any) => item.str || '').join(' ');
+            if (typeof page.cleanup === 'function') {
+              page.cleanup();
+            }
+          } catch (err) {
+            console.warn(`[ncrPdfService] Failed to extract text from page ${pageNum}:`, err);
           }
-        } else {
-          const lower = rawText.toLowerCase();
-          if (kecKeywords.some(kw => lower.includes(kw))) {
-            isKecamatanPage = true;
-          }
-        }
 
-        const pageMatchedEmps: Array<{
-          emp: typeof employees[0];
-          cleanNip: string;
-          nipIdx: number;
-          snippet: string;
-          isSalaryRow: boolean;
-          rawText: string;
-          unitNamaFromHeader: string;
-          origPageNum: number;
-        }> = [];
+          let isKecamatanPage = false;
+          let unitNamaFromHeader = `Korwil ${kecNama}`;
 
-        for (const [cleanNip, emp] of empByNip.entries()) {
-          if (rawText.includes(cleanNip)) {
-            const nipIdx = rawText.indexOf(cleanNip);
-            const snippet = rawText.substring(nipIdx, nipIdx + 80);
-            const isSalaryRow = /\(\s*(pns|pppk)/i.test(snippet);
-
-            if (isSalaryRow) {
+          const parsedHeader = extractSchoolHeaderFromNcrPage(rawText);
+          if (parsedHeader) {
+            const normalizedHeader = parsedHeader.toLowerCase().replace(/\s+/g, ' ').trim();
+            const canonHeader = canonicalizeSchoolName(parsedHeader);
+            if (
+              unitCanonicalSet.has(canonHeader.compact) ||
+              (canonHeader.unnumberedCompact && unitCanonicalSet.has(canonHeader.unnumberedCompact)) ||
+              kecKeywords.some(kw => normalizedHeader.includes(kw))
+            ) {
+              isKecamatanPage = true;
+              unitNamaFromHeader = parsedHeader.replace(/\s+/g, ' ').trim();
+              matchedUnitsSet.add(unitNamaFromHeader);
+            }
+          } else {
+            const lower = rawText.toLowerCase();
+            if (kecKeywords.some(kw => lower.includes(kw))) {
               isKecamatanPage = true;
             }
+          }
 
-            pageMatchedEmps.push({ emp, cleanNip, nipIdx, snippet, isSalaryRow, rawText, unitNamaFromHeader, origPageNum });
+          const pageMatchedEmps: Array<{
+            emp: typeof employees[0];
+            cleanNip: string;
+            nipIdx: number;
+            snippet: string;
+            isSalaryRow: boolean;
+            rawText: string;
+            unitNamaFromHeader: string;
+            origPageNum: number;
+          }> = [];
+
+          for (const [cleanNip, emp] of empByNip.entries()) {
+            if (cleanNip && rawText.includes(cleanNip)) {
+              const nipIdx = rawText.indexOf(cleanNip);
+              const snippet = rawText.substring(nipIdx, nipIdx + 80);
+              const isSalaryRow = /\(\s*(pns|pppk)/i.test(snippet);
+
+              if (isSalaryRow) {
+                isKecamatanPage = true;
+              }
+
+              pageMatchedEmps.push({ emp, cleanNip, nipIdx, snippet, isSalaryRow, rawText, unitNamaFromHeader, origPageNum: pageNum });
+            }
+          }
+
+          if (isKecamatanPage) {
+            fileKeptIndices.push(idx);
+            fileMatchedEmpsPerPage.set(idx, pageMatchedEmps);
           }
         }
 
-        if (!isKecamatanPage) {
-          continue;
-        }
+        const fileShare = 72 / inputFiles.length;
+        const pct = Math.min(82, Math.round(5 + fIdx * fileShare + (endPage / Math.max(1, numPages)) * fileShare));
+        emitProgress({
+          stage: 'scanning',
+          percent: pct,
+          fileIndex: fIdx + 1,
+          totalFiles: inputFiles.length,
+          fileName: fileItem.fileName,
+          currentPage: endPage,
+          totalPages: numPages,
+          keptPages: totalKeptPages + fileKeptIndices.length,
+          matchedEmployees: employeePageMap.size,
+          message: `Memindai berkas ${fIdx + 1}/${inputFiles.length} (${fileItem.fileName}): halaman ${endPage} dari ${numPages}`
+        });
 
-        fileKeptIndices.push(idx);
-        fileMatchedEmpsPerPage.set(idx, pageMatchedEmps);
+        await yieldEventLoop();
+      }
+
+      try {
+        if (typeof pdfDocReader.destroy === 'function') {
+          await pdfDocReader.destroy();
+        }
+      } catch {
+        // Ignore cleanup errors
       }
 
       if (fileKeptIndices.length > 0) {
+        emitProgress({
+          stage: 'copying',
+          percent: Math.min(88, Math.round(5 + ((fIdx + 1) / inputFiles.length) * 78)),
+          fileIndex: fIdx + 1,
+          totalFiles: inputFiles.length,
+          fileName: fileItem.fileName,
+          currentPage: numPages,
+          totalPages: numPages,
+          keptPages: totalKeptPages + fileKeptIndices.length,
+          matchedEmployees: employeePageMap.size,
+          message: `Menyalin ${fileKeptIndices.length} halaman ${kecNama} dari ${fileItem.fileName}...`
+        });
+
         const srcDoc = await PDFDocument.load(fileBuffer, { ignoreEncryption: true });
         const copiedPages = await filteredDoc.copyPages(srcDoc, fileKeptIndices);
 
@@ -508,6 +660,8 @@ export const ncrPdfService = {
           }
         }
       }
+
+      await yieldEventLoop();
     }
 
     const matchedEmployeePagesData = Array.from(employeePageMap.values());
@@ -516,6 +670,19 @@ export const ncrPdfService = {
     if (totalKeptPages === 0) {
       throw new Error(`Tidak ditemukan halaman yang memuat unit kerja sekolah ${kecNama} atau NIP pegawai Korwil ${kecNama} dalam berkas PDF yang diunggah. Mohon pastikan berkas yang diunggah memuat data Kecamatan ${kecNama}.`);
     }
+
+    emitProgress({
+      stage: 'saving',
+      percent: 90,
+      fileIndex: inputFiles.length,
+      totalFiles: inputFiles.length,
+      fileName: inputFiles[inputFiles.length - 1].fileName,
+      currentPage: totalKeptPages,
+      totalPages: totalOriginalPages,
+      keptPages: totalKeptPages,
+      matchedEmployees: matchedEmployeePagesData.length,
+      message: `Menyimpan ${totalKeptPages} halaman PDF ringkas & indeks ${matchedEmployeePagesData.length} pegawai ke database...`
+    });
 
     // 4. Save consolidated PDF containing ONLY kept kecamatan pages
     const filteredBytes = await filteredDoc.save();
@@ -536,20 +703,24 @@ export const ncrPdfService = {
     const periodJudul = `NCR Gaji ${monthNames[bulan] || bulan} ${tahun}`;
 
     // Consolidated display file name
-    const displayFileName = inputFiles.length === 1 
-      ? inputFiles[0].fileName 
-      : `${inputFiles.map(f => f.fileName).join(', ').slice(0, 200)} (${inputFiles.length} Berkas PDF)`;
+    const newDisplayNames = inputFiles.map(f => f.fileName).join(', ');
+    let displayFileName = inputFiles.length === 1
+      ? inputFiles[0].fileName
+      : `${newDisplayNames.slice(0, 200)} (${inputFiles.length} Berkas PDF)`;
 
     const period = await prisma.$transaction(async (tx) => {
       const existing = await tx.ncrPeriod.findUnique({
         where: { bulan_tahun: { bulan, tahun } },
-        select: { id: true, fileUrl: true }
+        select: { id: true, fileUrl: true, fileName: true }
       });
 
       if (existing) {
+        if (mergeExisting && existing.fileName) {
+          displayFileName = `${existing.fileName} + ${newDisplayNames}`.slice(0, 240);
+        }
         try {
-          const oldFull = path.join(process.cwd(), 'public', existing.fileUrl);
-          if (fs.existsSync(oldFull)) {
+          const oldFull = resolveNcrPdfPath(previousOldFileToCleanup || existing.fileUrl);
+          if (oldFull !== targetFilePath && fs.existsSync(oldFull)) {
             fs.unlinkSync(oldFull);
           }
         } catch (e) {
@@ -599,12 +770,25 @@ export const ncrPdfService = {
 
     // 6. Sync extracted NPWPs back to Employee master data
     if (employeesToUpdateNpwp.size > 0) {
+      emitProgress({
+        stage: 'syncing',
+        percent: 96,
+        fileIndex: inputFiles.length,
+        totalFiles: inputFiles.length,
+        fileName: inputFiles[inputFiles.length - 1].fileName,
+        currentPage: totalKeptPages,
+        totalPages: totalOriginalPages,
+        keptPages: totalKeptPages,
+        matchedEmployees: matchedEmployeePagesData.length,
+        message: `Menyinkronkan ${employeesToUpdateNpwp.size} NPWP pegawai ke master data...`
+      });
+
       console.log(`[ncrPdfService] Syncing ${employeesToUpdateNpwp.size} newly extracted NPWPs to Employee master data...`);
       const updateEntries = Array.from(employeesToUpdateNpwp.entries());
       const chunkSize = 25;
       for (let i = 0; i < updateEntries.length; i += chunkSize) {
         const chunk = updateEntries.slice(i, i + chunkSize);
-        await Promise.allSettled(chunk.map(([empId, npwpVal]) => 
+        await Promise.allSettled(chunk.map(([empId, npwpVal]) =>
           prisma.employee.update({
             where: { id: empId },
             data: { npwp: npwpVal }
@@ -613,7 +797,7 @@ export const ncrPdfService = {
       }
     }
 
-    return {
+    const result: ProcessNcrResult = {
       periodId: period.id,
       bulan,
       tahun,
@@ -622,9 +806,24 @@ export const ncrPdfService = {
       totalOriginalPages,
       totalFilteredPages: totalKeptPages,
       totalEmployeesMatched: matchedEmployeePagesData.length,
-      discardedPagesCount: totalOriginalPages - totalKeptPages,
+      discardedPagesCount: Math.max(0, totalOriginalPages - totalKeptPages),
       matchedUnits: Array.from(matchedUnitsSet)
     };
+
+    emitProgress({
+      stage: 'completed',
+      percent: 100,
+      fileIndex: inputFiles.length,
+      totalFiles: inputFiles.length,
+      fileName: inputFiles[inputFiles.length - 1].fileName,
+      currentPage: totalKeptPages,
+      totalPages: totalOriginalPages,
+      keptPages: totalKeptPages,
+      matchedEmployees: matchedEmployeePagesData.length,
+      message: 'Pemrosesan NCR Gaji selesai.'
+    });
+
+    return result;
   },
 
   /**

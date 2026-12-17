@@ -248,13 +248,12 @@
         </div>
 
         <!-- Modal Form -->
-        <form action="/admin/ncr-gaji/upload" method="POST" enctype="multipart/form-data" 
-              @submit="isUploading = true" class="p-6 space-y-4">
+        <form @submit.prevent="submitNcrUpload($event)" class="p-6 space-y-4">
           
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Bulan Gaji</label>
-              <select name="bulan" x-model="bulan" required class="form-select text-xs font-semibold">
+              <select name="bulan" x-model="bulan" required :disabled="isUploading" class="form-select text-xs font-semibold">
                 <option value="1">Januari</option>
                 <option value="2">Februari</option>
                 <option value="3">Maret</option>
@@ -272,7 +271,7 @@
 
             <div>
               <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Tahun</label>
-              <input type="number" name="tahun" x-model="tahun" required min="2020" max="2035" 
+              <input type="number" name="tahun" x-model="tahun" required min="2020" max="2035" :disabled="isUploading"
                      class="form-input text-xs font-semibold">
             </div>
           </div>
@@ -288,16 +287,28 @@
             </div>
 
             <input type="file" 
+                   id="ncr-upload-input"
                    name="files" 
                    multiple 
                    accept=".pdf,application/pdf" 
                    required 
+                   :disabled="isUploading"
                    @change="handleFilesSelected($event)"
-                   class="block w-full text-xs text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 border border-slate-200 rounded-xl p-1 bg-slate-50 cursor-pointer">
+                   class="block w-full text-xs text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 border border-slate-200 rounded-xl p-1 bg-slate-50 cursor-pointer disabled:opacity-60">
 
             <p class="text-[11px] text-slate-400 mt-1">
-              Anda dapat memilih 1 hingga 5 berkas PDF sekaligus (misal: PNS & PPPK atau Part 1 & Part 2). Sistem akan menggabungkannya menjadi 1 kesatuan.
+              Anda dapat memilih 1 hingga 5 berkas PDF sekaligus (atau unggah terpisah PNS lalu PPPK dengan opsi gabung di bawah).
             </p>
+
+            <!-- Opsi Gabung ke Periode Bulan yang Sama -->
+            <label class="mt-2.5 flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50/80 hover:bg-slate-50 cursor-pointer select-none">
+              <input type="checkbox" x-model="mergeExisting" :disabled="isUploading"
+                     class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+              <span class="text-[11px] text-slate-700 leading-snug">
+                <strong class="block text-slate-800">Gabungkan ke periode bulan ini jika sudah ada</strong>
+                Centang jika ingin menambahkan berkas susulan (mis. PPPK setelah PNS) tanpa menimpa data bulan yang sama.
+              </span>
+            </label>
 
             <!-- Error message if more than 5 files selected -->
             <template x-if="fileError">
@@ -327,21 +338,47 @@
             </template>
           </div>
 
-          <div class="bg-amber-50 border border-amber-200/80 rounded-xl p-3 text-[11px] text-amber-800 space-y-1">
+          <div x-show="!isUploading" class="bg-amber-50 border border-amber-200/80 rounded-xl p-3 text-[11px] text-amber-800 space-y-1">
             <div class="font-bold flex items-center gap-1.5 text-amber-900">
               <i data-lucide="info" class="w-3.5 h-3.5"></i>
-              <span>Proses Filter & Penggabungan Otomatis:</span>
+              <span>Pemrosesan Bertahap di Latar Belakang:</span>
             </div>
             <p>
-              Sistem akan memindai seluruh berkas PDF yang dipilih, mengumpulkan seluruh halaman sekolah di Kecamatan <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : '' %>, mengekstrak NPWP, dan menggabungkannya ke dalam 1 dokumen ringkas master kecamatan.
+              PDF Master akan dipindai secara bertahap di worker terpisah agar server tetap ringan dan tidak macet. Anda akan melihat progres langsung hingga selesai.
             </p>
           </div>
 
-          <!-- Loading State Overlay -->
-          <div x-show="isUploading" class="py-4 text-center space-y-2">
-            <div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-indigo-600 border-t-transparent"></div>
-            <p class="text-xs font-bold text-indigo-700">Sedang memproses & memfilter halaman PDF...</p>
-            <p class="text-[11px] text-slate-400">Mohon tunggu, jangan menutup jendela peramban.</p>
+          <!-- Staged Loading & Progress Screen -->
+          <div x-show="isUploading" class="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="animate-spin rounded-full h-5 w-5 border-2.5 border-indigo-600 border-t-transparent shrink-0"></div>
+                <span class="text-xs font-extrabold text-indigo-900 truncate" x-text="uploadState.title || 'Memproses Berkas NCR...'"></span>
+              </div>
+              <span class="text-xs font-mono font-extrabold text-indigo-700 shrink-0" x-text="uploadState.percent + '%'"></span>
+            </div>
+
+            <div class="w-full h-2.5 bg-indigo-100 rounded-full overflow-hidden">
+              <div class="h-full bg-indigo-600 rounded-full transition-all duration-300"
+                   :style="'width: ' + Math.max(2, Math.min(100, uploadState.percent || 0)) + '%'"></div>
+            </div>
+
+            <p class="text-[11px] font-medium text-slate-700 leading-relaxed" x-text="uploadState.message"></p>
+
+            <div class="grid grid-cols-3 gap-2 pt-1 text-center">
+              <div class="bg-white/90 rounded-xl p-2 border border-indigo-100">
+                <span class="block text-[10px] text-slate-400 font-semibold uppercase">Tahap</span>
+                <span class="text-[11px] font-bold text-slate-800" x-text="uploadState.phaseLabel || '-'"></span>
+              </div>
+              <div class="bg-white/90 rounded-xl p-2 border border-indigo-100">
+                <span class="block text-[10px] text-slate-400 font-semibold uppercase">Hal. Cocok</span>
+                <span class="text-[11px] font-bold text-emerald-700" x-text="(uploadState.keptPages || 0) + ' hal'"></span>
+              </div>
+              <div class="bg-white/90 rounded-xl p-2 border border-indigo-100">
+                <span class="block text-[10px] text-slate-400 font-semibold uppercase">Pegawai</span>
+                <span class="text-[11px] font-bold text-indigo-700" x-text="(uploadState.matchedEmployees || 0) + ' org'"></span>
+              </div>
+            </div>
           </div>
 
           <!-- Form Actions -->
@@ -635,6 +672,63 @@
     </div>
   </template>
 
+  <!-- =========================================================
+       POPUP NOTIFIKASI HASIL UPLOAD NCR (SELESAI / GAGAL)
+       ========================================================= -->
+  <template x-teleport="body">
+    <div x-show="resultPopup.open"
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0"
+         x-transition:enter-end="opacity-100"
+         class="fixed inset-0 !m-0 !mt-0 modal-overlay z-modal overflow-y-auto bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4"
+         style="display: none; margin: 0 !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; z-index: 1000001 !important;">
+      <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-100">
+        <div class="px-6 py-4 text-white flex items-center justify-between"
+             :class="resultPopup.success ? 'bg-gradient-to-r from-emerald-700 to-teal-800' : 'bg-gradient-to-r from-rose-700 to-red-800'">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center">
+              <i :data-lucide="resultPopup.success ? 'check-circle-2' : 'alert-triangle'" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h3 class="font-bold text-sm text-white" x-text="resultPopup.title"></h3>
+              <p class="text-[11px] text-white/80" x-text="resultPopup.subtitle"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-6 space-y-4">
+          <p class="text-xs text-slate-700 leading-relaxed font-medium" x-text="resultPopup.message"></p>
+
+          <template x-if="resultPopup.success && resultPopup.stats">
+            <div class="grid grid-cols-3 gap-2.5 text-center">
+              <div class="p-2.5 rounded-2xl bg-emerald-50 border border-emerald-200">
+                <span class="block text-[10px] font-bold text-emerald-700 uppercase">Disimpan</span>
+                <span class="text-base font-extrabold text-emerald-800" x-text="resultPopup.stats.totalFilteredPages + ' hal'"></span>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <span class="block text-[10px] font-bold text-slate-500 uppercase">Dibuang</span>
+                <span class="text-base font-extrabold text-slate-700" x-text="resultPopup.stats.discardedPagesCount + ' hal'"></span>
+              </div>
+              <div class="p-2.5 rounded-2xl bg-indigo-50 border border-indigo-200">
+                <span class="block text-[10px] font-bold text-indigo-700 uppercase">Pegawai</span>
+                <span class="text-base font-extrabold text-indigo-800" x-text="resultPopup.stats.totalEmployeesMatched + ' org'"></span>
+              </div>
+            </div>
+          </template>
+
+          <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+            <button type="button"
+                    @click="closeResultPopup()"
+                    class="btn-primary py-2 px-5 text-xs font-bold cursor-pointer"
+                    :class="resultPopup.success ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'">
+              <span x-text="resultPopup.success ? 'OK & Muat Ulang Halaman' : 'Tutup'"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </template>
+
 </main>
 
 <script>
@@ -644,6 +738,24 @@ function ncrAdminPage() {
     detailModal: false,
     editNpwpModal: false,
     isUploading: false,
+    mergeExisting: true,
+    pollTimer: null,
+    uploadState: {
+      title: 'Mengunggah Berkas NCR...',
+      percent: 0,
+      phaseLabel: 'Upload',
+      keptPages: 0,
+      matchedEmployees: 0,
+      message: 'Menyiapkan pengunggahan berkas...'
+    },
+    resultPopup: {
+      open: false,
+      success: true,
+      title: '',
+      subtitle: '',
+      message: '',
+      stats: null
+    },
     selectedPeriod: null,
     periodPages: [],
     searchDetailQuery: '',
@@ -663,12 +775,33 @@ function ncrAdminPage() {
     tahun: <%= typeof currentYear !== 'undefined' ? currentYear : 2026 %>,
 
     selectedFilesList: [],
+    selectedRawFiles: [],
     fileError: '',
+
+    async init() {
+      try {
+        const res = await fetch('/admin/ncr-gaji/jobs/active');
+        const data = await res.json();
+        if (data?.success && data?.job) {
+          this.uploadModal = true;
+          this.isUploading = true;
+          this.applyJobSnapshot(data.job);
+          this.startPollingJob(data.job.jobId);
+        }
+      } catch {
+        // Ignore silent resume check failures
+      }
+    },
 
     openUploadModal() {
       this.uploadModal = true;
-      this.selectedFilesList = [];
-      this.fileError = '';
+      if (!this.isUploading) {
+        this.selectedFilesList = [];
+        this.selectedRawFiles = [];
+        this.fileError = '';
+        const inputEl = document.getElementById('ncr-upload-input');
+        if (inputEl) inputEl.value = '';
+      }
       this.$nextTick(() => {
         if (window.lucide) {
           lucide.createIcons();
@@ -682,10 +815,12 @@ function ncrAdminPage() {
       if (files.length > 5) {
         this.fileError = `Anda memilih ${files.length} file. Maksimal yang diizinkan adalah 5 berkas PDF sekaligus.`;
         this.selectedFilesList = [];
+        this.selectedRawFiles = [];
         event.target.value = '';
         return;
       }
 
+      this.selectedRawFiles = files;
       this.selectedFilesList = files.map(f => ({
         name: f.name,
         size: f.size
@@ -696,6 +831,175 @@ function ncrAdminPage() {
           lucide.createIcons();
         }
       });
+    },
+
+    submitNcrUpload(event) {
+      if (this.isUploading) return;
+      if (!this.selectedRawFiles || this.selectedRawFiles.length === 0) {
+        this.fileError = 'Silakan pilih minimal 1 berkas PDF Master NCR.';
+        return;
+      }
+
+      this.fileError = '';
+      this.isUploading = true;
+      this.uploadState = {
+        title: 'Mengunggah Berkas ke Server...',
+        percent: 1,
+        phaseLabel: 'Mengunggah',
+        keptPages: 0,
+        matchedEmployees: 0,
+        message: 'Mengirim berkas PDF ke server Armbian...'
+      };
+
+      const formData = new FormData();
+      formData.append('bulan', String(this.bulan));
+      formData.append('tahun', String(this.tahun));
+      formData.append('mergeExisting', this.mergeExisting ? '1' : '0');
+      for (const f of this.selectedRawFiles) {
+        formData.append('files', f);
+      }
+
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/admin/ncr-gaji/upload', true);
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && e.total > 0) {
+          const uploadPct = Math.round((e.loaded / e.total) * 100);
+          this.uploadState = {
+            title: 'Mengunggah Berkas ke Server...',
+            percent: Math.min(99, uploadPct),
+            phaseLabel: 'Upload',
+            keptPages: 0,
+            matchedEmployees: 0,
+            message: `Mengirim berkas: ${this.formatFileSize(e.loaded)} / ${this.formatFileSize(e.total)} (${uploadPct}%)`
+          };
+        }
+      };
+
+      xhr.onload = () => {
+        let data = null;
+        try {
+          data = JSON.parse(xhr.responseText || '{}');
+        } catch {}
+
+        if (xhr.status >= 200 && xhr.status < 300 && data?.success && data?.jobId) {
+          if (data.job) this.applyJobSnapshot(data.job);
+          this.startPollingJob(data.jobId);
+        } else {
+          this.isUploading = false;
+          this.uploadModal = false;
+          this.showResultPopup(false, 'Upload Gagal', 'Pengiriman berkas terhenti', data?.message || `Server menolak upload (HTTP ${xhr.status}).`, null);
+        }
+      };
+
+      xhr.onerror = () => {
+        this.isUploading = false;
+        this.uploadModal = false;
+        this.showResultPopup(false, 'Koneksi Terputus', 'Gagal menghubungi server', 'Koneksi terputus saat mengunggah berkas PDF. Silakan periksa jaringan Anda dan coba lagi.', null);
+      };
+
+      xhr.send(formData);
+    },
+
+    applyJobSnapshot(job) {
+      const p = job.progress || {};
+      const stageLabels = {
+        preparing: 'Persiapan',
+        scanning: 'Pindai Halaman',
+        copying: 'Salin Halaman',
+        saving: 'Simpan PDF & DB',
+        syncing: 'Sinkron NPWP',
+        completed: 'Selesai'
+      };
+      this.uploadState = {
+        title: job.status === 'queued' ? 'Menunggu Antrean Proses...' : 'Memproses NCR Secara Bertahap...',
+        percent: p.percent || 0,
+        phaseLabel: job.status === 'queued' ? 'Antrean' : (stageLabels[p.stage] || 'Proses'),
+        keptPages: p.keptPages || 0,
+        matchedEmployees: p.matchedEmployees || 0,
+        message: p.message || 'Memproses berkas NCR...'
+      };
+    },
+
+    startPollingJob(jobId) {
+      if (this.pollTimer) clearInterval(this.pollTimer);
+      const pollOnce = async () => {
+        try {
+          const res = await fetch('/admin/ncr-gaji/jobs/' + encodeURIComponent(jobId));
+          const data = await res.json();
+          if (!data?.success || !data?.job) {
+            clearInterval(this.pollTimer);
+            this.pollTimer = null;
+            this.isUploading = false;
+            this.uploadModal = false;
+            this.showResultPopup(false, 'Status Proses Tidak Ditemukan', 'Proses latar belakang berakhir', data?.message || 'Status proses tidak ditemukan.', null);
+            return;
+          }
+
+          const job = data.job;
+          this.applyJobSnapshot(job);
+
+          if (job.status === 'completed') {
+            clearInterval(this.pollTimer);
+            this.pollTimer = null;
+            this.isUploading = false;
+            this.uploadModal = false;
+            const r = job.result || {};
+            const monthNames = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+            const periodLabel = `${monthNames[job.bulan] || job.bulan} ${job.tahun}`;
+            this.showResultPopup(
+              true,
+              'Pemrosesan NCR Selesai',
+              `Periode ${periodLabel}`,
+              `Berhasil memproses ${job.totalFiles} berkas PDF Master NCR secara bertahap. Halaman kecamatan telah disimpan dan siap diunduh pegawai/sekolah.`,
+              r
+            );
+          } else if (job.status === 'failed') {
+            clearInterval(this.pollTimer);
+            this.pollTimer = null;
+            this.isUploading = false;
+            this.uploadModal = false;
+            this.showResultPopup(
+              false,
+              'Pemrosesan NCR Gagal',
+              'Terjadi kendala saat memindai PDF',
+              job.error || 'Gagal memproses berkas PDF master NCR Gaji.',
+              null
+            );
+          }
+        } catch {
+          // Transient network hiccup: keep polling on next tick
+        }
+      };
+
+      pollOnce();
+      this.pollTimer = setInterval(pollOnce, 1500);
+    },
+
+    showResultPopup(success, title, subtitle, message, stats) {
+      this.resultPopup = {
+        open: true,
+        success,
+        title,
+        subtitle,
+        message,
+        stats
+      };
+      this.$nextTick(() => {
+        if (window.lucide) {
+          lucide.createIcons();
+        }
+      });
+    },
+
+    closeResultPopup() {
+      const wasSuccess = this.resultPopup.success;
+      this.resultPopup.open = false;
+      if (wasSuccess) {
+        window.location.reload();
+      }
     },
 
     formatFileSize(bytes) {

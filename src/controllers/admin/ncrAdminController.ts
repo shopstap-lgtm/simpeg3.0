@@ -2,8 +2,9 @@ import { Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import prisma from '../../lib/prisma';
-import { getKecamatanName, getTenantUploadsDir } from '../../lib/tenantContext';
+import { getCurrentTenantSlug, getKecamatanName, getTenantUploadsDir } from '../../lib/tenantContext';
 import { ncrPdfService } from '../../services/ncrPdfService';
+import { ncrJobManager } from '../../services/ncrJobManager';
 
 const MONTH_NAMES = [
   '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -92,24 +93,30 @@ export const ncrAdminController = {
       uploadedFiles.push(req.file);
     }
 
-    const { bulan, tahun } = req.body;
+    const { bulan, tahun, mergeExisting } = req.body;
+    const wantsJson =
+      req.xhr ||
+      String(req.headers['x-requested-with'] || '').toLowerCase() === 'xmlhttprequest' ||
+      String(req.headers.accept || '').includes('application/json');
+
+    const cleanupUploaded = () => {
+      for (const f of uploadedFiles) {
+        try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch (e) {}
+      }
+    };
 
     if (uploadedFiles.length === 0) {
-      (req as any).session.toast = {
-        type: 'error',
-        message: 'Silakan pilih setidaknya 1 berkas PDF Master NCR Gaji yang akan diunggah (maksimal 5 berkas).'
-      };
+      const msg = 'Silakan pilih setidaknya 1 berkas PDF Master NCR Gaji yang akan diunggah (maksimal 5 berkas).';
+      if (wantsJson) return res.status(400).json({ success: false, message: msg });
+      (req as any).session.toast = { type: 'error', message: msg };
       return res.redirect('/admin/ncr-gaji');
     }
 
     if (uploadedFiles.length > 5) {
-      for (const f of uploadedFiles) {
-        try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch (e) {}
-      }
-      (req as any).session.toast = {
-        type: 'error',
-        message: 'Maksimal 5 berkas PDF yang dapat diunggah sekaligus.'
-      };
+      cleanupUploaded();
+      const msg = 'Maksimal 5 berkas PDF yang dapat diunggah sekaligus.';
+      if (wantsJson) return res.status(400).json({ success: false, message: msg });
+      (req as any).session.toast = { type: 'error', message: msg };
       return res.redirect('/admin/ncr-gaji');
     }
 
@@ -117,68 +124,70 @@ export const ncrAdminController = {
     const tahunNum = parseInt(tahun, 10);
 
     if (!bulanNum || bulanNum < 1 || bulanNum > 12 || !tahunNum || tahunNum < 2000) {
-      // Clean up uploaded files
-      for (const f of uploadedFiles) {
-        try { if (fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch (e) {}
-      }
-      (req as any).session.toast = {
-        type: 'error',
-        message: 'Bulan atau tahun periode NCR tidak valid.'
-      };
+      cleanupUploaded();
+      const msg = 'Bulan atau tahun periode NCR tidak valid.';
+      if (wantsJson) return res.status(400).json({ success: false, message: msg });
+      (req as any).session.toast = { type: 'error', message: msg };
       return res.redirect('/admin/ncr-gaji');
     }
 
     try {
       const adminName = (req as any).session?.user?.namaLengkap || 'Admin Korwil';
+      const tenantSlug = getCurrentTenantSlug(req);
+      const shouldMerge = mergeExisting === '1' || mergeExisting === 'true' || mergeExisting === true || mergeExisting === 'on';
 
       const filePayload = uploadedFiles.map(f => ({
         filePath: f.path,
         fileName: f.originalname
       }));
 
-      const result = await ncrPdfService.processMasterNcrPdf({
+      const job = ncrJobManager.enqueueJob({
+        tenantSlug,
         files: filePayload,
         bulan: bulanNum,
         tahun: tahunNum,
-        uploadedBy: adminName
+        uploadedBy: adminName,
+        mergeExisting: shouldMerge
       });
 
-      // Safely delete raw uploaded master files since filtered version is saved
-      for (const f of uploadedFiles) {
-        try {
-          if (fs.existsSync(f.path)) {
-            fs.unlinkSync(f.path);
-          }
-        } catch (err) {
-          console.warn('[ncrAdminController] Could not remove temp uploaded file:', err);
-        }
+      if (wantsJson) {
+        return res.status(202).json({
+          success: true,
+          jobId: job.jobId,
+          job
+        });
       }
 
       const namaBulan = MONTH_NAMES[bulanNum] || `Bulan ${bulanNum}`;
       (req as any).session.toast = {
         type: 'success',
-        message: `Berhasil memproses NCR Gaji ${namaBulan} ${tahunNum}! Menyimpan ${result.totalFilteredPages} halaman sekolah ${getKecamatanName()} dari total ${result.totalOriginalPages} halaman (${result.discardedPagesCount} halaman kecamatan lain dibuang). Terindeks ${result.totalEmployeesMatched} pegawai dari ${uploadedFiles.length} berkas PDF.`
+        message: `Berkas NCR Gaji ${namaBulan} ${tahunNum} sedang diproses di latar belakang (ID: ${job.jobId}). Muat ulang beberapa saat lagi untuk melihat hasilnya.`
       };
-
-      res.redirect('/admin/ncr-gaji');
+      return res.redirect('/admin/ncr-gaji');
     } catch (error: any) {
-      console.error('[ncrAdminController.uploadMaster] Error processing PDF:', error);
-
-      // Clean up uploaded files
-      for (const f of uploadedFiles) {
-        try {
-          if (fs.existsSync(f.path)) {
-            fs.unlinkSync(f.path);
-          }
-        } catch (e) { /* ignore */ }
-      }
-
-      (req as any).session.toast = {
-        type: 'error',
-        message: error.message || 'Gagal memproses berkas PDF master NCR Gaji.'
-      };
-      res.redirect('/admin/ncr-gaji');
+      console.error('[ncrAdminController.uploadMaster] Error enqueueing PDF job:', error);
+      cleanupUploaded();
+      const msg = error.message || 'Gagal memulai pemrosesan berkas PDF master NCR Gaji.';
+      if (wantsJson) return res.status(500).json({ success: false, message: msg });
+      (req as any).session.toast = { type: 'error', message: msg };
+      return res.redirect('/admin/ncr-gaji');
     }
+  },
+
+  activeJob: async (req: Request, res: Response) => {
+    const tenantSlug = getCurrentTenantSlug(req);
+    const job = ncrJobManager.getActiveJobForTenant(tenantSlug);
+    return res.json({ success: true, job: job || null });
+  },
+
+  jobStatus: async (req: Request, res: Response) => {
+    const tenantSlug = getCurrentTenantSlug(req);
+    const { jobId } = req.params;
+    const job = ncrJobManager.getJob(jobId, tenantSlug);
+    if (!job) {
+      return res.status(404).json({ success: false, message: 'Status proses NCR tidak ditemukan atau sudah kedaluwarsa.' });
+    }
+    return res.json({ success: true, job });
   },
 
   detail: async (req: Request, res: Response) => {
