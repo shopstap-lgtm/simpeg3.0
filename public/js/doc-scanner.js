@@ -30,56 +30,69 @@
       ctx.drawImage(img, 0, 0, w, h);
       var data = ctx.getImageData(0, 0, w, h).data;
 
-      function lumAt(x, y) {
+      function rgbAt(x, y) {
         var idx = (y * w + x) * 4;
-        return 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+        return [data[idx], data[idx + 1], data[idx + 2]];
+      }
+      function lumFromRgb(rgb) {
+        return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
       }
 
-      // Sample center 40% (assumed paper) and outer 5% border (assumed desk/bg)
-      var centerSum = 0, centerCnt = 0;
-      var cx0 = Math.floor(w * 0.3), cx1 = Math.floor(w * 0.7);
-      var cy0 = Math.floor(h * 0.3), cy1 = Math.floor(h * 0.7);
-      for (var y = cy0; y < cy1; y++) {
-        for (var x = cx0; x < cx1; x++) {
-          centerSum += lumAt(x, y);
-          centerCnt++;
+      // Sample center 30% (assumed paper)
+      var pR = 0, pG = 0, pB = 0, pCnt = 0;
+      for (var y = Math.floor(h * 0.35); y < Math.floor(h * 0.65); y++) {
+        for (var x = Math.floor(w * 0.35); x < Math.floor(w * 0.65); x++) {
+          var prgb = rgbAt(x, y);
+          pR += prgb[0]; pG += prgb[1]; pB += prgb[2]; pCnt++;
         }
       }
-      var paperLum = centerSum / Math.max(1, centerCnt);
+      pR /= Math.max(1, pCnt); pG /= Math.max(1, pCnt); pB /= Math.max(1, pCnt);
+      var paperLum = lumFromRgb([pR, pG, pB]);
 
-      var borderSum = 0, borderCnt = 0;
+      // Sample outer 3px border (assumed background)
+      var bR = 0, bG = 0, bB = 0, bCnt = 0;
       for (var bx = 0; bx < w; bx++) {
-        borderSum += lumAt(bx, 1) + lumAt(bx, h - 2);
-        borderCnt += 2;
+        var t1 = rgbAt(bx, 1), t2 = rgbAt(bx, h - 2);
+        bR += t1[0] + t2[0]; bG += t1[1] + t2[1]; bB += t1[2] + t2[2]; bCnt += 2;
       }
       for (var by = 0; by < h; by++) {
-        borderSum += lumAt(1, by) + lumAt(w - 2, by);
-        borderCnt += 2;
+        var l1 = rgbAt(1, by), l2 = rgbAt(w - 2, by);
+        bR += l1[0] + l2[0]; bG += l1[1] + l2[1]; bB += l1[2] + l2[2]; bCnt += 2;
       }
-      var borderLum = borderSum / Math.max(1, borderCnt);
+      bR /= Math.max(1, bCnt); bG /= Math.max(1, bCnt); bB /= Math.max(1, bCnt);
+      var borderLum = lumFromRgb([bR, bG, bB]);
 
-      // Only auto-crop if center paper is noticeably brighter than outer background
-      if (paperLum - borderLum < 18) {
+      var bgToPaperDist = Math.abs(pR - bR) + Math.abs(pG - bG) + Math.abs(pB - bB);
+      var lumDiff = paperLum - borderLum;
+
+      // Skip only if border and center are virtually identical (paper already fills whole frame)
+      if (bgToPaperDist < 24 && lumDiff < 12) {
         return { top: 0, right: 0, bottom: 0, left: 0 };
       }
 
-      var threshold = borderLum + (paperLum - borderLum) * 0.45;
-      var maxPct = 35;
-
-      function rowIsPaper(y) {
-        var bright = 0;
-        for (var x = Math.floor(w * 0.15); x < Math.floor(w * 0.85); x++) {
-          if (lumAt(x, y) >= threshold) bright++;
-        }
-        return bright / (w * 0.7) >= 0.45;
+      function isPaperPixel(x, y) {
+        var rgb = rgbAt(x, y);
+        var distBg = Math.abs(rgb[0] - bR) + Math.abs(rgb[1] - bG) + Math.abs(rgb[2] - bB);
+        var distPaper = Math.abs(rgb[0] - pR) + Math.abs(rgb[1] - pG) + Math.abs(rgb[2] - pB);
+        var lum = lumFromRgb(rgb);
+        if (lumDiff >= 12 && lum >= borderLum + lumDiff * 0.4) return true;
+        return distPaper < distBg * 0.9;
       }
 
-      function colIsPaper(x) {
-        var bright = 0;
-        for (var y = Math.floor(h * 0.15); y < Math.floor(h * 0.85); y++) {
-          if (lumAt(x, y) >= threshold) bright++;
+      var maxPct = 35;
+      function rowIsPaper(y) {
+        var hit = 0;
+        for (var x = Math.floor(w * 0.12); x < Math.floor(w * 0.88); x++) {
+          if (isPaperPixel(x, y)) hit++;
         }
-        return bright / (h * 0.7) >= 0.45;
+        return hit / (w * 0.76) >= 0.42;
+      }
+      function colIsPaper(x) {
+        var hit = 0;
+        for (var y = Math.floor(h * 0.12); y < Math.floor(h * 0.88); y++) {
+          if (isPaperPixel(x, y)) hit++;
+        }
+        return hit / (h * 0.76) >= 0.42;
       }
 
       var topPx = 0;
@@ -91,7 +104,8 @@
       var rightPx = 0;
       while (rightPx < Math.floor(w * 0.35) && !colIsPaper(w - 1 - rightPx)) rightPx++;
 
-      var clamp = function (v) { return Math.max(0, Math.min(maxPct, Math.round(v))); };
+      // Keep 1% safety margin so edge text is never clipped
+      var clamp = function (v) { return Math.max(0, Math.min(maxPct, Math.round(v) - 1)); };
       return {
         top: clamp((topPx / h) * 100),
         bottom: clamp((bottomPx / h) * 100),
@@ -230,7 +244,8 @@
 
     // Build modal DOM
     var overlay = document.createElement('div');
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.75);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:12px;';
+    overlay.id = 'simpeg-doc-scanner-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.75);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:12px;';
 
     overlay.innerHTML =
       '<div style="background:#fff;border-radius:20px;max-width:680px;width:100%;max-height:94vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.35);font-family:inherit;">' +
