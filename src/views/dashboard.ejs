@@ -135,138 +135,80 @@
       </form>
     </div>
 
-    <!-- 4 Headline Stats Cards (Mobile stacked, Desktop 4-cols) -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-8 relative" style="position: relative; z-index: 10;">
-      
-      <!-- Stat 1: Total Pegawai -->
-      <div class="custom-card p-5 sm:p-6 flex flex-col justify-between relative overflow-hidden group">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Total Pegawai</span>
-          <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <i data-lucide="users" class="w-5 h-5"></i>
-          </div>
-        </div>
-        <div class="mt-4">
-          <div class="flex items-baseline gap-2">
-            <span class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight"><%= stats.totalPegawai %></span>
-            <span class="text-xs font-medium text-slate-500">Orang</span>
-          </div>
-          <p class="text-xs text-slate-400 mt-1">Terdaftar aktif di sistem</p>
-        </div>
-        <div class="absolute bottom-0 left-0 right-0 h-1 bg-indigo-500"></div>
+    <% const _NAMA_BULAN_DASH = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']; %>
+    <% const _periodeDashLabel = (_NAMA_BULAN_DASH[Number(cms.selectedMonth)] || ('Bulan ' + cms.selectedMonth)) + ' ' + cms.selectedYear; %>
+
+    <!-- Active Period Highlight Bar + 4 Headline Stats in 1 Single Row -->
+    <div class="mb-5 space-y-2.5 relative" style="position: relative; z-index: 10;">
+      <div class="flex items-center justify-between gap-2">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-extrabold shadow-2xs">
+          📅 Periode <%= _periodeDashLabel %>
+        </span>
+        <span class="text-[11px] text-slate-400 font-medium hidden sm:inline">Ringkasan presensi & kepegawaian</span>
       </div>
 
-      <!-- Stat 2: Persentase Kehadiran -->
-      <div class="custom-card p-5 sm:p-6 flex flex-col justify-between relative overflow-hidden group">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Rata-rata Presensi</span>
-          <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <i data-lucide="percent" class="w-5 h-5"></i>
-          </div>
+      <div class="grid grid-cols-4 gap-1.5 sm:gap-3">
+        <!-- Stat 1: Total Pegawai -->
+        <div class="custom-card p-2.5 sm:p-4 bg-white border-b-2 border-b-indigo-500 text-center sm:text-left">
+          <p class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400 truncate">Pegawai</p>
+          <p class="text-lg sm:text-2xl font-black text-slate-900 mt-0.5 leading-tight"><%= stats.totalPegawai %></p>
+          <p class="text-[10px] text-slate-400 hidden sm:block mt-0.5">Terdaftar aktif</p>
         </div>
-        <div class="mt-4">
-          <div class="flex items-baseline gap-2">
-            <span class="text-3xl sm:text-4xl font-extrabold text-emerald-600 tracking-tight"><%= stats.persenKehadiran %>%</span>
-            <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Tinggi</span>
-          </div>
-          <% const _NAMA_BULAN_DASH = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']; %>
-          <div class="mt-2">
-            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-600 text-white text-xs font-extrabold shadow-2xs">
-              📅 Periode <%= _NAMA_BULAN_DASH[Number(cms.selectedMonth)] || ('Bulan ' + cms.selectedMonth) %> <%= cms.selectedYear %>
-            </span>
-          </div>
-        </div>
-        <div class="absolute bottom-0 left-0 right-0 h-1 bg-emerald-500"></div>
-      </div>
 
-      <!-- Stat 3: Hadir Hari Ini -->
-      <div class="custom-card p-5 sm:p-6 flex flex-col justify-between relative overflow-hidden group">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Hadir Hari Ini (H)</span>
-          <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <i data-lucide="user-check" class="w-5 h-5"></i>
-          </div>
+        <!-- Stat 2: Persentase Kehadiran -->
+        <div class="custom-card p-2.5 sm:p-4 bg-white border-b-2 border-b-emerald-500 text-center sm:text-left">
+          <p class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400 truncate">Presensi</p>
+          <p class="text-lg sm:text-2xl font-black text-emerald-600 mt-0.5 leading-tight"><%= stats.persenKehadiran %>%</p>
+          <p class="text-[10px] text-emerald-600 font-semibold hidden sm:block mt-0.5">Rata-rata hadir</p>
         </div>
-        <div class="mt-4">
-          <div class="flex items-baseline gap-2">
-            <span class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight"><%= stats.hadirHariIni %></span>
-            <span class="text-xs font-medium text-slate-500">/ <%= stats.totalPegawai %> Pegawai</span>
-          </div>
-          <p class="text-xs text-emerald-600 font-medium mt-1">Presensi tepat waktu</p>
-        </div>
-        <div class="absolute bottom-0 left-0 right-0 h-1 bg-emerald-500"></div>
-      </div>
 
-      <!-- Stat 4: Dinas Luar (Sesuai & Kuning) -->
-      <div class="custom-card p-5 sm:p-6 flex flex-col justify-between relative overflow-hidden group">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Dinas Luar (DL)</span>
-          <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-110 transition-transform">
-            <i data-lucide="briefcase" class="w-5 h-5"></i>
-          </div>
+        <!-- Stat 3: Hadir Hari Ini -->
+        <div class="custom-card p-2.5 sm:p-4 bg-white border-b-2 border-b-teal-500 text-center sm:text-left">
+          <p class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400 truncate">Hadir (H)</p>
+          <p class="text-lg sm:text-2xl font-black text-slate-900 mt-0.5 leading-tight"><%= stats.hadirHariIni %></p>
+          <p class="text-[10px] text-slate-400 hidden sm:block mt-0.5">Dari <%= stats.totalPegawai %> pegawai</p>
         </div>
-        <div class="mt-4">
-          <div class="flex items-baseline gap-2">
-            <span class="text-3xl sm:text-4xl font-extrabold text-blue-600 tracking-tight"><%= stats.dlHariIni + stats.dlKuningHariIni %></span>
-            <span class="text-xs font-medium text-slate-500">Pegawai</span>
-          </div>
-          <p class="text-xs text-slate-400 mt-1">DL Sesuai: <%= stats.dlHariIni %>, DL Kuning: <%= stats.dlKuningHariIni %></p>
-        </div>
-        <div class="absolute bottom-0 left-0 right-0 h-1 bg-blue-500"></div>
-      </div>
 
+        <!-- Stat 4: Dinas Luar (DL) -->
+        <div class="custom-card p-2.5 sm:p-4 bg-white border-b-2 border-b-blue-500 text-center sm:text-left">
+          <p class="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-slate-400 truncate">Dinas Luar</p>
+          <p class="text-lg sm:text-2xl font-black text-blue-600 mt-0.5 leading-tight"><%= stats.dlHariIni + stats.dlKuningHariIni %></p>
+          <p class="text-[10px] text-slate-400 hidden sm:block mt-0.5">DL: <%= stats.dlHariIni %> · Kuning: <%= stats.dlKuningHariIni %></p>
+        </div>
+      </div>
     </div>
 
     <!-- Status Breakdown Section & Quick Actions -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
       
-      <!-- Breakdown Status Kepegawaian (2 cols on large screen) -->
-      <div class="lg:col-span-2 custom-card p-5 sm:p-6">
-        <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+      <!-- Breakdown Status Kepegawaian (Unified, no duplicate grid) -->
+      <div class="lg:col-span-2 custom-card p-4 sm:p-5">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
           <div>
-            <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Distribusi Status Kepegawaian</h2>
-            <p class="text-xs text-slate-500">Komposisi aparatur dan staf di lingkungan Korwil <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Kecamatan' %></p>
+            <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Status Kepegawaian</h2>
+            <p class="text-[11px] text-slate-500">Korwil <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Kecamatan' %></p>
           </div>
-          <span class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700">4 Kategori</span>
+          <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700">Total: <%= stats.totalPegawai %></span>
         </div>
 
-        <div class="mt-6 space-y-5">
+        <div class="mt-4 space-y-3.5">
           <% stats.statusBreakdown.forEach(function(item) { %>
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between text-xs sm:text-sm">
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-xs">
                 <span class="font-semibold text-slate-700 flex items-center gap-2">
                   <span class="w-2.5 h-2.5 rounded-full <%= item.bgClass %>"></span>
                   <%= item.label %>
                 </span>
-                <div class="flex items-center gap-2">
-                  <span class="font-extrabold text-slate-900"><%= item.count %> Pegawai</span>
-                  <span class="text-xs text-slate-400">(<%= item.persen %>%)</span>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-extrabold text-slate-900"><%= item.count %></span>
+                  <span class="text-[11px] text-slate-400">(<%= item.persen %>%)</span>
                 </div>
               </div>
-              <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                 <div class="h-full rounded-full <%= item.bgClass %> transition-all duration-500" style="width: <%= item.persen %>%"></div>
               </div>
             </div>
           <% }); %>
-        </div>
-
-        <div class="mt-8 pt-4 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
-            <p class="text-[11px] text-slate-500 font-medium">PNS</p>
-            <p class="text-base font-extrabold text-blue-600 mt-0.5"><%= stats.statusBreakdown[0].count %></p>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
-            <p class="text-[11px] text-slate-500 font-medium">PPPK</p>
-            <p class="text-base font-extrabold text-emerald-600 mt-0.5"><%= stats.statusBreakdown[1].count %></p>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
-            <p class="text-[11px] text-slate-500 font-medium">PPPK PW</p>
-            <p class="text-base font-extrabold text-amber-600 mt-0.5"><%= stats.statusBreakdown[2].count %></p>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
-            <p class="text-[11px] text-slate-500 font-medium">Outsourcing</p>
-            <p class="text-base font-extrabold text-purple-600 mt-0.5"><%= stats.statusBreakdown[3].count %></p>
-          </div>
         </div>
       </div>
 
