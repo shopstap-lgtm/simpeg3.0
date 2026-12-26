@@ -803,7 +803,7 @@
             </label>
             <div class="flex items-stretch gap-2.5">
               <!-- Upload File 70% -->
-              <div class="w-[70%] border border-slate-200 hover:border-indigo-400 rounded-2xl p-3 bg-slate-50/80 hover:bg-white transition-all cursor-pointer relative flex items-center gap-3 shadow-2xs group">
+              <div style="width: 70%;" class="w-[70%] border border-slate-200 hover:border-indigo-400 rounded-2xl p-3 bg-slate-50/80 hover:bg-white transition-all cursor-pointer relative flex items-center gap-3 shadow-2xs group">
                 <input type="file"
                        x-ref="inputFileHarian"
                        name="fileHarian" 
@@ -838,6 +838,7 @@
 
               <!-- Ambil Foto Kamera 30% -->
               <button type="button"
+                      style="width: 30%;"
                       @click="
                         if (typeof window.openDocScanner !== 'function') { alert('Scanner belum siap.'); return; }
                         window.openDocScanner({
@@ -865,7 +866,7 @@
             </label>
             <div class="flex items-stretch gap-2.5">
               <!-- Upload File 70% -->
-              <div class="w-[70%] border border-slate-200 hover:border-indigo-400 rounded-2xl p-3 bg-slate-50/80 hover:bg-white transition-all cursor-pointer relative flex items-center gap-3 shadow-2xs group">
+              <div style="width: 70%;" class="w-[70%] border border-slate-200 hover:border-indigo-400 rounded-2xl p-3 bg-slate-50/80 hover:bg-white transition-all cursor-pointer relative flex items-center gap-3 shadow-2xs group">
                 <input type="file"
                        x-ref="inputFileBulanan"
                        name="fileBulanan" 
@@ -900,6 +901,7 @@
 
               <!-- Ambil Foto Kamera 30% -->
               <button type="button"
+                      style="width: 30%;"
                       @click="
                         if (typeof window.openDocScanner !== 'function') { alert('Scanner belum siap.'); return; }
                         window.openDocScanner({
