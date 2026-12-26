@@ -23,6 +23,9 @@
   "author": "Korwil Cibitung",
   "license": "ISC",
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
     "@prisma/client": "^5.22.0",
     "@supabase/supabase-js": "^2.112.4",
     "alpinejs": "^3.16.3",

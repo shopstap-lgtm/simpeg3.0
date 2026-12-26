@@ -1,0 +1,38 @@
+{
+  "packageId": "id.bekasikab.simpeg.twa",
+  "host": "a.korwilcibitung.cloud",
+  "name": "SIMPEG Korwil 2.0",
+  "launcherName": "SIMPEG",
+  "display": "standalone",
+  "themeColor": "#4F46E5",
+  "themeColorDark": "#3730A3",
+  "navigationColor": "#FFFFFF",
+  "navigationColorDark": "#0F172A",
+  "navigationDividerColor": "#E2E8F0",
+  "navigationDividerColorDark": "#1E293B",
+  "backgroundColor": "#F8FAFC",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://a.korwilcibitung.cloud/img/logo-emblem.png",
+  "maskableIconUrl": "https://a.korwilcibitung.cloud/img/logo-emblem.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "simpeg"
+  },
+  "appVersionName": "2.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://a.korwilcibitung.cloud/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "minSdkVersion": 21,
+  "orientation": "portrait"
+}

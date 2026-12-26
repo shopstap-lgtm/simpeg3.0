@@ -8,6 +8,10 @@
   <!-- Meta SEO & Icons -->
   <meta name="description" content="Sistem Informasi Manajemen Presensi & Kinerja Pegawai Korwil Bidang Pendidikan Kecamatan <%= typeof kecamatanNama !== 'undefined' ? kecamatanNama : 'Kab. Bekasi' %>">
   <meta name="theme-color" content="#4f46e5">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" href="/img/logo-emblem.png?v=4">
   <link rel="shortcut icon" href="/favicon.ico?v=4">
   <link rel="apple-touch-icon" href="/img/logo-emblem.png?v=4">
@@ -56,5 +60,6 @@
   <script defer src="/js/lucide.min.js"></script>
   <script defer src="/js/alpine.min.js"></script>
   <script defer src="/js/app.js?v=20261203_perf"></script>
+  <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){});});}</script>
 </head>
 <body class="flex flex-col font-sans text-slate-800 bg-slate-50 antialiased <%= (typeof page !== 'undefined' && page && page.startsWith('admin') && page !== 'admin-login') ? 'h-screen max-h-screen overflow-hidden' : 'min-h-screen' %>">

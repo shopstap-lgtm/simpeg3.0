@@ -140,6 +140,58 @@ export function resolveTenantFromHeaders(
   return null;
 }
 
+export const STANDARD_TENANT_SUBDIRS = [
+  'klarifikasi-absen',
+  'sikawan',
+  'smartsheet',
+  'ncr',
+  'cuti',
+  'surat',
+  'live-chat',
+  'temp',
+] as const;
+
+/**
+ * Ensures the standard per-kecamatan storage folder hierarchy exists
+ * under storage/tenants/<slug>/uploads/.
+ */
+export function ensureTenantStandardFolders(req?: Request): string {
+  const rootDir = getTenantUploadsDir(undefined, req);
+  for (const sub of STANDARD_TENANT_SUBDIRS) {
+    const subPath = path.join(rootDir, sub);
+    if (!fs.existsSync(subPath)) {
+      fs.mkdirSync(subPath, { recursive: true });
+    }
+  }
+  return rootDir;
+}
+
+/**
+ * Resolves a user-supplied relative path safely inside the active kecamatan's
+ * uploads root, preventing path traversal outside the tenant sandbox.
+ */
+export function resolveSafeTenantPath(
+  relativePath: string | undefined | null,
+  req?: Request
+): { rootDir: string; absPath: string; relPath: string } | null {
+  const rootDir = path.resolve(getTenantUploadsDir(undefined, req));
+  const cleaned = (relativePath || '')
+    .replace(/\\/g, '/')
+    .replace(/^\/+|\/+$/g, '');
+
+  if (!cleaned) {
+    return { rootDir, absPath: rootDir, relPath: '' };
+  }
+
+  const absPath = path.resolve(rootDir, cleaned);
+  if (absPath !== rootDir && !absPath.startsWith(rootDir + path.sep)) {
+    return null;
+  }
+
+  const relPath = path.relative(rootDir, absPath).replace(/\\/g, '/');
+  return { rootDir, absPath, relPath };
+}
+
 export function resolveTenantFromRequest(req: Request): KecamatanInfo | null {
   const host = (req.headers['x-forwarded-host'] as string) || req.headers.host;
   return resolveTenantFromHeaders(host, req.headers.cookie);

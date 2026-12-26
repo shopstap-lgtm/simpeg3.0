@@ -66,12 +66,26 @@ export async function uploadToStorage(
 ): Promise<{ url: string; path: string } | null> {
   const client = getSupabaseClient();
   if (!client) {
-    // Mode VPS / Self-Hosted: Simpan berkas fisik langsung ke disk lokal di public/uploads
+    // Mode VPS / Self-Hosted: Simpan berkas fisik langsung ke disk lokal per kecamatan & kategori
     try {
       const pathModule = await import('path');
       const fsModule = await import('fs');
       const { getTenantUploadsDir } = await import('./tenantContext');
-      const uploadsDir = getTenantUploadsDir();
+
+      const bucketLower = (bucket || '').toLowerCase();
+      let subDir = '';
+      if (bucketLower === 'klarifikasi' || bucketLower === 'klarifikasi-absen') {
+        subDir = 'klarifikasi-absen';
+      } else if (bucketLower === 'ekinerja' || bucketLower === 'sikawan') {
+        subDir = 'sikawan';
+      } else if (bucketLower === 'smartsheet') {
+        const cleanFolder = (folder || '').replace(/[^a-zA-Z0-9_-]/g, '');
+        subDir = cleanFolder ? pathModule.join('smartsheet', cleanFolder) : 'smartsheet';
+      } else if (['ncr', 'cuti', 'surat', 'live-chat', 'temp'].includes(bucketLower)) {
+        subDir = bucketLower;
+      }
+
+      const uploadsDir = getTenantUploadsDir(subDir || undefined);
 
       // Simpan langsung dengan format nama resmi tanpa prefix timestamp
       let finalFilename = filename;
@@ -87,9 +101,12 @@ export async function uploadToStorage(
 
       fsModule.writeFileSync(fullPath, fileBuffer);
 
-      const publicUrl = `/uploads/${finalFilename}`;
+      const relUrlPath = subDir
+        ? `${subDir.replace(/\\/g, '/')}/${finalFilename}`
+        : finalFilename;
+      const publicUrl = `/uploads/${relUrlPath}`;
       console.log(`[Storage VPS] Berkas fisik berhasil disimpan ke disk: ${publicUrl}`);
-      return { url: publicUrl, path: finalFilename };
+      return { url: publicUrl, path: relUrlPath };
     } catch (fsErr) {
       console.error('[Storage VPS] Gagal menyimpan berkas ke disk lokal:', fsErr);
       return null;

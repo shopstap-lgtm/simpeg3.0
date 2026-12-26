@@ -1,0 +1,15 @@
+{
+  "appId": "id.bekasikab.simpeg.app",
+  "appName": "SIMPEG Korwil 2.0",
+  "webDir": "capacitor-www",
+  "server": {
+    "url": "https://a.korwilcibitung.cloud",
+    "cleartext": true,
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

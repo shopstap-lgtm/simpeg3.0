@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SIMPEG Korwil 2.0</string>
+    <string name="title_activity_main">SIMPEG Korwil 2.0</string>
+    <string name="package_name">id.bekasikab.simpeg.app</string>
+    <string name="custom_url_scheme">id.bekasikab.simpeg.app</string>
+</resources>

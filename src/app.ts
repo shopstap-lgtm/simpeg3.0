@@ -15,6 +15,7 @@ import {
   TENANT_COOKIE_NAME,
   getTenantUploadsDir,
   isCentralHost,
+  resolveSafeTenantPath,
   resolveTenantFromRequest,
   runWithTenant,
   setRequestTenant,
@@ -105,6 +106,32 @@ export function createApp(): Express {
   app.set('views', viewsPath);
   app.set('view engine', 'ejs');
 
+  // 5a. Android TWA Digital Asset Links (Before Tenant Isolation Middleware)
+  app.get('/.well-known/assetlinks.json', (_req: Request, res: Response) => {
+    const packageName = process.env.ANDROID_PACKAGE_NAME || 'id.bekasikab.simpeg.twa';
+    const rawFingerprints = process.env.ANDROID_SHA256_FINGERPRINT || '';
+    const sha256Fingerprints = rawFingerprints
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+
+    res.setHeader('Content-Type', 'application/json');
+    if (sha256Fingerprints.length === 0) {
+      return res.json([]);
+    }
+
+    return res.json([
+      {
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: {
+          namespace: 'android_app',
+          package_name: packageName,
+          sha256_cert_fingerprints: sha256Fingerprints,
+        },
+      },
+    ]);
+  });
+
   // 5b. Multi-Kecamatan Portal, Switcher & Pusat Routes (Before Tenant Isolation Middleware)
   app.get('/pilih-kecamatan', (req: Request, res: Response) => {
     const nextPath = typeof req.query.next === 'string' && req.query.next.startsWith('/') ? req.query.next : '/';
@@ -177,13 +204,36 @@ export function createApp(): Express {
     return res.status(404).send('Dokumen NCR tidak ditemukan.');
   });
 
-  app.get('/uploads/:filename', (req: Request, res: Response) => {
-    const filename = path.basename(req.params.filename);
-    const filePath = path.join(getTenantUploadsDir(), filename);
-    if (fs.existsSync(filePath)) {
-      res.setHeader('Content-Type', filename.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
-      res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
-      return res.sendFile(filePath);
+  app.get('/uploads/*', (req: Request, res: Response) => {
+    const rawRel = decodeURIComponent((req.params as any)[0] || '');
+    const resolved = resolveSafeTenantPath(rawRel, req);
+    if (!resolved || !resolved.relPath) {
+      return res.status(404).send('Dokumen tidak ditemukan.');
+    }
+
+    if (fs.existsSync(resolved.absPath) && fs.statSync(resolved.absPath).isFile()) {
+      const ext = path.extname(resolved.absPath).toLowerCase();
+      const mimeMap: Record<string, string> = {
+        '.pdf': 'application/pdf',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp',
+        '.gif': 'image/gif',
+        '.svg': 'image/svg+xml',
+        '.mp4': 'video/mp4',
+        '.webm': 'video/webm',
+        '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        '.xls': 'application/vnd.ms-excel',
+        '.csv': 'text/csv',
+        '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        '.doc': 'application/msword',
+        '.txt': 'text/plain; charset=utf-8',
+        '.zip': 'application/zip',
+      };
+      res.setHeader('Content-Type', mimeMap[ext] || 'application/octet-stream');
+      res.setHeader('Content-Disposition', `inline; filename="${path.basename(resolved.absPath)}"`);
+      return res.sendFile(resolved.absPath);
     }
     return res.status(404).send('Dokumen tidak ditemukan.');
   });
