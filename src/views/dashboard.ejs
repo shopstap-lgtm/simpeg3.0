@@ -169,7 +169,12 @@
             <span class="text-3xl sm:text-4xl font-extrabold text-emerald-600 tracking-tight"><%= stats.persenKehadiran %>%</span>
             <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Tinggi</span>
           </div>
-          <p class="text-xs text-slate-400 mt-1">Bulan <%= cms.selectedMonth %> Tahun <%= cms.selectedYear %></p>
+          <% const _NAMA_BULAN_DASH = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']; %>
+          <div class="mt-2">
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-600 text-white text-xs font-extrabold shadow-2xs">
+              📅 Periode <%= _NAMA_BULAN_DASH[Number(cms.selectedMonth)] || ('Bulan ' + cms.selectedMonth) %> <%= cms.selectedYear %>
+            </span>
+          </div>
         </div>
         <div class="absolute bottom-0 left-0 right-0 h-1 bg-emerald-500"></div>
       </div>

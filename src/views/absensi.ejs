@@ -452,13 +452,18 @@
       }">
 
           <!-- Page Header & Title -->
+          <% const _NAMA_BULAN_ABS = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']; %>
+          <% const _namaBulanAbs = _NAMA_BULAN_ABS[Number(bulan)] || resolvedNamaBulan || ('Bulan ' + bulan); %>
+          <% const _namaBulanDefaultAbs = _NAMA_BULAN_ABS[Number(activeDefaultMonth)] || ('Bulan ' + activeDefaultMonth); %>
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center flex-wrap gap-2">
                 <span
                   class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold uppercase tracking-wider border border-indigo-100">Presensi
                   Harian</span>
-                <span class="text-xs text-slate-400">Periode Bulan <%= bulan %> / <%= tahun %></span>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-600 text-white text-xs font-extrabold tracking-wide shadow-xs">
+                  <span>📅 Periode <%= _namaBulanAbs %> <%= tahun %></span>
+                </span>
               </div>
               <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Rekap Absensi Pegawai</h1>
               <p class="text-xs sm:text-sm text-slate-500">
@@ -472,13 +477,13 @@
                           Kuning</span> untuk mengajukan klarifikasi.
                     <% } else { %>
                       <span class="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Kebijakan Dibuka:</span>
-                      Klarifikasi Bulan <%= resolvedNamaBulan %> <%= tahun %> dibuka untuk tanggal dan status yang diizinkan Admin.
+                      Klarifikasi <b class="text-emerald-800"><%= _namaBulanAbs %> <%= tahun %></b> dibuka untuk tanggal dan status yang diizinkan Admin.
                     <% } %>
                   <% } else { %>
                     <span
                       class="text-amber-800 font-bold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">Mode
                       Arsip:</span> Periode ini hanya untuk dilihat. Pengajuan klarifikasi dibuka pada periode aktif
-                    (Bulan <%= activeDefaultMonth %> Tahun <%= activeDefaultYear %>) atau bulan yang kebijakannya sedang dibuka.
+                    (<b class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200"><%= _namaBulanDefaultAbs %> <%= activeDefaultYear %></b>) atau bulan yang kebijakannya sedang dibuka.
                   <% } %>
               </p>
             </div>
@@ -515,9 +520,7 @@
               <div>
                 <span class="font-bold block">Periode Klarifikasi Terkunci:</span>
                 <p class="text-amber-800 mt-0.5">
-                  Anda sedang melihat data presensi bulan <b>
-                    <%= bulan %> / <%= tahun %>
-                  </b>. Klarifikasi presensi publik hanya dapat diajukan pada periode default yang aktif (Bulan <%= activeDefaultMonth %> Tahun <%= activeDefaultYear %>) atau bulan yang kebijakannya sedang dibuka oleh Admin.
+                  Anda sedang melihat data presensi <b class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-950"><%= _namaBulanAbs %> <%= tahun %></b>. Klarifikasi presensi publik hanya dapat diajukan pada periode default yang aktif (<b class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900"><%= _namaBulanDefaultAbs %> <%= activeDefaultYear %></b>) atau bulan yang kebijakannya sedang dibuka oleh Admin.
                 </p>
               </div>
             </div>

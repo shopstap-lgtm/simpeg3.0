@@ -41,17 +41,22 @@
         }
       }">
 
+<% const _NAMA_BULAN = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']; %>
+<% const _namaBulanAktif = _NAMA_BULAN[Number(bulan)] || ('Bulan ' + bulan); %>
+<% const _namaBulanDefault = _NAMA_BULAN[Number(activeDefaultMonth)] || ('Bulan ' + activeDefaultMonth); %>
   <!-- Header Section -->
   <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
     <div>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center flex-wrap gap-2">
         <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-xs font-bold uppercase tracking-wider border border-emerald-100">Kinerja ASN</span>
-        <span class="text-xs text-slate-400">Periode Bulan <%= bulan %> / <%= tahun %></span>
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-indigo-600 text-white text-xs font-extrabold tracking-wide shadow-xs">
+          <span>📅 Periode <%= _namaBulanAktif %> <%= tahun %></span>
+        </span>
       </div>
       <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Laporan E-Kinerja Pegawai</h1>
       <% if (!isDefaultPeriod) { %>
         <p class="text-xs sm:text-sm text-slate-500 mt-1">
-          <span class="text-amber-800 font-bold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">Mode Arsip:</span> Periode ini hanya untuk dilihat. Pengunggahan aktif untuk periode Bulan <%= activeDefaultMonth %> Tahun <%= activeDefaultYear %>.
+          <span class="text-amber-800 font-bold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">Mode Arsip:</span> Periode ini hanya untuk dilihat. Pengunggahan aktif untuk periode <b class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200"><%= _namaBulanDefault %> <%= activeDefaultYear %></b>.
         </p>
       <% } %>
     </div>
@@ -82,7 +87,7 @@
       <div>
         <span class="font-bold block">Periode Pengunggahan Terkunci:</span>
         <p class="text-amber-800 mt-0.5">
-          Anda sedang melihat data arsip bulan <b><%= bulan %> / <%= tahun %></b>. Pengunggahan berkas laporan E-Kinerja oleh publik hanya dibuka untuk bulan default yang aktif saat ini, yaitu <b>Bulan <%= activeDefaultMonth %> Tahun <%= activeDefaultYear %></b>.
+          Anda sedang melihat data arsip <b class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-950"><%= _namaBulanAktif %> <%= tahun %></b>. Pengunggahan berkas laporan E-Kinerja oleh publik hanya dibuka untuk periode aktif saat ini, yaitu <b class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900"><%= _namaBulanDefault %> <%= activeDefaultYear %></b>.
         </p>
       </div>
     </div>
@@ -390,7 +395,7 @@
             <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-semibold border border-indigo-100"><%= uObj ? uObj.namaUnit : selectedUnit %></span>
           <% } %>
           <% if (!isDefaultPeriod) { %>
-            <span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-semibold border border-amber-100">Bulan <%= bulan %>/<%= tahun %></span>
+            <span class="px-2.5 py-0.5 rounded-md bg-indigo-600 text-white font-bold shadow-2xs"><%= _namaBulanAktif %> <%= tahun %></span>
           <% } %>
           <% if (search) { %>
             <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold border border-slate-200">"<%= search %>"</span>
@@ -770,7 +775,7 @@
             </div>
             <div>
               <p class="text-xs font-bold text-slate-900" x-text="selectedEmpName"></p>
-              <p class="text-[11px] text-indigo-600 font-medium">Periode: Bulan <%= bulan %> Tahun <%= tahun %></p>
+              <p class="text-xs font-extrabold text-indigo-700 bg-indigo-100 inline-block px-2 py-0.5 rounded-md mt-0.5">Periode: <%= _namaBulanAktif %> <%= tahun %></p>
             </div>
           </div>
 
