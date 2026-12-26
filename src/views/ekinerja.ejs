@@ -797,11 +797,46 @@
           </div>
 
           <!-- 1. Laporan Harian PDF -->
-          <div>
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-              <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">
-                1. File Laporan Harian (PDF) *
-              </label>
+          <div class="space-y-1.5">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">
+              1. File Laporan Harian (PDF) *
+            </label>
+            <div class="flex items-stretch gap-2.5">
+              <!-- Upload File 70% -->
+              <div class="w-[70%] border border-slate-200 hover:border-indigo-400 rounded-2xl p-3 bg-slate-50/80 hover:bg-white transition-all cursor-pointer relative flex items-center gap-3 shadow-2xs group">
+                <input type="file"
+                       x-ref="inputFileHarian"
+                       name="fileHarian" 
+                       accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.ppt,.pptx" 
+                       required
+                       @change="
+                         const f = $event.target.files[0];
+                         const allowedExt = /\.(pdf|jpe?g|png|docx?|xlsx?|pptx?)$/i;
+                         if (f && !allowedExt.test(f.name)) {
+                           alert('Format File Laporan Harian harus berupa PDF, JPG/PNG, atau dokumen Office!');
+                           $event.target.value = '';
+                           fileHarianName = '';
+                           return;
+                         }
+                         if (f && f.size > 1024 * 1024) {
+                           alert('Ukuran File Laporan Harian melebihi batas maksimal 1MB!');
+                           $event.target.value = '';
+                           fileHarianName = '';
+                           return;
+                         }
+                         fileHarianName = f ? f.name : '';
+                       "
+                       class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                  <i data-lucide="file-up" class="w-4 h-4"></i>
+                </div>
+                <div class="min-w-0 text-left">
+                  <p class="text-xs font-bold text-slate-800 truncate" x-text="fileHarianName ? fileHarianName : 'Pilih Berkas PDF'"></p>
+                  <p class="text-[10.5px] text-slate-400 truncate">Maks. 1 MB (.pdf)</p>
+                </div>
+              </div>
+
+              <!-- Ambil Foto Kamera 30% -->
               <button type="button"
                       @click="
                         if (typeof window.openDocScanner !== 'function') { alert('Scanner belum siap.'); return; }
@@ -816,49 +851,54 @@
                           }
                         });
                       "
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold cursor-pointer transition">
-                <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
-                <span>Scan Kamera → PDF</span>
+                      class="w-[30%] rounded-2xl border border-emerald-200 bg-emerald-50/90 hover:bg-emerald-600 hover:border-emerald-600 text-emerald-700 hover:text-white p-2.5 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all shadow-2xs group">
+                <i data-lucide="camera" class="w-5 h-5 shrink-0"></i>
+                <span class="text-[11px] font-bold leading-tight text-center">Foto Kamera</span>
               </button>
-            </div>
-            <div class="border-2 border-dashed border-slate-200 hover:border-emerald-500 rounded-2xl p-3.5 text-center cursor-pointer transition-colors bg-slate-50 relative">
-              <input type="file"
-                     x-ref="inputFileHarian"
-                     name="fileHarian" 
-                     accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.ppt,.pptx" 
-                     required
-                     @change="
-                       const f = $event.target.files[0];
-                       const allowedExt = /\.(pdf|jpe?g|png|docx?|xlsx?|pptx?)$/i;
-                       if (f && !allowedExt.test(f.name)) {
-                         alert('Format File Laporan Harian harus berupa PDF, JPG/PNG, atau dokumen Office!');
-                         $event.target.value = '';
-                         fileHarianName = '';
-                         return;
-                       }
-                       if (f && f.size > 1024 * 1024) {
-                         alert('Ukuran File Laporan Harian melebihi batas maksimal 1MB!');
-                         $event.target.value = '';
-                         fileHarianName = '';
-                         return;
-                       }
-                       fileHarianName = f ? f.name : '';
-                     "
-                     class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
-              <div class="flex items-center justify-center gap-2">
-                <i data-lucide="file-check" class="w-5 h-5 text-emerald-500"></i>
-                <span class="text-xs font-semibold text-slate-700 truncate max-w-xs" x-text="fileHarianName ? fileHarianName : 'Pilih File PDF Laporan Harian (Maks 1MB)'"></span>
-              </div>
-              <p class="text-[10px] text-slate-400 mt-0.5">Maksimal ukuran: 1MB (.pdf)</p>
             </div>
           </div>
 
           <!-- 2. Laporan Bulanan PDF -->
-          <div>
-            <div class="flex items-center justify-between gap-2 mb-1.5">
-              <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">
-                2. File Laporan Bulanan (PDF) *
-              </label>
+          <div class="space-y-1.5">
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">
+              2. File Laporan Bulanan (PDF) *
+            </label>
+            <div class="flex items-stretch gap-2.5">
+              <!-- Upload File 70% -->
+              <div class="w-[70%] border border-slate-200 hover:border-indigo-400 rounded-2xl p-3 bg-slate-50/80 hover:bg-white transition-all cursor-pointer relative flex items-center gap-3 shadow-2xs group">
+                <input type="file"
+                       x-ref="inputFileBulanan"
+                       name="fileBulanan" 
+                       accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.ppt,.pptx" 
+                       required
+                       @change="
+                         const f = $event.target.files[0];
+                         const allowedExt = /\.(pdf|jpe?g|png|docx?|xlsx?|pptx?)$/i;
+                         if (f && !allowedExt.test(f.name)) {
+                           alert('Format File Laporan Bulanan harus berupa PDF, JPG/PNG, atau dokumen Office!');
+                           $event.target.value = '';
+                           fileBulananName = '';
+                           return;
+                         }
+                         if (f && f.size > 1024 * 1024) {
+                           alert('Ukuran File Laporan Bulanan melebihi batas maksimal 1MB!');
+                           $event.target.value = '';
+                           fileBulananName = '';
+                           return;
+                         }
+                         fileBulananName = f ? f.name : '';
+                       "
+                       class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                  <i data-lucide="file-up" class="w-4 h-4"></i>
+                </div>
+                <div class="min-w-0 text-left">
+                  <p class="text-xs font-bold text-slate-800 truncate" x-text="fileBulananName ? fileBulananName : 'Pilih Berkas PDF'"></p>
+                  <p class="text-[10.5px] text-slate-400 truncate">Maks. 1 MB (.pdf)</p>
+                </div>
+              </div>
+
+              <!-- Ambil Foto Kamera 30% -->
               <button type="button"
                       @click="
                         if (typeof window.openDocScanner !== 'function') { alert('Scanner belum siap.'); return; }
@@ -873,40 +913,10 @@
                           }
                         });
                       "
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold cursor-pointer transition">
-                <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
-                <span>Scan Kamera → PDF</span>
+                      class="w-[30%] rounded-2xl border border-emerald-200 bg-emerald-50/90 hover:bg-emerald-600 hover:border-emerald-600 text-emerald-700 hover:text-white p-2.5 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all shadow-2xs group">
+                <i data-lucide="camera" class="w-5 h-5 shrink-0"></i>
+                <span class="text-[11px] font-bold leading-tight text-center">Foto Kamera</span>
               </button>
-            </div>
-            <div class="border-2 border-dashed border-slate-200 hover:border-emerald-500 rounded-2xl p-3.5 text-center cursor-pointer transition-colors bg-slate-50 relative">
-              <input type="file"
-                     x-ref="inputFileBulanan"
-                     name="fileBulanan" 
-                     accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.ppt,.pptx" 
-                     required
-                     @change="
-                       const f = $event.target.files[0];
-                       const allowedExt = /\.(pdf|jpe?g|png|docx?|xlsx?|pptx?)$/i;
-                       if (f && !allowedExt.test(f.name)) {
-                         alert('Format File Laporan Bulanan harus berupa PDF, JPG/PNG, atau dokumen Office!');
-                         $event.target.value = '';
-                         fileBulananName = '';
-                         return;
-                       }
-                       if (f && f.size > 1024 * 1024) {
-                         alert('Ukuran File Laporan Bulanan melebihi batas maksimal 1MB!');
-                         $event.target.value = '';
-                         fileBulananName = '';
-                         return;
-                       }
-                       fileBulananName = f ? f.name : '';
-                     "
-                     class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
-              <div class="flex items-center justify-center gap-2">
-                <i data-lucide="file-check" class="w-5 h-5 text-emerald-500"></i>
-                <span class="text-xs font-semibold text-slate-700 truncate max-w-xs" x-text="fileBulananName ? fileBulananName : 'Pilih File PDF Laporan Bulanan (Maks 1MB)'"></span>
-              </div>
-              <p class="text-[10px] text-slate-400 mt-0.5">Maksimal ukuran: 1MB (.pdf)</p>
             </div>
           </div>
 

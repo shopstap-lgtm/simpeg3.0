@@ -19,6 +19,90 @@
     });
   }
 
+  function autoDetectPaperCrop(img) {
+    try {
+      var w = 180;
+      var h = Math.max(40, Math.round((img.naturalHeight / img.naturalWidth) * w));
+      var c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      var ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      var data = ctx.getImageData(0, 0, w, h).data;
+
+      function lumAt(x, y) {
+        var idx = (y * w + x) * 4;
+        return 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+      }
+
+      // Sample center 40% (assumed paper) and outer 5% border (assumed desk/bg)
+      var centerSum = 0, centerCnt = 0;
+      var cx0 = Math.floor(w * 0.3), cx1 = Math.floor(w * 0.7);
+      var cy0 = Math.floor(h * 0.3), cy1 = Math.floor(h * 0.7);
+      for (var y = cy0; y < cy1; y++) {
+        for (var x = cx0; x < cx1; x++) {
+          centerSum += lumAt(x, y);
+          centerCnt++;
+        }
+      }
+      var paperLum = centerSum / Math.max(1, centerCnt);
+
+      var borderSum = 0, borderCnt = 0;
+      for (var bx = 0; bx < w; bx++) {
+        borderSum += lumAt(bx, 1) + lumAt(bx, h - 2);
+        borderCnt += 2;
+      }
+      for (var by = 0; by < h; by++) {
+        borderSum += lumAt(1, by) + lumAt(w - 2, by);
+        borderCnt += 2;
+      }
+      var borderLum = borderSum / Math.max(1, borderCnt);
+
+      // Only auto-crop if center paper is noticeably brighter than outer background
+      if (paperLum - borderLum < 18) {
+        return { top: 0, right: 0, bottom: 0, left: 0 };
+      }
+
+      var threshold = borderLum + (paperLum - borderLum) * 0.45;
+      var maxPct = 35;
+
+      function rowIsPaper(y) {
+        var bright = 0;
+        for (var x = Math.floor(w * 0.15); x < Math.floor(w * 0.85); x++) {
+          if (lumAt(x, y) >= threshold) bright++;
+        }
+        return bright / (w * 0.7) >= 0.45;
+      }
+
+      function colIsPaper(x) {
+        var bright = 0;
+        for (var y = Math.floor(h * 0.15); y < Math.floor(h * 0.85); y++) {
+          if (lumAt(x, y) >= threshold) bright++;
+        }
+        return bright / (h * 0.7) >= 0.45;
+      }
+
+      var topPx = 0;
+      while (topPx < Math.floor(h * 0.35) && !rowIsPaper(topPx)) topPx++;
+      var bottomPx = 0;
+      while (bottomPx < Math.floor(h * 0.35) && !rowIsPaper(h - 1 - bottomPx)) bottomPx++;
+      var leftPx = 0;
+      while (leftPx < Math.floor(w * 0.35) && !colIsPaper(leftPx)) leftPx++;
+      var rightPx = 0;
+      while (rightPx < Math.floor(w * 0.35) && !colIsPaper(w - 1 - rightPx)) rightPx++;
+
+      var clamp = function (v) { return Math.max(0, Math.min(maxPct, Math.round(v))); };
+      return {
+        top: clamp((topPx / h) * 100),
+        bottom: clamp((bottomPx / h) * 100),
+        left: clamp((leftPx / w) * 100),
+        right: clamp((rightPx / w) * 100)
+      };
+    } catch (e) {
+      return { top: 0, right: 0, bottom: 0, left: 0 };
+    }
+  }
+
   function applyFilterToImageData(imgData, filterMode) {
     if (filterMode === 'original') return imgData;
     var d = imgData.data;
@@ -181,7 +265,8 @@
         '<div data-sc="controls" style="display:none;padding:12px 16px;border-top:1px solid #e2e8f0;background:#fff;space-y:10px;">' +
           '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;">' +
             '<button type="button" data-sc="rotate" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-size:11px;font-weight:700;cursor:pointer;">↻ Putar 90°</button>' +
-            '<button type="button" data-sc="toggleCrop" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-size:11px;font-weight:700;cursor:pointer;">✂️ Crop Pinggir</button>' +
+            '<button type="button" data-sc="autoCrop" style="padding:6px 10px;border-radius:8px;border:1px solid #a7f3d0;background:#ecfdf5;color:#047857;font-size:11px;font-weight:700;cursor:pointer;">✨ Auto-Crop</button>' +
+            '<button type="button" data-sc="toggleCrop" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-size:11px;font-weight:700;cursor:pointer;">✂️ Atur Crop</button>' +
             '<button type="button" data-sc="filter-original" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:11px;font-weight:700;cursor:pointer;">Asli</button>' +
             '<button type="button" data-sc="filter-magic" style="padding:6px 10px;border-radius:8px;border:1px solid #4f46e5;background:#eef2ff;color:#4338ca;font-size:11px;font-weight:700;cursor:pointer;">✨ Magic Color</button>' +
             '<button type="button" data-sc="filter-bw" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:11px;font-weight:700;cursor:pointer;">🖨️ Hitam-Putih</button>' +
@@ -287,7 +372,7 @@
               img: img,
               rotation: 0,
               filter: 'magic',
-              crop: { top: 0, right: 0, bottom: 0, left: 0 }
+              crop: autoDetectPaperCrop(img)
             });
             activeIdx = pages.length - 1;
             refreshUI();
@@ -304,6 +389,12 @@
     q('rotate').onclick = function () {
       if (!pages[activeIdx]) return;
       pages[activeIdx].rotation = (pages[activeIdx].rotation + 90) % 360;
+      refreshUI();
+    };
+
+    q('autoCrop').onclick = function () {
+      if (!pages[activeIdx]) return;
+      pages[activeIdx].crop = autoDetectPaperCrop(pages[activeIdx].img);
       refreshUI();
     };
 
