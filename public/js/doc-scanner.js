@@ -1,6 +1,9 @@
 /**
- * SIMPEG Reusable CamScanner-style Document Scanner (Camera -> Crop/Rotate/Filter -> Compressed PDF)
- * & Live Chat Media Message Parser
+ * SIMPEG CamScanner-style Document Scanner
+ * - 4-Corner Interactive Perspective Warp (Homography)
+ * - Adaptive Local Shadow Removal (Separable Box-Blur Illumination Normalization)
+ * - Multi-page Compressed PDF Export (pdf-lib)
+ * - Live Chat Media Parser
  */
 (function () {
   'use strict';
@@ -19,7 +22,16 @@
     });
   }
 
-  function autoDetectPaperCrop(img) {
+  /**
+   * Auto-detect 4 paper corners in normalized [0..1] coordinates: [TL, TR, BR, BL]
+   */
+  function autoDetectPaperCorners(img) {
+    var fallback = [
+      { x: 0.03, y: 0.03 },
+      { x: 0.97, y: 0.03 },
+      { x: 0.97, y: 0.97 },
+      { x: 0.03, y: 0.97 }
+    ];
     try {
       var w = 180;
       var h = Math.max(40, Math.round((img.naturalHeight / img.naturalWidth) * w));
@@ -38,7 +50,6 @@
         return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
       }
 
-      // Sample center 30% (assumed paper)
       var pR = 0, pG = 0, pB = 0, pCnt = 0;
       for (var y = Math.floor(h * 0.35); y < Math.floor(h * 0.65); y++) {
         for (var x = Math.floor(w * 0.35); x < Math.floor(w * 0.65); x++) {
@@ -49,7 +60,6 @@
       pR /= Math.max(1, pCnt); pG /= Math.max(1, pCnt); pB /= Math.max(1, pCnt);
       var paperLum = lumFromRgb([pR, pG, pB]);
 
-      // Sample outer 3px border (assumed background)
       var bR = 0, bG = 0, bB = 0, bCnt = 0;
       for (var bx = 0; bx < w; bx++) {
         var t1 = rgbAt(bx, 1), t2 = rgbAt(bx, h - 2);
@@ -64,11 +74,7 @@
 
       var bgToPaperDist = Math.abs(pR - bR) + Math.abs(pG - bG) + Math.abs(pB - bB);
       var lumDiff = paperLum - borderLum;
-
-      // Skip only if border and center are virtually identical (paper already fills whole frame)
-      if (bgToPaperDist < 24 && lumDiff < 12) {
-        return { top: 0, right: 0, bottom: 0, left: 0 };
-      }
+      if (bgToPaperDist < 24 && lumDiff < 12) return fallback;
 
       function isPaperPixel(x, y) {
         var rgb = rgbAt(x, y);
@@ -79,186 +85,266 @@
         return distPaper < distBg * 0.9;
       }
 
-      var maxPct = 35;
-      function rowIsPaper(y) {
-        var hit = 0;
-        for (var x = Math.floor(w * 0.12); x < Math.floor(w * 0.88); x++) {
-          if (isPaperPixel(x, y)) hit++;
+      // Find paper boundary points and extreme corners
+      var tl = { x: w, y: h, score: Infinity };
+      var tr = { x: 0, y: h, score: -Infinity };
+      var br = { x: 0, y: 0, score: -Infinity };
+      var bl = { x: w, y: 0, score: -Infinity };
+      var found = 0;
+
+      for (var py = 2; py < h - 2; py++) {
+        for (var px = 2; px < w - 2; px++) {
+          if (!isPaperPixel(px, py)) continue;
+          found++;
+          if (px + py < tl.score) { tl = { x: px, y: py, score: px + py }; }
+          if (px - py > tr.score) { tr = { x: px, y: py, score: px - py }; }
+          if (px + py > br.score) { br = { x: px, y: py, score: px + py }; }
+          if (py - px > bl.score) { bl = { x: px, y: py, score: py - px }; }
         }
-        return hit / (w * 0.76) >= 0.42;
-      }
-      function colIsPaper(x) {
-        var hit = 0;
-        for (var y = Math.floor(h * 0.12); y < Math.floor(h * 0.88); y++) {
-          if (isPaperPixel(x, y)) hit++;
-        }
-        return hit / (h * 0.76) >= 0.42;
       }
 
-      var topPx = 0;
-      while (topPx < Math.floor(h * 0.35) && !rowIsPaper(topPx)) topPx++;
-      var bottomPx = 0;
-      while (bottomPx < Math.floor(h * 0.35) && !rowIsPaper(h - 1 - bottomPx)) bottomPx++;
-      var leftPx = 0;
-      while (leftPx < Math.floor(w * 0.35) && !colIsPaper(leftPx)) leftPx++;
-      var rightPx = 0;
-      while (rightPx < Math.floor(w * 0.35) && !colIsPaper(w - 1 - rightPx)) rightPx++;
+      if (found < (w * h) * 0.1) return fallback;
 
-      // Keep 1% safety margin so edge text is never clipped
-      var clamp = function (v) { return Math.max(0, Math.min(maxPct, Math.round(v) - 1)); };
-      return {
-        top: clamp((topPx / h) * 100),
-        bottom: clamp((bottomPx / h) * 100),
-        left: clamp((leftPx / w) * 100),
-        right: clamp((rightPx / w) * 100)
-      };
+      var clampN = function (v) { return Math.max(0.01, Math.min(0.99, v)); };
+      return [
+        { x: clampN(tl.x / w), y: clampN(tl.y / h) },
+        { x: clampN(tr.x / w), y: clampN(tr.y / h) },
+        { x: clampN(br.x / w), y: clampN(br.y / h) },
+        { x: clampN(bl.x / w), y: clampN(bl.y / h) }
+      ];
     } catch (e) {
-      return { top: 0, right: 0, bottom: 0, left: 0 };
+      return fallback;
     }
   }
 
-  function autoDetectSkewAngle(img, crop) {
-    try {
-      var w = 140;
-      var cCrop = crop || { top: 0, right: 0, bottom: 0, left: 0 };
-      var sx = (cCrop.left / 100) * img.naturalWidth;
-      var sy = (cCrop.top / 100) * img.naturalHeight;
-      var sw = Math.max(20, img.naturalWidth * (1 - (cCrop.left + cCrop.right) / 100));
-      var sh = Math.max(20, img.naturalHeight * (1 - (cCrop.top + cCrop.bottom) / 100));
-      var h = Math.max(40, Math.round((sh / sw) * w));
+  /**
+   * Solve 8x8 linear system (Gaussian elimination) for Homography matrix H
+   * mapping dst (u,v) -> src (x,y)
+   */
+  function computeHomography(dstPts, srcPts) {
+    var A = [];
+    var B = [];
+    for (var i = 0; i < 4; i++) {
+      var u = dstPts[i].x, v = dstPts[i].y;
+      var x = srcPts[i].x, y = srcPts[i].y;
+      A.push([u, v, 1, 0, 0, 0, -x * u, -x * v]);
+      B.push(x);
+      A.push([0, 0, 0, u, v, 1, -y * u, -y * v]);
+      B.push(y);
+    }
 
-      var c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      var ctx = c.getContext('2d');
-      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
-      var data = ctx.getImageData(0, 0, w, h).data;
+    var n = 8;
+    for (var col = 0; col < n; col++) {
+      var maxRow = col;
+      for (var row = col + 1; row < n; row++) {
+        if (Math.abs(A[row][col]) > Math.abs(A[maxRow][col])) maxRow = row;
+      }
+      var tmpA = A[col]; A[col] = A[maxRow]; A[maxRow] = tmpA;
+      var tmpB = B[col]; B[col] = B[maxRow]; B[maxRow] = tmpB;
 
-      // Convert to binary dark-text mask (1 for dark/edge pixel, 0 for paper)
-      var gray = new Float32Array(w * h);
+      var pivot = A[col][col] || 1e-10;
+      for (var j = col; j < n; j++) A[col][j] /= pivot;
+      B[col] /= pivot;
+
+      for (var r = 0; r < n; r++) {
+        if (r === col) continue;
+        var factor = A[r][col];
+        for (var k = col; k < n; k++) A[r][k] -= factor * A[col][k];
+        B[r] -= factor * B[col];
+      }
+    }
+    return [B[0], B[1], B[2], B[3], B[4], B[5], B[6], B[7], 1];
+  }
+
+  /**
+   * Fast O(W*H) separable box blur on a single-channel Float32Array
+   */
+  function fastBoxBlur(src, w, h, radius) {
+    var tmp = new Float32Array(w * h);
+    var dst = new Float32Array(w * h);
+    var win = radius * 2 + 1;
+
+    // Horizontal pass
+    for (var y = 0; y < h; y++) {
+      var rowOff = y * w;
       var sum = 0;
-      for (var i = 0; i < w * h; i++) {
-        var g = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
-        gray[i] = g;
-        sum += g;
+      for (var i = -radius; i <= radius; i++) {
+        var cx = Math.max(0, Math.min(w - 1, i));
+        sum += src[rowOff + cx];
       }
-      var mean = sum / (w * h);
-      var thresh = mean - 18;
-
-      var bestAngle = 0;
-      var bestScore = -1;
-      var cx = w / 2, cy = h / 2;
-
-      for (var deg = -12; deg <= 12; deg += 0.5) {
-        var rad = (deg * Math.PI) / 180;
-        var cosA = Math.cos(rad);
-        var sinA = Math.sin(rad);
-        var rowSums = new Float32Array(h);
-
-        for (var y = Math.floor(h * 0.1); y < Math.floor(h * 0.9); y += 2) {
-          for (var x = Math.floor(w * 0.1); x < Math.floor(w * 0.9); x += 2) {
-            if (gray[y * w + x] < thresh) {
-              var ry = Math.round(-(x - cx) * sinA + (y - cy) * cosA + cy);
-              if (ry >= 0 && ry < h) rowSums[ry] += 1;
-            }
-          }
-        }
-
-        // Variance of horizontal projection: maximized when text lines are horizontal
-        var score = 0;
-        for (var r = 1; r < h; r++) {
-          var diff = rowSums[r] - rowSums[r - 1];
-          score += diff * diff;
-        }
-        if (score > bestScore) {
-          bestScore = score;
-          bestAngle = deg;
-        }
+      for (var x = 0; x < w; x++) {
+        tmp[rowOff + x] = sum / win;
+        var addX = Math.min(w - 1, x + radius + 1);
+        var remX = Math.max(0, x - radius);
+        sum += src[rowOff + addX] - src[rowOff + remX];
       }
-
-      return Math.abs(bestAngle) < 0.5 ? 0 : bestAngle;
-    } catch (e) {
-      return 0;
     }
+
+    // Vertical pass
+    for (var vx = 0; vx < w; vx++) {
+      var vsum = 0;
+      for (var vi = -radius; vi <= radius; vi++) {
+        var cy = Math.max(0, Math.min(h - 1, vi));
+        vsum += tmp[cy * w + vx];
+      }
+      for (var vy = 0; vy < h; vy++) {
+        dst[vy * w + vx] = vsum / win;
+        var addY = Math.min(h - 1, vy + radius + 1);
+        var remY = Math.max(0, vy - radius);
+        vsum += tmp[addY * w + vx] - tmp[remY * w + vx];
+      }
+    }
+    return dst;
   }
 
-  function applyFilterToImageData(imgData, filterMode) {
+  /**
+   * Adaptive Local Shadow Removal + Document Enhancement
+   */
+  function applyScannerFilter(imgData, w, h, filterMode) {
     if (filterMode === 'original') return imgData;
     var d = imgData.data;
-    var len = d.length;
+    var len = w * h;
+
+    // Compute luminance channel and local illumination estimate
+    var lum = new Float32Array(len);
+    for (var i = 0; i < len; i++) {
+      var p = i * 4;
+      lum[i] = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+    }
+
+    var radius = Math.max(12, Math.round(Math.max(w, h) / 22));
+    var localBg = fastBoxBlur(lum, w, h, radius);
 
     if (filterMode === 'bw') {
-      // High-contrast B&W document mode (kertas putih bersih, teks hitam tajam)
-      for (var i = 0; i < len; i += 4) {
-        var lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-        // Contrast stretch + soft threshold
-        var val = (lum - 128) * 1.9 + 140;
-        if (val > 210) val = 255;
-        else if (val < 55) val = 0;
+      for (var j = 0; j < len; j++) {
+        var bg = Math.max(40, localBg[j]);
+        var ratio = lum[j] / bg;
+        var norm = Math.min(255, ratio * 235);
+        // Crisp adaptive threshold
+        var val = (norm - 175) * 3.2 + 175;
+        if (val > 218) val = 255;
+        else if (val < 38) val = 0;
         else val = Math.max(0, Math.min(255, val));
-        d[i] = d[i + 1] = d[i + 2] = val;
+        var idx = j * 4;
+        d[idx] = d[idx + 1] = d[idx + 2] = val;
       }
       return imgData;
     }
 
-    // 'magic' mode: brightens paper background & boosts text contrast while keeping color
-    for (var j = 0; j < len; j += 4) {
+    // 'magic' mode: Shadow removal per-pixel + vibrant ink/stamp preservation
+    for (var k = 0; k < len; k++) {
+      var bgL = Math.max(45, localBg[k]);
+      var gain = Math.min(2.4, 242 / bgL);
+      var idxM = k * 4;
       for (var c = 0; c < 3; c++) {
-        var v = d[j + c];
-        v = (v - 120) * 1.35 + 138;
-        if (v > 238) v = 255;
-        d[j + c] = Math.max(0, Math.min(255, v));
+        var v = d[idxM + c] * gain;
+        // Slight S-curve contrast for sharp text
+        v = (v - 128) * 1.18 + 132;
+        if (v > 240) v = 255;
+        d[idxM + c] = Math.max(0, Math.min(255, v));
       }
     }
     return imgData;
   }
 
+  /**
+   * Warp 4-corner quadrilateral to straightened rectangle, then rotate & filter
+   */
   function renderPageToCanvas(page, maxDim, targetCanvas) {
     var img = page.img;
-    var rot = (page.rotation || 0) % 360;
-    var swap = rot === 90 || rot === 270;
+    var sw = img.naturalWidth;
+    var sh = img.naturalHeight;
 
-    var crop = page.crop || { top: 0, right: 0, bottom: 0, left: 0 };
-    var sx = (crop.left / 100) * img.naturalWidth;
-    var sy = (crop.top / 100) * img.naturalHeight;
-    var sw = Math.max(20, img.naturalWidth * (1 - (crop.left + crop.right) / 100));
-    var sh = Math.max(20, img.naturalHeight * (1 - (crop.top + crop.bottom) / 100));
+    // Extract source canvas
+    var srcCanvas = document.createElement('canvas');
+    srcCanvas.width = sw;
+    srcCanvas.height = sh;
+    var sctx = srcCanvas.getContext('2d');
+    sctx.drawImage(img, 0, 0, sw, sh);
+    var srcData = sctx.getImageData(0, 0, sw, sh).data;
 
-    var outW = swap ? sh : sw;
-    var outH = swap ? sw : sh;
-    var scale = 1;
-    if (Math.max(outW, outH) > maxDim) {
-      scale = maxDim / Math.max(outW, outH);
+    var corners = page.corners || [
+      { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }
+    ];
+    var srcPts = corners.map(function (pt) { return { x: pt.x * sw, y: pt.y * sh }; });
+
+    var dist = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y); };
+    var topW = dist(srcPts[0], srcPts[1]);
+    var botW = dist(srcPts[3], srcPts[2]);
+    var leftH = dist(srcPts[0], srcPts[3]);
+    var rightH = dist(srcPts[1], srcPts[2]);
+
+    var rawW = Math.max(20, (topW + botW) / 2);
+    var rawH = Math.max(20, (leftH + rightH) / 2);
+    var scale = Math.max(rawW, rawH) > maxDim ? maxDim / Math.max(rawW, rawH) : 1;
+
+    var warpW = Math.max(20, Math.round(rawW * scale));
+    var warpH = Math.max(20, Math.round(rawH * scale));
+
+    var dstPts = [
+      { x: 0, y: 0 },
+      { x: warpW - 1, y: 0 },
+      { x: warpW - 1, y: warpH - 1 },
+      { x: 0, y: warpH - 1 }
+    ];
+    var H = computeHomography(dstPts, srcPts);
+
+    var warpCanvas = document.createElement('canvas');
+    warpCanvas.width = warpW;
+    warpCanvas.height = warpH;
+    var wctx = warpCanvas.getContext('2d');
+    var outImg = wctx.createImageData(warpW, warpH);
+    var od = outImg.data;
+
+    for (var y = 0; y < warpH; y++) {
+      for (var x = 0; x < warpW; x++) {
+        var denom = H[6] * x + H[7] * y + H[8];
+        var sx = (H[0] * x + H[1] * y + H[2]) / denom;
+        var sy = (H[3] * x + H[4] * y + H[5]) / denom;
+
+        var dstIdx = (y * warpW + x) * 4;
+        if (sx >= 0 && sx < sw - 1 && sy >= 0 && sy < sh - 1) {
+          var x0 = sx | 0, y0 = sy | 0;
+          var fx = sx - x0, fy = sy - y0;
+          var i00 = (y0 * sw + x0) * 4;
+          var i10 = i00 + 4;
+          var i01 = i00 + sw * 4;
+          var i11 = i01 + 4;
+          var w00 = (1 - fx) * (1 - fy);
+          var w10 = fx * (1 - fy);
+          var w01 = (1 - fx) * fy;
+          var w11 = fx * fy;
+
+          od[dstIdx] = srcData[i00] * w00 + srcData[i10] * w10 + srcData[i01] * w01 + srcData[i11] * w11;
+          od[dstIdx + 1] = srcData[i00 + 1] * w00 + srcData[i10 + 1] * w10 + srcData[i01 + 1] * w01 + srcData[i11 + 1] * w11;
+          od[dstIdx + 2] = srcData[i00 + 2] * w00 + srcData[i10 + 2] * w10 + srcData[i01 + 2] * w01 + srcData[i11 + 2] * w11;
+          od[dstIdx + 3] = 255;
+        } else {
+          od[dstIdx] = od[dstIdx + 1] = od[dstIdx + 2] = od[dstIdx + 3] = 255;
+        }
+      }
     }
 
-    var cw = Math.max(1, Math.round(outW * scale));
-    var ch = Math.max(1, Math.round(outH * scale));
+    if (page.filter && page.filter !== 'original') {
+      applyScannerFilter(outImg, warpW, warpH, page.filter);
+    }
+    wctx.putImageData(outImg, 0, 0);
+
+    // Apply 90-degree rotation if requested
+    var rot = (page.rotation || 0) % 360;
+    var swap = rot === 90 || rot === 270;
+    var cw = swap ? warpH : warpW;
+    var ch = swap ? warpW : warpH;
 
     var canvas = targetCanvas || document.createElement('canvas');
     canvas.width = cw;
     canvas.height = ch;
-
     var ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, cw, ch);
-
-    var fineAngle = page.fineAngle || 0;
-    var fineRad = (fineAngle * Math.PI) / 180;
-    var zoom = fineAngle ? (1 + Math.abs(Math.sin(fineRad)) * 0.45) : 1;
-
     ctx.save();
     ctx.translate(cw / 2, ch / 2);
-    ctx.rotate(((rot + fineAngle) * Math.PI) / 180);
-    var drawW = (swap ? ch : cw) * zoom;
-    var drawH = (swap ? cw : ch) * zoom;
-    ctx.drawImage(img, sx, sy, sw, sh, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.rotate((rot * Math.PI) / 180);
+    ctx.drawImage(warpCanvas, -warpW / 2, -warpH / 2);
     ctx.restore();
-
-    if (page.filter && page.filter !== 'original') {
-      var imgData = ctx.getImageData(0, 0, cw, ch);
-      applyFilterToImageData(imgData, page.filter);
-      ctx.putImageData(imgData, 0, 0);
-    }
 
     return canvas;
   }
@@ -266,8 +352,8 @@
   async function buildCompressedPdf(pages, maxTotalBytes) {
     var PDFLib = await loadPdfLib();
     var qualitySteps = [
-      { maxDim: 1400, qColor: 0.72, qBw: 0.62 },
-      { maxDim: 1150, qColor: 0.58, qBw: 0.50 },
+      { maxDim: 1400, qColor: 0.75, qBw: 0.65 },
+      { maxDim: 1150, qColor: 0.60, qBw: 0.50 },
       { maxDim: 950, qColor: 0.45, qBw: 0.40 }
     ];
 
@@ -286,7 +372,6 @@
         for (var b = 0; b < binStr.length; b++) bytes[b] = binStr.charCodeAt(b);
 
         var jpgImg = await pdfDoc.embedJpg(bytes);
-        // Fit to standard A4 width (595.28 pt) while keeping scanned aspect ratio
         var pageWidth = 595.28;
         var pageHeight = (canvas.height / canvas.width) * pageWidth;
         var pdfPage = pdfDoc.addPage([pageWidth, pageHeight]);
@@ -295,8 +380,7 @@
 
       var pdfBytes = await pdfDoc.save({ useObjectStreams: true });
       if (!maxTotalBytes || pdfBytes.byteLength <= maxTotalBytes || stepIdx === qualitySteps.length - 1) {
-        var fileName = 'scan_dokumen_' + Date.now() + '.pdf';
-        return new File([pdfBytes], fileName, { type: 'application/pdf' });
+        return new File([pdfBytes], 'scan_dokumen_' + Date.now() + '.pdf', { type: 'application/pdf' });
       }
     }
   }
@@ -309,19 +393,19 @@
 
     var pages = [];
     var activeIdx = 0;
-    var showCrop = false;
+    var editCornersMode = false;
+    var dragCornerIdx = -1;
 
-    // Build modal DOM
     var overlay = document.createElement('div');
     overlay.id = 'simpeg-doc-scanner-overlay';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.75);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:12px;';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.78);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:12px;';
 
     overlay.innerHTML =
       '<div style="background:#fff;border-radius:20px;max-width:680px;width:100%;max-height:94vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.35);font-family:inherit;">' +
         '<div style="padding:14px 18px;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
           '<div>' +
             '<div style="font-weight:800;font-size:15px;color:#0f172a;">' + title + '</div>' +
-            '<div style="font-size:11px;color:#64748b;">Foto dokumen → rapihkan ala scanner → PDF terkompresi</div>' +
+            '<div style="font-size:11px;color:#64748b;">Perspective Warp 4 Sudut + Shadow Removal + PDF Kompresi</div>' +
           '</div>' +
           '<button type="button" data-sc="close" style="border:0;background:#f1f5f9;color:#475569;width:32px;height:32px;border-radius:10px;font-weight:700;cursor:pointer;">✕</button>' +
         '</div>' +
@@ -343,34 +427,21 @@
             '<div style="font-size:34px;margin-bottom:8px;">📄</div>' +
             '<b>Belum ada halaman</b><br>Klik <b>Ambil Foto</b> atau <b>Pilih Galeri</b> untuk mulai memindai dokumen.' +
           '</div>' +
-          '<canvas data-sc="preview" style="display:none;max-width:100%;max-height:46vh;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.2);background:#fff;"></canvas>' +
+          '<canvas data-sc="preview" style="display:none;max-width:100%;max-height:48vh;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.2);background:#fff;touch-action:none;"></canvas>' +
         '</div>' +
 
-        '<div data-sc="controls" style="display:none;padding:12px 16px;border-top:1px solid #e2e8f0;background:#fff;space-y:10px;">' +
+        '<div data-sc="controls" style="display:none;padding:12px 16px;border-top:1px solid #e2e8f0;background:#fff;">' +
           '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;">' +
+            '<button type="button" data-sc="toggleCorners" style="padding:6px 10px;border-radius:8px;border:1px solid #4f46e5;background:#eef2ff;color:#4338ca;font-size:11px;font-weight:700;cursor:pointer;">✂️ Atur 4 Sudut</button>' +
+            '<button type="button" data-sc="autoCorners" style="padding:6px 10px;border-radius:8px;border:1px solid #a7f3d0;background:#ecfdf5;color:#047857;font-size:11px;font-weight:700;cursor:pointer;">✨ Auto-Sudut</button>' +
             '<button type="button" data-sc="rotate" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-size:11px;font-weight:700;cursor:pointer;">↻ Putar 90°</button>' +
-            '<button type="button" data-sc="autoDeskew" style="padding:6px 10px;border-radius:8px;border:1px solid #c7d2fe;background:#eef2ff;color:#4338ca;font-size:11px;font-weight:700;cursor:pointer;">📐 Auto-Luruskan</button>' +
-            '<button type="button" data-sc="autoCrop" style="padding:6px 10px;border-radius:8px;border:1px solid #a7f3d0;background:#ecfdf5;color:#047857;font-size:11px;font-weight:700;cursor:pointer;">✨ Auto-Crop</button>' +
-            '<button type="button" data-sc="toggleCrop" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-size:11px;font-weight:700;cursor:pointer;">✂️ Atur Crop</button>' +
             '<button type="button" data-sc="filter-original" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:11px;font-weight:700;cursor:pointer;">Asli</button>' +
             '<button type="button" data-sc="filter-magic" style="padding:6px 10px;border-radius:8px;border:1px solid #4f46e5;background:#eef2ff;color:#4338ca;font-size:11px;font-weight:700;cursor:pointer;">✨ Magic Color</button>' +
             '<button type="button" data-sc="filter-bw" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:11px;font-weight:700;cursor:pointer;">🖨️ Hitam-Putih</button>' +
             '<button type="button" data-sc="delPage" style="margin-left:auto;padding:6px 10px;border-radius:8px;border:1px solid #fecdd3;background:#fff1f2;color:#be123c;font-size:11px;font-weight:700;cursor:pointer;">Hapus Hal.</button>' +
           '</div>' +
-
-          '<div data-sc="cropBox" style="display:none;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px;margin-bottom:10px;">' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:11px;color:#334155;">' +
-              '<label>Potong Atas (<span data-sc="valTop">0</span>%)<input type="range" min="0" max="35" value="0" data-sc="cropTop" style="width:100%;"></label>' +
-              '<label>Potong Bawah (<span data-sc="valBottom">0</span>%)<input type="range" min="0" max="35" value="0" data-sc="cropBottom" style="width:100%;"></label>' +
-              '<label>Potong Kiri (<span data-sc="valLeft">0</span>%)<input type="range" min="0" max="35" value="0" data-sc="cropLeft" style="width:100%;"></label>' +
-              '<label>Potong Kanan (<span data-sc="valRight">0</span>%)<input type="range" min="0" max="35" value="0" data-sc="cropRight" style="width:100%;"></label>' +
-            '</div>' +
-            '<div style="margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;font-size:11px;color:#334155;">' +
-              '<label>Luruskan Miring (<span data-sc="valAngle">0</span>°)<input type="range" min="-15" max="15" step="0.5" value="0" data-sc="fineAngle" style="width:100%;"></label>' +
-            '</div>' +
-          '</div>' +
-
-          '<div data-sc="thumbs" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;"></div>' +
+          '<div data-sc="cornerHint" style="display:none;font-size:11px;color:#4338ca;background:#eef2ff;padding:6px 10px;border-radius:8px;margin-bottom:8px;font-weight:600;">Geser 4 titik sudut ke pojok kertas, lalu klik <b>✓ Terapkan Lurus</b>.</div>' +
+          '<div data-sc="thumbs" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;"></div>' +
         '</div>' +
 
         '<div style="padding:12px 16px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
@@ -388,11 +459,61 @@
     var previewCanvas = q('preview');
     var emptyEl = q('empty');
     var controlsEl = q('controls');
-    var cropBoxEl = q('cropBox');
     var thumbsEl = q('thumbs');
     var saveBtn = q('save');
     var statusEl = q('status');
     var countBadge = q('countBadge');
+
+    function drawCornerEditor(pg) {
+      var img = pg.img;
+      var maxD = 680;
+      var sc = Math.max(img.naturalWidth, img.naturalHeight) > maxD ? maxD / Math.max(img.naturalWidth, img.naturalHeight) : 1;
+      var cw = Math.round(img.naturalWidth * sc);
+      var ch = Math.round(img.naturalHeight * sc);
+      previewCanvas.width = cw;
+      previewCanvas.height = ch;
+
+      var ctx = previewCanvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, cw, ch);
+
+      // Dim outside polygon
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+      ctx.fillRect(0, 0, cw, ch);
+
+      var pts = pg.corners.map(function (c) { return { x: c.x * cw, y: c.y * ch }; });
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.lineTo(pts[2].x, pts[2].y);
+      ctx.lineTo(pts[3].x, pts[3].y);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(img, 0, 0, cw, ch);
+      ctx.restore();
+
+      // Draw polygon outline
+      ctx.strokeStyle = '#4f46e5';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[1].x, pts[1].y);
+      ctx.lineTo(pts[2].x, pts[2].y);
+      ctx.lineTo(pts[3].x, pts[3].y);
+      ctx.closePath();
+      ctx.stroke();
+
+      // Draw 4 draggable corner handles
+      pts.forEach(function (pt, idx) {
+        ctx.fillStyle = idx === dragCornerIdx ? '#10b981' : '#4f46e5';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+    }
 
     function updateFilterButtons(activeFilter) {
       ['original', 'magic', 'bw'].forEach(function (f) {
@@ -429,14 +550,22 @@
       previewCanvas.style.display = 'block';
       controlsEl.style.display = 'block';
 
-      renderPageToCanvas(pg, 750, previewCanvas);
+      if (editCornersMode) {
+        q('toggleCorners').textContent = '✓ Terapkan Lurus';
+        q('toggleCorners').style.background = '#059669';
+        q('toggleCorners').style.color = '#fff';
+        q('toggleCorners').style.borderColor = '#059669';
+        q('cornerHint').style.display = 'block';
+        drawCornerEditor(pg);
+      } else {
+        q('toggleCorners').textContent = '✂️ Atur 4 Sudut';
+        q('toggleCorners').style.background = '#eef2ff';
+        q('toggleCorners').style.color = '#4338ca';
+        q('toggleCorners').style.borderColor = '#4f46e5';
+        q('cornerHint').style.display = 'none';
+        renderPageToCanvas(pg, 700, previewCanvas);
+      }
       updateFilterButtons(pg.filter);
-
-      q('cropTop').value = pg.crop.top; q('valTop').textContent = pg.crop.top;
-      q('cropBottom').value = pg.crop.bottom; q('valBottom').textContent = pg.crop.bottom;
-      q('cropLeft').value = pg.crop.left; q('valLeft').textContent = pg.crop.left;
-      q('cropRight').value = pg.crop.right; q('valRight').textContent = pg.crop.right;
-      q('fineAngle').value = pg.fineAngle || 0; q('valAngle').textContent = pg.fineAngle || 0;
 
       thumbsEl.innerHTML = '';
       pages.forEach(function (_, idx) {
@@ -450,6 +579,58 @@
       });
     }
 
+    // Pointer/Touch handlers for 4-corner dragging
+    function getCanvasNormPos(clientX, clientY) {
+      var rect = previewCanvas.getBoundingClientRect();
+      return {
+        x: Math.max(0.01, Math.min(0.99, (clientX - rect.left) / rect.width)),
+        y: Math.max(0.01, Math.min(0.99, (clientY - rect.top) / rect.height))
+      };
+    }
+
+    function startDrag(clientX, clientY) {
+      if (!editCornersMode || !pages[activeIdx]) return;
+      var pos = getCanvasNormPos(clientX, clientY);
+      var corners = pages[activeIdx].corners;
+      var best = -1, bestD = 0.12;
+      for (var i = 0; i < 4; i++) {
+        var d = Math.hypot(corners[i].x - pos.x, corners[i].y - pos.y);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      dragCornerIdx = best;
+      if (dragCornerIdx !== -1) drawCornerEditor(pages[activeIdx]);
+    }
+
+    function moveDrag(clientX, clientY) {
+      if (!editCornersMode || dragCornerIdx === -1 || !pages[activeIdx]) return;
+      var pos = getCanvasNormPos(clientX, clientY);
+      pages[activeIdx].corners[dragCornerIdx] = pos;
+      drawCornerEditor(pages[activeIdx]);
+    }
+
+    function endDrag() {
+      if (dragCornerIdx !== -1) {
+        dragCornerIdx = -1;
+        if (editCornersMode && pages[activeIdx]) drawCornerEditor(pages[activeIdx]);
+      }
+    }
+
+    previewCanvas.addEventListener('mousedown', function (e) { startDrag(e.clientX, e.clientY); });
+    window.addEventListener('mousemove', function (e) { moveDrag(e.clientX, e.clientY); });
+    window.addEventListener('mouseup', endDrag);
+
+    previewCanvas.addEventListener('touchstart', function (e) {
+      if (!editCornersMode) return;
+      e.preventDefault();
+      if (e.touches[0]) startDrag(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+    previewCanvas.addEventListener('touchmove', function (e) {
+      if (!editCornersMode) return;
+      e.preventDefault();
+      if (e.touches[0]) moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+    previewCanvas.addEventListener('touchend', endDrag);
+
     function addFiles(fileList) {
       if (!fileList || !fileList.length) return;
       Array.from(fileList).forEach(function (file) {
@@ -458,16 +639,14 @@
         reader.onload = function (ev) {
           var img = new Image();
           img.onload = function () {
-            var detectedCrop = autoDetectPaperCrop(img);
-            var detectedAngle = autoDetectSkewAngle(img, detectedCrop);
             pages.push({
               img: img,
               rotation: 0,
-              fineAngle: detectedAngle,
               filter: 'magic',
-              crop: detectedCrop
+              corners: autoDetectPaperCorners(img)
             });
             activeIdx = pages.length - 1;
+            editCornersMode = false;
             refreshUI();
           };
           img.src = ev.target.result;
@@ -479,50 +658,31 @@
     q('camera').onchange = function (e) { addFiles(e.target.files); e.target.value = ''; };
     q('gallery').onchange = function (e) { addFiles(e.target.files); e.target.value = ''; };
 
+    q('toggleCorners').onclick = function () {
+      editCornersMode = !editCornersMode;
+      refreshUI();
+    };
+
+    q('autoCorners').onclick = function () {
+      if (!pages[activeIdx]) return;
+      pages[activeIdx].corners = autoDetectPaperCorners(pages[activeIdx].img);
+      refreshUI();
+    };
+
     q('rotate').onclick = function () {
       if (!pages[activeIdx]) return;
       pages[activeIdx].rotation = (pages[activeIdx].rotation + 90) % 360;
       refreshUI();
     };
 
-    q('autoDeskew').onclick = function () {
-      if (!pages[activeIdx]) return;
-      pages[activeIdx].fineAngle = autoDetectSkewAngle(pages[activeIdx].img, pages[activeIdx].crop);
-      refreshUI();
-    };
-
-    q('autoCrop').onclick = function () {
-      if (!pages[activeIdx]) return;
-      pages[activeIdx].crop = autoDetectPaperCrop(pages[activeIdx].img);
-      refreshUI();
-    };
-
-    q('toggleCrop').onclick = function () {
-      showCrop = !showCrop;
-      cropBoxEl.style.display = showCrop ? 'block' : 'none';
-    };
-
     ['original', 'magic', 'bw'].forEach(function (f) {
       q('filter-' + f).onclick = function () {
         if (!pages[activeIdx]) return;
         pages[activeIdx].filter = f;
+        editCornersMode = false;
         refreshUI();
       };
     });
-
-    ['Top', 'Bottom', 'Left', 'Right'].forEach(function (side) {
-      q('crop' + side).oninput = function (e) {
-        if (!pages[activeIdx]) return;
-        pages[activeIdx].crop[side.toLowerCase()] = parseInt(e.target.value, 10) || 0;
-        refreshUI();
-      };
-    });
-
-    q('fineAngle').oninput = function (e) {
-      if (!pages[activeIdx]) return;
-      pages[activeIdx].fineAngle = parseFloat(e.target.value) || 0;
-      refreshUI();
-    };
 
     q('delPage').onclick = function () {
       if (!pages.length) return;
@@ -541,11 +701,10 @@
     saveBtn.onclick = async function () {
       if (!pages.length) return;
       saveBtn.disabled = true;
-      statusEl.textContent = 'Mengompresi & membuat PDF...';
+      statusEl.textContent = 'Meluruskan & mengompresi PDF...';
       try {
         var pdfFile = await buildCompressedPdf(pages, maxTotalBytes);
-        var kb = Math.round(pdfFile.size / 1024);
-        statusEl.textContent = 'Selesai (' + kb + ' KB)';
+        statusEl.textContent = 'Selesai (' + Math.round(pdfFile.size / 1024) + ' KB)';
         close();
         onComplete(pdfFile);
       } catch (err) {
@@ -557,9 +716,6 @@
     };
   };
 
-  /**
-   * Parse [MEDIA:{...}] prefix from ChatMessage.message
-   */
   window.parseChatMedia = function (rawMessage) {
     var msg = String(rawMessage || '');
     if (msg.indexOf('[MEDIA:') === 0) {
