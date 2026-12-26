@@ -231,17 +231,45 @@
       return imgData;
     }
 
-    // 'magic' mode: Shadow removal per-pixel + vibrant ink/stamp preservation
+    // 'magic' mode: Gentle shadow removal + natural color/stamp preservation
     for (var k = 0; k < len; k++) {
-      var bgL = Math.max(45, localBg[k]);
-      var gain = Math.min(2.4, 242 / bgL);
+      var bgL = Math.max(65, localBg[k]);
+      var gain = Math.min(1.55, 228 / bgL);
       var idxM = k * 4;
       for (var c = 0; c < 3; c++) {
-        var v = d[idxM + c] * gain;
-        // Slight S-curve contrast for sharp text
-        v = (v - 128) * 1.18 + 132;
-        if (v > 240) v = 255;
+        var orig = d[idxM + c];
+        var lifted = orig * gain;
+        // Blend 60% shadow-lifted + 40% original so colors stay natural and never blow out
+        var v = lifted * 0.6 + orig * 0.4;
+        v = (v - 128) * 1.08 + 128;
         d[idxM + c] = Math.max(0, Math.min(255, v));
+      }
+    }
+    return imgData;
+  }
+
+  /**
+   * 3x3 Unsharp Mask sharpening so document text & signatures look crisp
+   */
+  function sharpenImageData(imgData, w, h, strength) {
+    if (!strength || w < 3 || h < 3) return imgData;
+    var src = new Uint8ClampedArray(imgData.data);
+    var dst = imgData.data;
+    var s = strength;
+    var center = 1 + 4 * s;
+
+    for (var y = 1; y < h - 1; y++) {
+      for (var x = 1; x < w - 1; x++) {
+        var idx = (y * w + x) * 4;
+        var up = idx - w * 4;
+        var dn = idx + w * 4;
+        var lf = idx - 4;
+        var rt = idx + 4;
+
+        for (var c = 0; c < 3; c++) {
+          var val = src[idx + c] * center - (src[up + c] + src[dn + c] + src[lf + c] + src[rt + c]) * s;
+          dst[idx + c] = val < 0 ? 0 : (val > 255 ? 255 : val);
+        }
       }
     }
     return imgData;
@@ -327,6 +355,7 @@
 
     if (page.filter && page.filter !== 'original') {
       applyScannerFilter(outImg, warpW, warpH, page.filter);
+      sharpenImageData(outImg, warpW, warpH, page.filter === 'bw' ? 0.55 : 0.45);
     }
     wctx.putImageData(outImg, 0, 0);
 
