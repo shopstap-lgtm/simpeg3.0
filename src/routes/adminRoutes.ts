@@ -21,6 +21,7 @@ import { cutiAdminController } from '../controllers/admin/cutiAdminController';
 import { letterAdminController } from '../controllers/admin/letterAdminController';
 import { liveChatController } from '../controllers/liveChatController';
 import { requireAdmin, requireSuperAdmin, requireSuperAdminOrDinas, requireNonDinas, requireMenuAccess } from '../middleware/requireAdmin';
+import { uploadQueueMiddleware } from '../middleware/uploadQueue';
 import { presenceService } from '../services/presenceService';
 import { getTenantUploadsDir, withTenantMulter } from '../lib/tenantContext';
 
@@ -208,7 +209,7 @@ router.post('/unit-kerja/:id/delete', requireMenuAccess('unit_kerja'), unitKerja
 // Manajemen Berkas Upload (Explorer Mode per Kecamatan)
 router.get('/files', requireMenuAccess('files'), fileManagerController.show);
 router.post('/files/mkdir', requireMenuAccess('files'), fileManagerController.createFolder);
-router.post('/files/upload', requireMenuAccess('files'), diskUpload.array('files', 50), fileManagerController.uploadFile);
+router.post('/files/upload', requireMenuAccess('files'), uploadQueueMiddleware, diskUpload.array('files', 50), fileManagerController.uploadFile);
 router.post('/files/rename', requireMenuAccess('files'), fileManagerController.renameFile);
 router.post('/files/delete', requireMenuAccess('files'), fileManagerController.deleteFile);
 router.post('/files/bulk-delete', requireMenuAccess('files'), fileManagerController.bulkDeleteFiles);
@@ -327,7 +328,7 @@ const adminChatMediaUpload = withTenantMulter(
 router.get('/live-chat', requireMenuAccess('live_chat'), liveChatController.showAdmin);
 router.get('/live-chat/threads/:threadId', requireMenuAccess('live_chat'), liveChatController.getAdminThreadMessages);
 router.post('/live-chat/reply', requireMenuAccess('live_chat'), liveChatController.sendAdminReply);
-router.post('/live-chat/upload', requireMenuAccess('live_chat'), adminChatMediaUpload.single('file'), liveChatController.uploadAdminMedia);
+router.post('/live-chat/upload', requireMenuAccess('live_chat'), uploadQueueMiddleware, adminChatMediaUpload.single('file'), liveChatController.uploadAdminMedia);
 router.post('/live-chat/global/:messageId/delete', requireMenuAccess('live_chat'), liveChatController.deleteGlobalMessage);
 router.post('/live-chat/cs/:messageId/delete', requireMenuAccess('live_chat'), liveChatController.deleteCsMessage);
 router.post('/live-chat/threads/:threadId/delete', requireMenuAccess('live_chat'), liveChatController.deleteCsThread);

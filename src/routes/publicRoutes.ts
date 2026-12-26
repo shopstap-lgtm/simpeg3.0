@@ -15,6 +15,7 @@ import { liveChatController } from '../controllers/liveChatController';
 import { publicLetterController } from '../controllers/publicLetterController';
 import { checkMaintenance } from '../middleware/maintenanceMiddleware';
 import { requireFeature } from '../middleware/featureMiddleware';
+import { getUploadQueueStats, uploadQueueMiddleware } from '../middleware/uploadQueue';
 import { presenceService } from '../services/presenceService';
 import { getTenantUploadsDir, withTenantMulter } from '../lib/tenantContext';
 
@@ -70,13 +71,13 @@ router.get('/absensi/reset-school', requireFeature('pub_absensi'), absensiContro
 router.get('/absensi/export/excel', requireFeature('pub_absensi'), absensiController.exportExcel);
 router.get('/absensi/export/pdf', requireFeature('pub_absensi'), absensiController.exportPdf);
 router.get('/absensi', requireFeature('pub_absensi'), checkMaintenance('absensi', 'Rekap Absensi Harian'), absensiController.show);
-router.post('/absensi/klarifikasi', requireFeature('pub_absensi'), checkMaintenance('klarifikasi', 'Pengajuan Klarifikasi Absensi'), upload.single('file'), absensiController.submitKlarifikasi);
+router.post('/absensi/klarifikasi', requireFeature('pub_absensi'), checkMaintenance('klarifikasi', 'Pengajuan Klarifikasi Absensi'), uploadQueueMiddleware, upload.single('file'), absensiController.submitKlarifikasi);
 router.post('/absensi/direct-update', requireFeature('pub_absensi'), absensiController.directUpdate);
 router.post('/absensi/bulk-date-update', requireFeature('pub_absensi'), absensiController.bulkDateUpdate);
 
 // Ekinerja
 router.get('/ekinerja', requireFeature('pub_ekinerja'), checkMaintenance('ekinerja', 'Laporan E-Kinerja Pegawai'), ekinerjaController.show);
-router.post('/ekinerja/submit', requireFeature('pub_ekinerja'), checkMaintenance('ekinerja', 'Pengunggahan Laporan E-Kinerja'), upload.fields([
+router.post('/ekinerja/submit', requireFeature('pub_ekinerja'), checkMaintenance('ekinerja', 'Pengunggahan Laporan E-Kinerja'), uploadQueueMiddleware, upload.fields([
   { name: 'fileHarian', maxCount: 1 },
   { name: 'fileBulanan', maxCount: 1 }
 ]), ekinerjaController.submitLaporan);
@@ -145,6 +146,9 @@ const chatMediaUpload = withTenantMulter(
 router.post('/api/live-chat/verify', requireFeature('pub_live_chat'), liveChatController.verifyAndLoad);
 router.post('/api/live-chat/read-cs', requireFeature('pub_live_chat'), liveChatController.markEmployeeCsRead);
 router.post('/api/live-chat/send', requireFeature('pub_live_chat'), liveChatController.sendPublicMessage);
-router.post('/api/live-chat/upload', requireFeature('pub_live_chat'), chatMediaUpload.single('file'), liveChatController.uploadPublicMedia);
+router.get('/api/queue-status', (_req, res) => {
+  res.json(getUploadQueueStats());
+});
+router.post('/api/live-chat/upload', requireFeature('pub_live_chat'), uploadQueueMiddleware, chatMediaUpload.single('file'), liveChatController.uploadPublicMedia);
 
 export default router;
