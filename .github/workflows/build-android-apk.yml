@@ -21,8 +21,10 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install Capacitor Android dependency
-        run: npm install --no-audit --no-fund --ignore-scripts @capacitor/core @capacitor/android
+      - name: Install Capacitor & sync Android assets/config
+        run: |
+          npm install --no-audit --no-fund --ignore-scripts @capacitor/core @capacitor/cli @capacitor/android
+          npx cap sync android
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
