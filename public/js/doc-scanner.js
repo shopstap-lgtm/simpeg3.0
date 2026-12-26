@@ -85,25 +85,105 @@
         return distPaper < distBg * 0.9;
       }
 
-      // Find paper boundary points and extreme corners
-      var tl = { x: w, y: h, score: Infinity };
-      var tr = { x: 0, y: h, score: -Infinity };
-      var br = { x: 0, y: 0, score: -Infinity };
-      var bl = { x: w, y: 0, score: -Infinity };
-      var found = 0;
-
-      for (var py = 2; py < h - 2; py++) {
-        for (var px = 2; px < w - 2; px++) {
-          if (!isPaperPixel(px, py)) continue;
-          found++;
-          if (px + py < tl.score) { tl = { x: px, y: py, score: px + py }; }
-          if (px - py > tr.score) { tr = { x: px, y: py, score: px - py }; }
-          if (px + py > br.score) { br = { x: px, y: py, score: px + py }; }
-          if (py - px > bl.score) { bl = { x: px, y: py, score: py - px }; }
+      // Build despeckled binary paper mask (3x3 majority filter removes desk glare/noise)
+      var rawMask = new Uint8Array(w * h);
+      for (var my = 2; my < h - 2; my++) {
+        for (var mx = 2; mx < w - 2; mx++) {
+          if (isPaperPixel(mx, my)) rawMask[my * w + mx] = 1;
         }
       }
 
-      if (found < (w * h) * 0.1) return fallback;
+      var mask = new Uint8Array(w * h);
+      var paperCount = 0;
+      for (var ky = 2; ky < h - 2; ky++) {
+        for (var kx = 2; kx < w - 2; kx++) {
+          var n =
+            rawMask[(ky - 1) * w + (kx - 1)] + rawMask[(ky - 1) * w + kx] + rawMask[(ky - 1) * w + (kx + 1)] +
+            rawMask[ky * w + (kx - 1)] + rawMask[ky * w + kx] + rawMask[ky * w + (kx + 1)] +
+            rawMask[(ky + 1) * w + (kx - 1)] + rawMask[(ky + 1) * w + kx] + rawMask[(ky + 1) * w + (kx + 1)];
+          if (n >= 5) {
+            mask[ky * w + kx] = 1;
+            paperCount++;
+          }
+        }
+      }
+
+      if (paperCount < (w * h) * 0.12) return fallback;
+
+      // Fit top, bottom, left, right edges using median/linear fit of edge points (immune to stray pixels)
+      function fitLineXtoY(pts) {
+        if (pts.length < 3) return null;
+        var sx = 0, sy = 0, sxx = 0, sxy = 0;
+        for (var i = 0; i < pts.length; i++) {
+          sx += pts[i].x; sy += pts[i].y;
+          sxx += pts[i].x * pts[i].x; sxy += pts[i].x * pts[i].y;
+        }
+        var n = pts.length;
+        var denom = n * sxx - sx * sx;
+        var m = Math.abs(denom) < 1e-6 ? 0 : (n * sxy - sx * sy) / denom;
+        var b = (sy - m * sx) / n;
+        return { m: m, b: b }; // y = m*x + b
+      }
+
+      function fitLineYtoX(pts) {
+        if (pts.length < 3) return null;
+        var sy = 0, sx = 0, syy = 0, sxy = 0;
+        for (var i = 0; i < pts.length; i++) {
+          sy += pts[i].y; sx += pts[i].x;
+          syy += pts[i].y * pts[i].y; sxy += pts[i].y * pts[i].x;
+        }
+        var n = pts.length;
+        var denom = n * syy - sy * sy;
+        var m = Math.abs(denom) < 1e-6 ? 0 : (n * sxy - sy * sx) / denom;
+        var b = (sx - m * sy) / n;
+        return { m: m, b: b }; // x = m*y + b
+      }
+
+      var topPts = [], botPts = [], leftPts = [], rightPts = [];
+      for (var sx = Math.floor(w * 0.2); sx <= Math.floor(w * 0.8); sx += Math.max(2, Math.floor(w / 24))) {
+        var ty = -1, by2 = -1;
+        for (var y1 = 2; y1 < Math.floor(h * 0.65); y1++) {
+          if (mask[y1 * w + sx] && mask[(y1 + 2) * w + sx]) { ty = y1; break; }
+        }
+        for (var y2 = h - 3; y2 > Math.floor(h * 0.35); y2--) {
+          if (mask[y2 * w + sx] && mask[(y2 - 2) * w + sx]) { by2 = y2; break; }
+        }
+        if (ty !== -1) topPts.push({ x: sx, y: ty });
+        if (by2 !== -1) botPts.push({ x: sx, y: by2 });
+      }
+
+      for (var sy = Math.floor(h * 0.2); sy <= Math.floor(h * 0.8); sy += Math.max(2, Math.floor(h / 24))) {
+        var lx = -1, rx = -1;
+        for (var x1 = 2; x1 < Math.floor(w * 0.65); x1++) {
+          if (mask[sy * w + x1] && mask[sy * w + (x1 + 2)]) { lx = x1; break; }
+        }
+        for (var x2 = w - 3; x2 > Math.floor(w * 0.35); x2--) {
+          if (mask[sy * w + x2] && mask[sy * w + (x2 - 2)]) { rx = x2; break; }
+        }
+        if (lx !== -1) leftPts.push({ x: lx, y: sy });
+        if (rx !== -1) rightPts.push({ x: rx, y: sy });
+      }
+
+      var topL = fitLineXtoY(topPts);
+      var botL = fitLineXtoY(botPts);
+      var leftL = fitLineYtoX(leftPts);
+      var rightL = fitLineYtoX(rightPts);
+      if (!topL || !botL || !leftL || !rightL) return fallback;
+
+      function intersect(hLine, vLine) {
+        // y = hLine.m * x + hLine.b  and  x = vLine.m * y + vLine.b
+        var denom = 1 - hLine.m * vLine.m;
+        if (Math.abs(denom) < 1e-4) return null;
+        var y = (hLine.m * vLine.b + hLine.b) / denom;
+        var x = vLine.m * y + vLine.b;
+        return { x: x, y: y };
+      }
+
+      var tl = intersect(topL, leftL);
+      var tr = intersect(topL, rightL);
+      var br = intersect(botL, rightL);
+      var bl = intersect(botL, leftL);
+      if (!tl || !tr || !br || !bl) return fallback;
 
       var clampN = function (v) { return Math.max(0.01, Math.min(0.99, v)); };
       return [
