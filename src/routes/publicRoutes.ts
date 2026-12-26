@@ -136,8 +136,15 @@ router.post('/api/presence/leave', (req, res) => {
 });
 
 // Live Chat Publik (Verifikasi NIP Pegawai -> CS Admin & Room Pegawai)
+const chatMediaUpload = withTenantMulter(
+  multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 15 * 1024 * 1024 },
+  })
+);
 router.post('/api/live-chat/verify', requireFeature('pub_live_chat'), liveChatController.verifyAndLoad);
 router.post('/api/live-chat/read-cs', requireFeature('pub_live_chat'), liveChatController.markEmployeeCsRead);
 router.post('/api/live-chat/send', requireFeature('pub_live_chat'), liveChatController.sendPublicMessage);
+router.post('/api/live-chat/upload', requireFeature('pub_live_chat'), chatMediaUpload.single('file'), liveChatController.uploadPublicMedia);
 
 export default router;

@@ -1,8 +1,29 @@
 import { Request, Response } from 'express';
+import path from 'path';
 import prisma from '../lib/prisma';
+import { uploadToStorage } from '../lib/supabase';
 import { getKecamatanName } from '../lib/tenantContext';
 import { invalidateAdminSidebarCache } from '../middleware/requireAdmin';
 import { emitCsMessage, emitCsMessageDeleted, emitCsThreadDeleted, emitGlobalDelete, emitGlobalMessage } from '../sockets/liveChatSocket';
+
+function detectChatMediaType(mimetype: string, filename: string): 'image' | 'video' | 'pdf' | 'file' {
+  const mime = (mimetype || '').toLowerCase();
+  const ext = path.extname(filename || '').toLowerCase();
+  if (mime.startsWith('image/') || ['.png', '.jpg', '.jpeg', '.webp', '.gif'].includes(ext)) return 'image';
+  if (mime.startsWith('video/') || ['.mp4', '.webm', '.mov'].includes(ext)) return 'video';
+  if (mime === 'application/pdf' || ext === '.pdf') return 'pdf';
+  return 'file';
+}
+
+function formatMediaPreview(mediaType: 'image' | 'video' | 'pdf' | 'file', caption: string): string {
+  const label = mediaType === 'image' ? '📷 Foto' : mediaType === 'video' ? '🎬 Video' : mediaType === 'pdf' ? '📄 PDF' : '📎 Berkas';
+  return caption ? `${label}: ${caption}`.slice(0, 160) : label;
+}
+
+function buildMediaPayload(url: string, mediaType: 'image' | 'video' | 'pdf' | 'file', originalName: string, size: number, caption: string): string {
+  const meta = JSON.stringify({ url, type: mediaType, name: originalName, size });
+  return caption ? `[MEDIA:${meta}]\n${caption}` : `[MEDIA:${meta}]`;
+}
 
 function cleanNip(raw: any): string {
   return String(raw || '').replace(/\D/g, '');
@@ -383,6 +404,167 @@ export const liveChatController = {
     } catch (error) {
       console.error('[liveChatController.deleteCsThread] Error:', error);
       return res.status(500).json({ success: false, message: 'Gagal menghapus percakapan.' });
+    }
+  },
+
+  uploadPublicMedia: async (req: Request, res: Response) => {
+    try {
+      const emp = await findVerifiedEmployee(req.body?.nip);
+      if (!emp) {
+        return res.status(401).json({ success: false, message: 'Verifikasi NIP diperlukan.' });
+      }
+      const file = req.file;
+      if (!file) {
+        return res.status(400).json({ success: false, message: 'Pilih berkas untuk dikirim.' });
+      }
+
+      const roomType = req.body?.roomType === 'GLOBAL' ? 'GLOBAL' : 'CS';
+      const caption = String(req.body?.caption || '').trim().slice(0, 500);
+      const ext = path.extname(file.originalname || '').toLowerCase();
+      const base = path.basename(file.originalname || 'file', ext).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60);
+      const safeName = `${Date.now()}_${base}${ext}`;
+
+      const uploaded = await uploadToStorage('live-chat', file.buffer, file.mimetype, '', safeName);
+      if (!uploaded) {
+        return res.status(500).json({ success: false, message: 'Gagal menyimpan berkas.' });
+      }
+
+      const mediaType = detectChatMediaType(file.mimetype, file.originalname);
+      const messageBody = buildMediaPayload(uploaded.url, mediaType, file.originalname, file.size, caption);
+      const unitNama = emp.unit?.namaUnit || '-';
+
+      if (roomType === 'GLOBAL') {
+        const msg = await prisma.chatMessage.create({
+          data: {
+            roomType: 'GLOBAL',
+            senderType: 'EMPLOYEE',
+            senderNip: emp.nip,
+            senderName: emp.nama,
+            senderUnit: unitNama,
+            message: messageBody
+          }
+        });
+        emitGlobalMessage(msg);
+        return res.json({ success: true, message: msg });
+      }
+
+      const now = new Date();
+      const previewText = formatMediaPreview(mediaType, caption);
+      const thread = await prisma.chatThread.upsert({
+        where: { employeeId: emp.id },
+        update: {
+          lastMessage: previewText,
+          lastMessageAt: now,
+          unreadAdminCount: { increment: 1 },
+          unreadEmployeeCount: 0
+        },
+        create: {
+          employeeId: emp.id,
+          lastMessage: previewText,
+          lastMessageAt: now,
+          unreadAdminCount: 1,
+          unreadEmployeeCount: 0
+        },
+        include: { employee: { include: { unit: { select: { namaUnit: true } } } } }
+      });
+
+      const msg = await prisma.chatMessage.create({
+        data: {
+          roomType: 'CS',
+          threadId: thread.id,
+          senderType: 'EMPLOYEE',
+          senderNip: emp.nip,
+          senderName: emp.nama,
+          senderUnit: unitNama,
+          message: messageBody
+        }
+      });
+
+      invalidateAdminSidebarCache();
+      emitCsMessage(emp.id, thread, msg);
+      return res.json({ success: true, thread, message: msg });
+    } catch (error) {
+      console.error('[liveChatController.uploadPublicMedia] Error:', error);
+      return res.status(500).json({ success: false, message: 'Gagal mengirim media.' });
+    }
+  },
+
+  uploadAdminMedia: async (req: Request, res: Response) => {
+    try {
+      const user = (req as any).session?.user;
+      const file = req.file;
+      if (!file) {
+        return res.status(400).json({ success: false, message: 'Pilih berkas untuk dikirim.' });
+      }
+
+      const mode = req.body?.mode === 'GLOBAL' ? 'GLOBAL' : 'CS';
+      const caption = String(req.body?.caption || '').trim().slice(0, 500);
+      const senderName = user?.namaLengkap || user?.username || 'Admin SIMPEG';
+      const ext = path.extname(file.originalname || '').toLowerCase();
+      const base = path.basename(file.originalname || 'file', ext).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60);
+      const safeName = `${Date.now()}_${base}${ext}`;
+
+      const uploaded = await uploadToStorage('live-chat', file.buffer, file.mimetype, '', safeName);
+      if (!uploaded) {
+        return res.status(500).json({ success: false, message: 'Gagal menyimpan berkas.' });
+      }
+
+      const mediaType = detectChatMediaType(file.mimetype, file.originalname);
+      const messageBody = buildMediaPayload(uploaded.url, mediaType, file.originalname, file.size, caption);
+
+      if (mode === 'GLOBAL') {
+        const msg = await prisma.chatMessage.create({
+          data: {
+            roomType: 'GLOBAL',
+            senderType: 'ADMIN',
+            senderName,
+            senderUnit: `Admin Korwil ${getKecamatanName()}`,
+            message: messageBody
+          }
+        });
+        emitGlobalMessage(msg);
+        return res.json({ success: true, message: msg });
+      }
+
+      const threadId = String(req.body?.threadId || '');
+      const thread = await prisma.chatThread.findUnique({
+        where: { id: threadId },
+        include: { employee: { include: { unit: { select: { namaUnit: true } } } } }
+      });
+      if (!thread) {
+        return res.status(404).json({ success: false, message: 'Percakapan pegawai tidak ditemukan.' });
+      }
+
+      const now = new Date();
+      const previewText = formatMediaPreview(mediaType, caption);
+      const updatedThread = await prisma.chatThread.update({
+        where: { id: thread.id },
+        data: {
+          lastMessage: previewText,
+          lastMessageAt: now,
+          unreadAdminCount: 0,
+          unreadEmployeeCount: { increment: 1 }
+        },
+        include: { employee: { include: { unit: { select: { namaUnit: true } } } } }
+      });
+
+      const msg = await prisma.chatMessage.create({
+        data: {
+          roomType: 'CS',
+          threadId: thread.id,
+          senderType: 'ADMIN',
+          senderName,
+          senderUnit: `Admin Korwil ${getKecamatanName()}`,
+          message: messageBody
+        }
+      });
+
+      invalidateAdminSidebarCache();
+      emitCsMessage(thread.employeeId, updatedThread, msg);
+      return res.json({ success: true, thread: updatedThread, message: msg });
+    } catch (error) {
+      console.error('[liveChatController.uploadAdminMedia] Error:', error);
+      return res.status(500).json({ success: false, message: 'Gagal mengirim media.' });
     }
   }
 };

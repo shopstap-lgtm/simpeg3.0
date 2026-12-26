@@ -798,11 +798,32 @@
 
           <!-- 1. Laporan Harian PDF -->
           <div>
-            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              1. File Laporan Harian (PDF) *
-            </label>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                1. File Laporan Harian (PDF) *
+              </label>
+              <button type="button"
+                      @click="
+                        if (typeof window.openDocScanner !== 'function') { alert('Scanner belum siap.'); return; }
+                        window.openDocScanner({
+                          title: 'Scan Laporan Harian ke PDF',
+                          maxSizeKb: 950,
+                          onComplete: (pdfFile) => {
+                            const dt = new DataTransfer();
+                            dt.items.add(pdfFile);
+                            $refs.inputFileHarian.files = dt.files;
+                            fileHarianName = pdfFile.name + ' (' + Math.round(pdfFile.size / 1024) + ' KB)';
+                          }
+                        });
+                      "
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold cursor-pointer transition">
+                <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
+                <span>Scan Kamera → PDF</span>
+              </button>
+            </div>
             <div class="border-2 border-dashed border-slate-200 hover:border-emerald-500 rounded-2xl p-3.5 text-center cursor-pointer transition-colors bg-slate-50 relative">
-              <input type="file" 
+              <input type="file"
+                     x-ref="inputFileHarian"
                      name="fileHarian" 
                      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.ppt,.pptx" 
                      required
@@ -834,11 +855,32 @@
 
           <!-- 2. Laporan Bulanan PDF -->
           <div>
-            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              2. File Laporan Bulanan (PDF) *
-            </label>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                2. File Laporan Bulanan (PDF) *
+              </label>
+              <button type="button"
+                      @click="
+                        if (typeof window.openDocScanner !== 'function') { alert('Scanner belum siap.'); return; }
+                        window.openDocScanner({
+                          title: 'Scan Laporan Bulanan ke PDF',
+                          maxSizeKb: 950,
+                          onComplete: (pdfFile) => {
+                            const dt = new DataTransfer();
+                            dt.items.add(pdfFile);
+                            $refs.inputFileBulanan.files = dt.files;
+                            fileBulananName = pdfFile.name + ' (' + Math.round(pdfFile.size / 1024) + ' KB)';
+                          }
+                        });
+                      "
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold cursor-pointer transition">
+                <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
+                <span>Scan Kamera → PDF</span>
+              </button>
+            </div>
             <div class="border-2 border-dashed border-slate-200 hover:border-emerald-500 rounded-2xl p-3.5 text-center cursor-pointer transition-colors bg-slate-50 relative">
-              <input type="file" 
+              <input type="file"
+                     x-ref="inputFileBulanan"
                      name="fileBulanan" 
                      accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.ppt,.pptx" 
                      required

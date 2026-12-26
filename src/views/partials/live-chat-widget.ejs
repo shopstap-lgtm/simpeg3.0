@@ -132,13 +132,35 @@
               </div>
 
               <!-- Bubble -->
-              <div class="max-w-[85%] px-3 py-1.5 rounded-2xl text-xs leading-snug shadow-2xs"
+              <div class="max-w-[85%] px-3 py-1.5 rounded-2xl text-xs leading-snug shadow-2xs space-y-1.5"
                    :class="isMyMessage(msg)
                      ? 'bg-indigo-600 text-white rounded-br-sm'
                      : (msg.senderType === 'ADMIN'
                        ? 'bg-indigo-50 text-indigo-950 border border-indigo-200 rounded-bl-sm'
                        : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm')">
-                <span class="whitespace-pre-wrap break-words" x-text="msg.message"></span>
+                <template x-if="parseMedia(msg.message).media">
+                  <div class="space-y-1">
+                    <template x-if="parseMedia(msg.message).media.type === 'image'">
+                      <a :href="parseMedia(msg.message).media.url" target="_blank" class="block">
+                        <img :src="parseMedia(msg.message).media.url" :alt="parseMedia(msg.message).media.name" class="max-h-48 rounded-xl object-cover border border-black/10">
+                      </a>
+                    </template>
+                    <template x-if="parseMedia(msg.message).media.type === 'video'">
+                      <video :src="parseMedia(msg.message).media.url" controls preload="metadata" class="max-h-48 w-full rounded-xl bg-black"></video>
+                    </template>
+                    <template x-if="parseMedia(msg.message).media.type === 'pdf' || parseMedia(msg.message).media.type === 'file'">
+                      <a :href="parseMedia(msg.message).media.url" target="_blank" download
+                         class="flex items-center gap-2 px-2.5 py-2 rounded-xl border text-[11px] font-bold"
+                         :class="isMyMessage(msg) ? 'bg-white/15 border-white/25 text-white' : 'bg-slate-50 border-slate-200 text-slate-700'">
+                        <span>📄</span>
+                        <span class="truncate max-w-[170px]" x-text="parseMedia(msg.message).media.name"></span>
+                      </a>
+                    </template>
+                  </div>
+                </template>
+                <template x-if="parseMedia(msg.message).caption">
+                  <span class="whitespace-pre-wrap break-words block" x-text="parseMedia(msg.message).caption"></span>
+                </template>
               </div>
               <span class="text-[9px] text-slate-400 mt-0.5 px-1" x-text="formatTime(msg.createdAt)"></span>
             </div>
@@ -150,7 +172,17 @@
         </div>
 
         <!-- Input Form -->
-        <form @submit.prevent="sendMessage()" class="p-2.5 bg-white border-t border-slate-200 flex items-end gap-2 shrink-0">
+        <form @submit.prevent="sendMessage()" class="p-2.5 bg-white border-t border-slate-200 flex items-end gap-1.5 shrink-0">
+          <label class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0 cursor-pointer transition" title="Lampirkan Foto, Video, atau PDF">
+            <i data-lucide="paperclip" class="w-4 h-4"></i>
+            <input type="file" accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx" class="hidden" @change="if($event.target.files[0]){ uploadMediaFile($event.target.files[0]); $event.target.value=''; }">
+          </label>
+          <button type="button"
+                  @click="openScannerForChat()"
+                  class="w-9 h-9 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0 cursor-pointer transition"
+                  title="Scan Dokumen Kamera ke PDF">
+            <i data-lucide="scan-line" class="w-4 h-4"></i>
+          </button>
           <textarea x-model="messageInput"
                     @input="emitTyping()"
                     @keydown.enter.prevent="if(!$event.shiftKey) sendMessage()"
@@ -440,6 +472,57 @@
           }
         } catch (e) {
           this.messageInput = text;
+        } finally {
+          this.isSending = false;
+        }
+      },
+
+      parseMedia(raw) {
+        return typeof window.parseChatMedia === 'function'
+          ? window.parseChatMedia(raw)
+          : { media: null, caption: raw || '' };
+      },
+
+      openScannerForChat() {
+        if (typeof window.openDocScanner !== 'function') {
+          alert('Scanner belum siap, silakan muat ulang halaman.');
+          return;
+        }
+        window.openDocScanner({
+          title: 'Scan Dokumen untuk Live Chat',
+          maxSizeKb: 2048,
+          onComplete: (pdfFile) => this.uploadMediaFile(pdfFile)
+        });
+      },
+
+      async uploadMediaFile(file) {
+        if (!file || !this.employee || this.isSending) return;
+        if (file.size > 15 * 1024 * 1024) {
+          alert('Ukuran berkas maksimal 15 MB!');
+          return;
+        }
+        this.isSending = true;
+        try {
+          const fd = new FormData();
+          fd.append('nip', this.employee.nip);
+          fd.append('roomType', this.activeTab);
+          fd.append('caption', (this.messageInput || '').trim());
+          fd.append('file', file);
+          this.messageInput = '';
+
+          const res = await fetch('/api/live-chat/upload', { method: 'POST', body: fd });
+          const data = await res.json();
+          if (data.success && data.message) {
+            const list = this.activeTab === 'CS' ? this.csMessages : this.globalMessages;
+            if (!list.some(m => m.id === data.message.id)) {
+              list.push(data.message);
+            }
+            this.$nextTick(() => this.scrollToBottom());
+          } else if (data.message) {
+            alert(data.message);
+          }
+        } catch (e) {
+          alert('Gagal mengunggah media.');
         } finally {
           this.isSending = false;
         }

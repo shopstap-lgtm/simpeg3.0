@@ -318,9 +318,16 @@ router.get('/api/online-users', (_req, res) => {
 });
 
 // 13. LIVE CHAT PEGAWAI (ADMIN)
+const adminChatMediaUpload = withTenantMulter(
+  multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 15 * 1024 * 1024 },
+  })
+);
 router.get('/live-chat', requireMenuAccess('live_chat'), liveChatController.showAdmin);
 router.get('/live-chat/threads/:threadId', requireMenuAccess('live_chat'), liveChatController.getAdminThreadMessages);
 router.post('/live-chat/reply', requireMenuAccess('live_chat'), liveChatController.sendAdminReply);
+router.post('/live-chat/upload', requireMenuAccess('live_chat'), adminChatMediaUpload.single('file'), liveChatController.uploadAdminMedia);
 router.post('/live-chat/global/:messageId/delete', requireMenuAccess('live_chat'), liveChatController.deleteGlobalMessage);
 router.post('/live-chat/cs/:messageId/delete', requireMenuAccess('live_chat'), liveChatController.deleteCsMessage);
 router.post('/live-chat/threads/:threadId/delete', requireMenuAccess('live_chat'), liveChatController.deleteCsThread);
