@@ -117,6 +117,71 @@
     }
   }
 
+  function autoDetectSkewAngle(img, crop) {
+    try {
+      var w = 140;
+      var cCrop = crop || { top: 0, right: 0, bottom: 0, left: 0 };
+      var sx = (cCrop.left / 100) * img.naturalWidth;
+      var sy = (cCrop.top / 100) * img.naturalHeight;
+      var sw = Math.max(20, img.naturalWidth * (1 - (cCrop.left + cCrop.right) / 100));
+      var sh = Math.max(20, img.naturalHeight * (1 - (cCrop.top + cCrop.bottom) / 100));
+      var h = Math.max(40, Math.round((sh / sw) * w));
+
+      var c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      var ctx = c.getContext('2d');
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+      var data = ctx.getImageData(0, 0, w, h).data;
+
+      // Convert to binary dark-text mask (1 for dark/edge pixel, 0 for paper)
+      var gray = new Float32Array(w * h);
+      var sum = 0;
+      for (var i = 0; i < w * h; i++) {
+        var g = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+        gray[i] = g;
+        sum += g;
+      }
+      var mean = sum / (w * h);
+      var thresh = mean - 18;
+
+      var bestAngle = 0;
+      var bestScore = -1;
+      var cx = w / 2, cy = h / 2;
+
+      for (var deg = -12; deg <= 12; deg += 0.5) {
+        var rad = (deg * Math.PI) / 180;
+        var cosA = Math.cos(rad);
+        var sinA = Math.sin(rad);
+        var rowSums = new Float32Array(h);
+
+        for (var y = Math.floor(h * 0.1); y < Math.floor(h * 0.9); y += 2) {
+          for (var x = Math.floor(w * 0.1); x < Math.floor(w * 0.9); x += 2) {
+            if (gray[y * w + x] < thresh) {
+              var ry = Math.round(-(x - cx) * sinA + (y - cy) * cosA + cy);
+              if (ry >= 0 && ry < h) rowSums[ry] += 1;
+            }
+          }
+        }
+
+        // Variance of horizontal projection: maximized when text lines are horizontal
+        var score = 0;
+        for (var r = 1; r < h; r++) {
+          var diff = rowSums[r] - rowSums[r - 1];
+          score += diff * diff;
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          bestAngle = deg;
+        }
+      }
+
+      return Math.abs(bestAngle) < 0.5 ? 0 : bestAngle;
+    } catch (e) {
+      return 0;
+    }
+  }
+
   function applyFilterToImageData(imgData, filterMode) {
     if (filterMode === 'original') return imgData;
     var d = imgData.data;
@@ -177,11 +242,15 @@
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, cw, ch);
 
+    var fineAngle = page.fineAngle || 0;
+    var fineRad = (fineAngle * Math.PI) / 180;
+    var zoom = fineAngle ? (1 + Math.abs(Math.sin(fineRad)) * 0.45) : 1;
+
     ctx.save();
     ctx.translate(cw / 2, ch / 2);
-    ctx.rotate((rot * Math.PI) / 180);
-    var drawW = swap ? ch : cw;
-    var drawH = swap ? cw : ch;
+    ctx.rotate(((rot + fineAngle) * Math.PI) / 180);
+    var drawW = (swap ? ch : cw) * zoom;
+    var drawH = (swap ? cw : ch) * zoom;
     ctx.drawImage(img, sx, sy, sw, sh, -drawW / 2, -drawH / 2, drawW, drawH);
     ctx.restore();
 
@@ -259,7 +328,7 @@
 
         '<div style="padding:12px 16px;background:#f8fafc;border-bottom:1px solid #e2e8f0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">' +
           '<label style="display:inline-flex;align-items:center;gap:6px;background:#4f46e5;color:#fff;padding:8px 13px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;">' +
-            '<span>📷 Ambil Foto</span>' +
+            '<span data-sc="cameraLabel">📷 Ambil Foto</span>' +
             '<input type="file" accept="image/*" capture="environment" data-sc="camera" style="display:none;">' +
           '</label>' +
           '<label style="display:inline-flex;align-items:center;gap:6px;background:#fff;color:#334155;border:1px solid #cbd5e1;padding:8px 13px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;">' +
@@ -280,6 +349,7 @@
         '<div data-sc="controls" style="display:none;padding:12px 16px;border-top:1px solid #e2e8f0;background:#fff;space-y:10px;">' +
           '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;">' +
             '<button type="button" data-sc="rotate" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-size:11px;font-weight:700;cursor:pointer;">↻ Putar 90°</button>' +
+            '<button type="button" data-sc="autoDeskew" style="padding:6px 10px;border-radius:8px;border:1px solid #c7d2fe;background:#eef2ff;color:#4338ca;font-size:11px;font-weight:700;cursor:pointer;">📐 Auto-Luruskan</button>' +
             '<button type="button" data-sc="autoCrop" style="padding:6px 10px;border-radius:8px;border:1px solid #a7f3d0;background:#ecfdf5;color:#047857;font-size:11px;font-weight:700;cursor:pointer;">✨ Auto-Crop</button>' +
             '<button type="button" data-sc="toggleCrop" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;font-size:11px;font-weight:700;cursor:pointer;">✂️ Atur Crop</button>' +
             '<button type="button" data-sc="filter-original" style="padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;font-size:11px;font-weight:700;cursor:pointer;">Asli</button>' +
@@ -294,6 +364,9 @@
               '<label>Potong Bawah (<span data-sc="valBottom">0</span>%)<input type="range" min="0" max="35" value="0" data-sc="cropBottom" style="width:100%;"></label>' +
               '<label>Potong Kiri (<span data-sc="valLeft">0</span>%)<input type="range" min="0" max="35" value="0" data-sc="cropLeft" style="width:100%;"></label>' +
               '<label>Potong Kanan (<span data-sc="valRight">0</span>%)<input type="range" min="0" max="35" value="0" data-sc="cropRight" style="width:100%;"></label>' +
+            '</div>' +
+            '<div style="margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;font-size:11px;color:#334155;">' +
+              '<label>Luruskan Miring (<span data-sc="valAngle">0</span>°)<input type="range" min="-15" max="15" step="0.5" value="0" data-sc="fineAngle" style="width:100%;"></label>' +
             '</div>' +
           '</div>' +
 
@@ -338,6 +411,7 @@
 
     function refreshUI() {
       countBadge.textContent = pages.length + ' halaman';
+      q('cameraLabel').textContent = pages.length > 0 ? '📷 Tambah Foto' : '📷 Ambil Foto';
       saveBtn.disabled = pages.length === 0;
       saveBtn.style.opacity = pages.length === 0 ? '0.5' : '1';
 
@@ -362,6 +436,7 @@
       q('cropBottom').value = pg.crop.bottom; q('valBottom').textContent = pg.crop.bottom;
       q('cropLeft').value = pg.crop.left; q('valLeft').textContent = pg.crop.left;
       q('cropRight').value = pg.crop.right; q('valRight').textContent = pg.crop.right;
+      q('fineAngle').value = pg.fineAngle || 0; q('valAngle').textContent = pg.fineAngle || 0;
 
       thumbsEl.innerHTML = '';
       pages.forEach(function (_, idx) {
@@ -383,11 +458,14 @@
         reader.onload = function (ev) {
           var img = new Image();
           img.onload = function () {
+            var detectedCrop = autoDetectPaperCrop(img);
+            var detectedAngle = autoDetectSkewAngle(img, detectedCrop);
             pages.push({
               img: img,
               rotation: 0,
+              fineAngle: detectedAngle,
               filter: 'magic',
-              crop: autoDetectPaperCrop(img)
+              crop: detectedCrop
             });
             activeIdx = pages.length - 1;
             refreshUI();
@@ -404,6 +482,12 @@
     q('rotate').onclick = function () {
       if (!pages[activeIdx]) return;
       pages[activeIdx].rotation = (pages[activeIdx].rotation + 90) % 360;
+      refreshUI();
+    };
+
+    q('autoDeskew').onclick = function () {
+      if (!pages[activeIdx]) return;
+      pages[activeIdx].fineAngle = autoDetectSkewAngle(pages[activeIdx].img, pages[activeIdx].crop);
       refreshUI();
     };
 
@@ -433,6 +517,12 @@
         refreshUI();
       };
     });
+
+    q('fineAngle').oninput = function (e) {
+      if (!pages[activeIdx]) return;
+      pages[activeIdx].fineAngle = parseFloat(e.target.value) || 0;
+      refreshUI();
+    };
 
     q('delPage').onclick = function () {
       if (!pages.length) return;
