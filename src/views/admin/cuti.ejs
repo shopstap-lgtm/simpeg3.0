@@ -407,6 +407,7 @@
               <th class="py-3 px-4 whitespace-nowrap">TMA</th>
               <th class="py-3 px-4 text-center whitespace-nowrap">LAMA</th>
               <th class="py-3 px-4 text-center">Surat Cuti (Status Absensi)</th>
+              <th class="py-3 px-4 whitespace-nowrap">Riwayat Pembuatan</th>
               <th class="py-3 px-4 text-right">Aksi</th>
             </tr>
           </thead>
@@ -517,6 +518,12 @@
                       </button>
                     </div>
                   <% } %>
+                </td>
+
+                <!-- Riwayat Pembuatan -->
+                <td class="py-3 px-4 whitespace-nowrap">
+                  <div class="text-[11px] font-semibold text-slate-700"><%= item.createdAt %></div>
+                  <div class="text-[10px] text-slate-400">Oleh: <%= item.uploadedBy %></div>
                 </td>
 
                 <!-- Aksi -->
