@@ -21,6 +21,18 @@ const JENIS_CUTI_LIST = [
   'Cuti Lainnya'
 ];
 
+export const formatTanggalIndoFull = (tgl: string): string => {
+  if (!tgl) return '-';
+  const MONTHS_FULL = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const parts = tgl.split('-');
+  if (parts.length !== 3) return tgl;
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  const d = parseInt(parts[2], 10);
+  if (isNaN(y) || isNaN(m) || isNaN(d) || !MONTHS_FULL[m]) return tgl;
+  return `${String(d).padStart(2, '0')} ${MONTHS_FULL[m]} ${y}`;
+};
+
 export const formatTanggalCutiRapi = (tglMulai: string, tglSelesai: string): string => {
   if (!tglMulai) return '-';
   const MONTHS_SHORT = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -264,6 +276,8 @@ export const cutiAdminController = {
         tahun: c.tahun,
         tanggalMulai: c.tanggalMulai,
         tanggalSelesai: c.tanggalSelesai,
+        tmtRapi: formatTanggalIndoFull(c.tanggalMulai),
+        tmaRapi: formatTanggalIndoFull(c.tanggalSelesai || c.tanggalMulai),
         tanggalCuti: c.tanggalCuti,
         tanggalRapi: formatTanggalCutiRapi(c.tanggalMulai, c.tanggalSelesai),
         jumlahHari: (c as any).jumlahHari || 1,
@@ -985,41 +999,37 @@ export const cutiAdminController = {
         orderBy: [{ tahun: 'desc' }, { bulan: 'desc' }, { createdAt: 'desc' }]
       });
 
-      const excelData = cutiRecords.map((c, idx) => ({
-        'No': idx + 1,
-        'NIP': c.employee.nip,
-        'Nama Pegawai': c.employee.nama,
-        'Unit Kerja / Sekolah': c.employee.unit?.namaUnit || '-',
-        'Jenis Cuti': c.jenisCuti,
-        'Tanggal Cuti': formatTanggalCutiRapi(c.tanggalMulai, c.tanggalSelesai),
-        'Lama Cuti (Hari)': (c as any).jumlahHari || 1,
-        'Bulan': BULAN_NAMES[c.bulan] || c.bulan,
-        'Tahun': c.tahun,
-        'Alasan / Keterangan': c.alasan || '-',
-        'Status Surat Cuti': c.fileSuratUrl ? 'Surat Terbit (Diunggah)' : 'Menunggu Surat',
-        'Nama Berkas Surat': c.fileSuratName || '-',
-        'Petugas Upload': c.uploadedBy || '-',
-        'Waktu Input': formatWIB(c.createdAt)
+      const excelData = cutiRecords.map((c) => ({
+        'NAMA': c.employee.nama,
+        'NIP': String(c.employee.nip || ''),
+        'UNIT KERJA': c.employee.unit?.namaUnit || '-',
+        'JENIS CUTI': c.jenisCuti,
+        'TMT': formatTanggalIndoFull(c.tanggalMulai),
+        'TMA': formatTanggalIndoFull(c.tanggalSelesai || c.tanggalMulai),
+        'LAMA': (c as any).jumlahHari || 1
       }));
 
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.json_to_sheet(excelData);
 
+      // Pastikan kolom NIP (kolom B) berformat teks '@' agar tidak menjadi notasi ilmiah
+      const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+      for (let r = range.s.r; r <= range.e.r; r++) {
+        const cellAddr = XLSX.utils.encode_cell({ r, c: 1 });
+        if (ws[cellAddr]) {
+          ws[cellAddr].t = 's';
+          ws[cellAddr].z = '@';
+        }
+      }
+
       ws['!cols'] = [
-        { wch: 5 },  // No
+        { wch: 32 }, // NAMA
         { wch: 22 }, // NIP
-        { wch: 30 }, // Nama Pegawai
-        { wch: 30 }, // Unit Kerja
-        { wch: 18 }, // Jenis Cuti
-        { wch: 26 }, // Tanggal Cuti
-        { wch: 16 }, // Lama Cuti
-        { wch: 14 }, // Bulan
-        { wch: 8 },  // Tahun
-        { wch: 30 }, // Alasan
-        { wch: 24 }, // Status Surat
-        { wch: 25 }, // Nama Berkas
-        { wch: 20 }, // Petugas
-        { wch: 18 }  // Waktu Input
+        { wch: 34 }, // UNIT KERJA
+        { wch: 18 }, // JENIS CUTI
+        { wch: 18 }, // TMT
+        { wch: 18 }, // TMA
+        { wch: 8 }   // LAMA
       ];
 
       XLSX.utils.book_append_sheet(wb, ws, 'Rekap_Cuti');

@@ -399,10 +399,13 @@
               <th class="py-3 px-4 w-10 text-center">
                 <span class="sr-only">Pilih</span>
               </th>
-              <th class="py-3 px-4">Pegawai</th>
-              <th class="py-3 px-4">Tanggal Cuti & Durasi</th>
-              <th class="py-3 px-4">Jenis Cuti</th>
-              <th class="py-3 px-4">Alasan / Catatan</th>
+              <th class="py-3 px-4">NAMA</th>
+              <th class="py-3 px-4">NIP</th>
+              <th class="py-3 px-4">UNIT KERJA</th>
+              <th class="py-3 px-4">JENIS CUTI</th>
+              <th class="py-3 px-4 whitespace-nowrap">TMT</th>
+              <th class="py-3 px-4 whitespace-nowrap">TMA</th>
+              <th class="py-3 px-4 text-center whitespace-nowrap">LAMA</th>
               <th class="py-3 px-4 text-center">Surat Cuti (Status Absensi)</th>
               <th class="py-3 px-4 text-right">Aksi</th>
             </tr>
@@ -419,27 +422,26 @@
                          class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer">
                 </td>
 
-                <!-- Pegawai (3 Baris Rapi: Nama, NIP, Unit) -->
-                <td class="py-3 px-4 min-w-[210px] max-w-[260px]">
-                  <div class="space-y-0.5">
-                    <div class="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors truncate" title="<%= item.employeeName %>"><%= item.employeeName %></div>
-                    <div class="font-mono text-[11px] text-slate-500 tracking-tight"><%= item.employeeNip %></div>
-                    <div class="text-[11px] font-medium text-indigo-700/90 truncate" title="<%= item.unitNama %>"><%= item.unitNama %></div>
-                  </div>
+                <!-- NAMA -->
+                <td class="py-3 px-4 min-w-[180px] max-w-[240px]">
+                  <div class="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors truncate" title="<%= item.employeeName %>"><%= item.employeeName %></div>
+                  <% if (item.alasan && item.alasan !== '-') { %>
+                    <div class="text-[10px] text-slate-400 truncate mt-0.5" title="<%= item.alasan %>"><%= item.alasan %></div>
+                  <% } %>
                 </td>
 
-                <!-- Tanggal Cuti Rapi & Durasi Hari -->
-                <td class="py-3 px-4">
-                  <div class="flex items-center gap-2">
-                    <span class="font-bold text-slate-900 text-xs"><%= item.tanggalRapi %></span>
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-md font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[10px]">
-                      <%= item.jumlahHari %> Hari
-                    </span>
-                  </div>
+                <!-- NIP -->
+                <td class="py-3 px-4 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                  <%= item.employeeNip %>
                 </td>
 
-                <!-- Jenis Cuti -->
-                <td class="py-3 px-4">
+                <!-- UNIT KERJA -->
+                <td class="py-3 px-4 min-w-[180px] max-w-[240px]">
+                  <div class="text-[11px] font-medium text-indigo-700/90 truncate" title="<%= item.unitNama %>"><%= item.unitNama %></div>
+                </td>
+
+                <!-- JENIS CUTI -->
+                <td class="py-3 px-4 whitespace-nowrap">
                   <% 
                     let badgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
                     const jcLower = (item.jenisCuti || '').toLowerCase();
@@ -455,12 +457,21 @@
                   </span>
                 </td>
 
-                <!-- Alasan / Catatan -->
-                <td class="py-3 px-4 max-w-xs">
-                  <div class="text-slate-700 line-clamp-1"><%= item.alasan %></div>
-                  <% if (item.catatanAdmin && item.catatanAdmin !== '-') { %>
-                    <div class="text-[10px] text-indigo-600 mt-0.5 line-clamp-1 italic">Ket: <%= item.catatanAdmin %></div>
-                  <% } %>
+                <!-- TMT (Tanggal Awal) -->
+                <td class="py-3 px-4 whitespace-nowrap font-semibold text-slate-800 text-xs">
+                  <%= item.tmtRapi %>
+                </td>
+
+                <!-- TMA (Tanggal Akhir) -->
+                <td class="py-3 px-4 whitespace-nowrap font-semibold text-slate-800 text-xs">
+                  <%= item.tmaRapi %>
+                </td>
+
+                <!-- LAMA (Hari) -->
+                <td class="py-3 px-4 text-center whitespace-nowrap">
+                  <span class="inline-flex items-center px-2.5 py-0.5 rounded-md font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-xs">
+                    <%= item.jumlahHari %>
+                  </span>
                 </td>
 
                 <!-- Surat Cuti & Status Absensi CT -->
