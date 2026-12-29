@@ -258,8 +258,6 @@ export const cutiAdminController = {
             }
           },
           orderBy: [
-            { tahun: 'desc' },
-            { bulan: 'desc' },
             { createdAt: 'desc' }
           ]
         })
@@ -723,7 +721,7 @@ export const cutiAdminController = {
         // Cari data cuti yang sudah ada untuk pegawai tersebut
         const existingCutis = await prisma.cuti.findMany({
           where: { employeeId: employee.id },
-          orderBy: [{ tahun: 'desc' }, { bulan: 'desc' }, { createdAt: 'desc' }]
+          orderBy: [{ createdAt: 'desc' }]
         });
 
         let targetCuti =
@@ -996,7 +994,7 @@ export const cutiAdminController = {
       const cutiRecords = await prisma.cuti.findMany({
         where: whereClause,
         include: { employee: { include: { unit: true } } },
-        orderBy: [{ tahun: 'desc' }, { bulan: 'desc' }, { createdAt: 'desc' }]
+        orderBy: [{ createdAt: 'desc' }]
       });
 
       const excelData = cutiRecords.map((c) => ({
