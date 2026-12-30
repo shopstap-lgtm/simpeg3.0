@@ -3,6 +3,7 @@ import prisma from '../lib/prisma';
 import { getKecamatanName } from '../lib/tenantContext';
 import { getCachedCmsConfig, getCachedUnits } from '../services/cacheService';
 import { convertMulterFileToPdf } from '../utils/pdfConverter';
+import { deleteFileFromStorage } from '../lib/supabase';
 const buildEkinerjaRedirectUrl = (req: Request, fallbackBulan?: number, fallbackTahun?: number) => {
   const unit = (req.body?.filterUnit || req.query?.unit || '') as string;
   const bulan = req.body?.bulan || req.body?.filterBulan || req.query?.bulan || fallbackBulan || '';
@@ -421,6 +422,18 @@ export const ekinerjaController = {
           statusReview: 'PENDING'
         }
       });
+
+      // Hapus berkas versi lama jika pegawai mengunggah ulang (re-upload)
+      if (fileHarianUrl && existingReport?.fileHarianUrl && existingReport.fileHarianUrl !== fileHarianUrl) {
+        await deleteFileFromStorage(existingReport.fileHarianUrl).catch((err) => {
+          console.warn('[ekinerjaController] Gagal menghapus fileHarian lama:', err);
+        });
+      }
+      if (fileBulananUrl && existingReport?.fileBulananUrl && existingReport.fileBulananUrl !== fileBulananUrl) {
+        await deleteFileFromStorage(existingReport.fileBulananUrl).catch((err) => {
+          console.warn('[ekinerjaController] Gagal menghapus fileBulanan lama:', err);
+        });
+      }
 
       const redirectUrl = buildEkinerjaRedirectUrl(req, b, t);
       if ((req as any).session) {
