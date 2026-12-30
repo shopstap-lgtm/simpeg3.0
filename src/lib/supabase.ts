@@ -73,15 +73,23 @@ export async function uploadToStorage(
       const { getTenantUploadsDir } = await import('./tenantContext');
 
       const bucketLower = (bucket || '').toLowerCase();
+      const monthMatch = (folder || '').match(/(\d{4})[-_/](\d{1,2})/);
+      const defaultMonthFolder = new Date().toISOString().slice(0, 7);
+      const monthFolder = monthMatch
+        ? `${monthMatch[1]}-${String(parseInt(monthMatch[2], 10)).padStart(2, '0')}`
+        : defaultMonthFolder;
+
       let subDir = '';
       if (bucketLower === 'klarifikasi' || bucketLower === 'klarifikasi-absen') {
-        subDir = 'klarifikasi-absen';
+        subDir = pathModule.join('klarifikasi-absen', monthFolder);
       } else if (bucketLower === 'ekinerja' || bucketLower === 'sikawan') {
-        subDir = 'sikawan';
+        subDir = pathModule.join('sikawan', monthFolder);
+      } else if (bucketLower === 'cuti') {
+        subDir = pathModule.join('cuti', monthFolder);
       } else if (bucketLower === 'smartsheet') {
         const cleanFolder = (folder || '').replace(/[^a-zA-Z0-9_-]/g, '');
         subDir = cleanFolder ? pathModule.join('smartsheet', cleanFolder) : 'smartsheet';
-      } else if (['ncr', 'cuti', 'surat', 'live-chat', 'temp'].includes(bucketLower)) {
+      } else if (['ncr', 'surat', 'live-chat', 'temp'].includes(bucketLower)) {
         subDir = bucketLower;
       }
 

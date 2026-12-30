@@ -149,10 +149,9 @@ function extractSchoolHeaderFromNcrPage(pageText: string): string | null {
 
 function resolveNcrPdfPath(filteredPdfUrlOrPath: string): string {
   let fullPath = filteredPdfUrlOrPath;
-  if (filteredPdfUrlOrPath.startsWith('/uploads/ncr/')) {
-    fullPath = path.join(getTenantUploadsDir('ncr'), path.basename(filteredPdfUrlOrPath));
-  } else if (filteredPdfUrlOrPath.startsWith('/uploads/')) {
-    fullPath = path.join(getTenantUploadsDir(), path.basename(filteredPdfUrlOrPath));
+  if (filteredPdfUrlOrPath.startsWith('/uploads/')) {
+    const rel = filteredPdfUrlOrPath.replace(/^\/uploads\//, '').replace(/^\/+/, '');
+    fullPath = path.join(getTenantUploadsDir(), ...rel.split('/').filter(Boolean));
   }
 
   if (fs.existsSync(fullPath)) {
@@ -684,13 +683,14 @@ export const ncrPdfService = {
       message: `Menyimpan ${totalKeptPages} halaman PDF ringkas & indeks ${matchedEmployeePagesData.length} pegawai ke database...`
     });
 
-    // 4. Save consolidated PDF containing ONLY kept kecamatan pages
+    // 4. Save consolidated PDF containing ONLY kept kecamatan pages (grouped per month YYYY-MM)
     const filteredBytes = await filteredDoc.save();
-    const storageDir = this.getNcrStorageDir();
+    const monthFolder = `${tahun}-${String(bulan).padStart(2, '0')}`;
+    const storageDir = getTenantUploadsDir(path.join('ncr', monthFolder));
     const timestamp = Date.now();
     const filteredFileName = `ncr_${kecSlug}_${bulan}_${tahun}_${timestamp}.pdf`;
     const targetFilePath = path.join(storageDir, filteredFileName);
-    const publicRelativeUrl = `/uploads/ncr/${filteredFileName}`;
+    const publicRelativeUrl = `/uploads/ncr/${monthFolder}/${filteredFileName}`;
 
     await fs.promises.writeFile(targetFilePath, Buffer.from(filteredBytes));
     console.log(`[ncrPdfService] Saved consolidated filtered PDF to ${targetFilePath} (${(filteredBytes.length / 1024 / 1024).toFixed(2)} MB)`);
