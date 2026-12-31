@@ -66,11 +66,34 @@ export async function uploadToStorage(
 ): Promise<{ url: string; path: string } | null> {
   const client = getSupabaseClient();
   if (!client) {
-    // Mode VPS / Self-Hosted: Simpan berkas fisik langsung ke disk lokal di public/uploads
+    // Mode VPS / Self-Hosted: Simpan berkas fisik langsung ke disk lokal per kategori & bulan
     try {
       const pathModule = await import('path');
       const fsModule = await import('fs');
-      const uploadsDir = pathModule.resolve(process.cwd(), 'public', 'uploads');
+      const baseUploadsDir = pathModule.resolve(process.cwd(), 'public', 'uploads');
+
+      const bucketLower = (bucket || '').toLowerCase();
+      const monthMatch = (folder || '').match(/(\d{4})[-_/](\d{1,2})/);
+      const defaultMonthFolder = new Date().toISOString().slice(0, 7);
+      const monthFolder = monthMatch
+        ? `${monthMatch[1]}-${String(parseInt(monthMatch[2], 10)).padStart(2, '0')}`
+        : defaultMonthFolder;
+
+      let subDir = '';
+      if (bucketLower === 'klarifikasi' || bucketLower === 'klarifikasi-absen') {
+        subDir = pathModule.join('klarifikasi-absen', monthFolder);
+      } else if (bucketLower === 'ekinerja' || bucketLower === 'sikawan') {
+        subDir = pathModule.join('sikawan', monthFolder);
+      } else if (bucketLower === 'cuti') {
+        subDir = pathModule.join('cuti', monthFolder);
+      } else if (bucketLower === 'smartsheet') {
+        const cleanFolder = (folder || '').replace(/[^a-zA-Z0-9_-]/g, '');
+        subDir = cleanFolder ? pathModule.join('smartsheet', cleanFolder) : 'smartsheet';
+      } else if (['ncr', 'surat', 'live-chat', 'temp'].includes(bucketLower)) {
+        subDir = bucketLower;
+      }
+
+      const uploadsDir = subDir ? pathModule.join(baseUploadsDir, subDir) : baseUploadsDir;
       if (!fsModule.existsSync(uploadsDir)) {
         fsModule.mkdirSync(uploadsDir, { recursive: true });
       }
@@ -89,9 +112,12 @@ export async function uploadToStorage(
 
       fsModule.writeFileSync(fullPath, fileBuffer);
 
-      const publicUrl = `/uploads/${finalFilename}`;
+      const relUrlPath = subDir
+        ? `${subDir.replace(/\\/g, '/')}/${finalFilename}`
+        : finalFilename;
+      const publicUrl = `/uploads/${relUrlPath}`;
       console.log(`[Storage VPS] Berkas fisik berhasil disimpan ke disk: ${publicUrl}`);
-      return { url: publicUrl, path: finalFilename };
+      return { url: publicUrl, path: relUrlPath };
     } catch (fsErr) {
       console.error('[Storage VPS] Gagal menyimpan berkas ke disk lokal:', fsErr);
       return null;
