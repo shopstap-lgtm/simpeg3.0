@@ -1029,9 +1029,10 @@ export const smartSheetController = {
 
       let finalFilename = req.file.filename;
       let finalDisplayName = req.file.originalname;
+      let relSubDir = '';
 
       if (id) {
-        const sheet = await prisma.smartSheet.findUnique({ where: { id }, select: { status: true, columns: true } });
+        const sheet = await prisma.smartSheet.findUnique({ where: { id }, select: { title: true, status: true, columns: true } });
         if (sheet && sheet.status === 'CLOSED') {
           if (req.file.path && fs.existsSync(req.file.path)) {
             try { fs.unlinkSync(req.file.path); } catch (e) {}
@@ -1087,7 +1088,17 @@ export const smartSheetController = {
         const pattern = (col?.fileNamingPattern || col?.renamePattern || '').trim();
         const cleanTargetFilename = generateSmartSheetFileName(req.file.originalname, pattern, cols, rowData, colId);
 
-        const uploadDir = path.dirname(req.file.path);
+        const rawTitle = (sheet?.title || id || 'sheet').trim();
+        const folderSlug = rawTitle
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 60) || `sheet-${id}`;
+        relSubDir = `smartsheet/${folderSlug}`;
+        const uploadDir = path.join(path.dirname(req.file.path), 'smartsheet', folderSlug);
+        if (!fs.existsSync(uploadDir)) {
+          fs.mkdirSync(uploadDir, { recursive: true });
+        }
         let destFilename = cleanTargetFilename;
         let destPath = path.join(uploadDir, destFilename);
 
@@ -1110,10 +1121,11 @@ export const smartSheetController = {
           finalDisplayName = destFilename;
         } catch (renameErr) {
           console.warn('[smartSheetController] Auto-rename error:', renameErr);
+          relSubDir = '';
         }
       }
 
-      const fileUrl = `/uploads/${finalFilename}`;
+      const fileUrl = relSubDir ? `/uploads/${relSubDir}/${finalFilename}` : `/uploads/${finalFilename}`;
       const fileName = finalDisplayName;
 
       res.json({

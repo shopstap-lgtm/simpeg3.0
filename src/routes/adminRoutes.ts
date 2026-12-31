@@ -142,6 +142,7 @@ router.post('/upload-absensi/reset', requireMenuAccess('upload_absensi'), upload
 router.get('/ekinerja-review/export/excel', requireMenuAccess('ekinerja'), ekinerjaReviewController.exportExcel);
 router.get('/ekinerja-review/export/pdf', requireMenuAccess('ekinerja'), ekinerjaReviewController.exportPdf);
 router.get('/ekinerja-review', requireMenuAccess('ekinerja'), ekinerjaReviewController.show);
+router.post('/ekinerja-review/reset-month', requireMenuAccess('ekinerja'), ekinerjaReviewController.resetMonth);
 router.post('/ekinerja-review/:id/review', requireMenuAccess('ekinerja'), ekinerjaReviewController.review);
 router.post('/ekinerja-review/:id/score', requireMenuAccess('ekinerja'), ekinerjaReviewController.review);
 router.post('/ekinerja-review/:id/delete', requireMenuAccess('ekinerja'), ekinerjaReviewController.deleteReview);

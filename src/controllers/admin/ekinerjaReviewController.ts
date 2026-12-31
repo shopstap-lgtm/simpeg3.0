@@ -410,6 +410,101 @@ export const ekinerjaReviewController = {
     }
   },
 
+  resetMonth: async (req: Request, res: Response) => {
+    const redirectUrl = buildRedirectUrl(req, 'pending');
+    try {
+      const userRole = (req as any).session?.user?.role;
+      if (userRole === 'ADMIN_DINAS') {
+        if ((req as any).session) {
+          (req as any).session.toast = {
+            type: 'error',
+            message: 'Anda tidak memiliki izin untuk mereset laporan E-Kinerja bulanan.'
+          };
+          return (req as any).session.save(() => res.redirect(redirectUrl));
+        }
+        return res.status(403).send('Akses ditolak.');
+      }
+
+      const bulan = parseInt(String(req.body?.bulan || ''), 10);
+      const tahun = parseInt(String(req.body?.tahun || ''), 10);
+      const unitId = String(req.body?.unit || 'unit-all').trim();
+
+      if (!bulan || bulan < 1 || bulan > 12 || !tahun || tahun < 2000 || tahun > 2100) {
+        if ((req as any).session) {
+          (req as any).session.toast = {
+            type: 'error',
+            message: 'Bulan atau tahun periode reset tidak valid.'
+          };
+          return (req as any).session.save(() => res.redirect(redirectUrl));
+        }
+        return res.redirect(redirectUrl);
+      }
+
+      const whereClause: any = { bulan, tahun };
+      if (unitId && unitId !== 'unit-all') {
+        whereClause.employee = { unitId };
+      }
+
+      const reportsToDelete = await prisma.ekinerjaReport.findMany({
+        where: whereClause,
+        select: { id: true, fileHarianUrl: true, fileBulananUrl: true }
+      });
+
+      const bulanLabel = BULAN_NAMES[bulan] || `Bulan ${bulan}`;
+      if (reportsToDelete.length === 0) {
+        if ((req as any).session) {
+          (req as any).session.toast = {
+            type: 'warning',
+            message: `Tidak ada laporan E-Kinerja pada periode ${bulanLabel} ${tahun} untuk direset.`
+          };
+          return (req as any).session.save(() => res.redirect(redirectUrl));
+        }
+        return res.redirect(redirectUrl);
+      }
+
+      let deletedFilesCount = 0;
+      for (const rep of reportsToDelete) {
+        if (rep.fileHarianUrl) {
+          try {
+            await deleteFileFromStorage(rep.fileHarianUrl);
+            deletedFilesCount++;
+          } catch (e) {
+            console.warn('[ekinerjaReviewController.resetMonth] Gagal hapus fileHarian:', e);
+          }
+        }
+        if (rep.fileBulananUrl) {
+          try {
+            await deleteFileFromStorage(rep.fileBulananUrl);
+            deletedFilesCount++;
+          } catch (e) {
+            console.warn('[ekinerjaReviewController.resetMonth] Gagal hapus fileBulanan:', e);
+          }
+        }
+      }
+
+      const deletedResult = await prisma.ekinerjaReport.deleteMany({ where: whereClause });
+
+      if ((req as any).session) {
+        (req as any).session.toast = {
+          type: 'success',
+          message: `Reset laporan E-Kinerja ${bulanLabel} ${tahun} berhasil: ${deletedResult.count} laporan dan ${deletedFilesCount} berkas fisik dihapus. Pegawai dapat melaporkan ulang.`
+        };
+        return (req as any).session.save(() => res.redirect(redirectUrl));
+      }
+      return res.redirect(redirectUrl);
+    } catch (error) {
+      console.error('Error in ekinerjaReviewController.resetMonth:', error);
+      if ((req as any).session) {
+        (req as any).session.toast = {
+          type: 'error',
+          message: 'Gagal mereset laporan E-Kinerja bulanan.'
+        };
+        return (req as any).session.save(() => res.redirect(redirectUrl));
+      }
+      return res.redirect(redirectUrl);
+    }
+  },
+
   exportExcel: async (req: Request, res: Response) => {
     try {
       const bulan = parseInt(req.query.bulan as string) || new Date().getMonth() + 1;
