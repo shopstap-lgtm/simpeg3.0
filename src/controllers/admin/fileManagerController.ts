@@ -13,7 +13,7 @@ function getTenantUploadsDir(subDir?: string, _req?: Request): string {
   return dir;
 }
 
-function getCurrentTenantSlug(): string {
+function getCurrentTenantSlug(_req?: Request): string {
   return 'cibitung';
 }
 
