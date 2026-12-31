@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import JSZip from 'jszip';
+import archiver from 'archiver';
 import { prisma } from '../../lib/prisma';
 function getTenantUploadsDir(subDir?: string, _req?: Request): string {
   const base = path.resolve(process.cwd(), 'public', 'uploads');
@@ -911,9 +912,8 @@ export const fileManagerController = {
         return res.redirect(buildFilesRedirect(folderRel));
       }
 
-      const zip = new JSZip();
-      const count = await addDirectoryToZip(zip, resolved.absPath);
-      if (count === 0) {
+      const hasAnyFile = (await collectFilesRecursive(resolved.absPath)).length > 0;
+      if (!hasAnyFile) {
         (req as any).session.toast = { type: 'error', message: 'Folder kosong, tidak ada berkas untuk diunduh!' };
         return res.redirect(buildFilesRedirect(folderRel));
       }
@@ -923,10 +923,24 @@ export const fileManagerController = {
       const dateStr = new Date().toISOString().slice(0, 10);
       const zipName = `simpeg-${tenantSlug}-${label}-${dateStr}.zip`;
 
-      const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', `attachment; filename="${zipName}"`);
-      return res.send(buffer);
+      res.setHeader('X-Accel-Buffering', 'no');
+
+      const archive = archiver('zip', { store: true });
+      archive.on('error', (err) => {
+        console.error('[FileManager] Archive stream error:', err);
+        if (!res.headersSent) res.status(500).send('Gagal membuat arsip ZIP folder.');
+        else res.end();
+      });
+      res.on('close', () => {
+        if (!res.writableEnded) archive.abort();
+      });
+
+      archive.pipe(res);
+      archive.directory(resolved.absPath, false);
+      await archive.finalize();
+      return;
     } catch (error) {
       console.error('[FileManager] Download folder error:', error);
       return res.status(500).send('Gagal membuat arsip ZIP folder.');
@@ -1008,34 +1022,51 @@ export const fileManagerController = {
         }
       }
 
-      const zip = new JSZip();
-      let validCount = 0;
-
+      const validEntries: { absPath: string; isDir: boolean; name: string }[] = [];
       for (const rp of relPaths) {
         const resolved = resolveSafeTenantPath(rp, req);
         if (!resolved || !resolved.relPath || !fs.existsSync(resolved.absPath)) continue;
         const st = fs.statSync(resolved.absPath);
-        if (st.isDirectory()) {
-          await addDirectoryToZip(zip, resolved.absPath, path.basename(resolved.absPath));
-          validCount++;
-        } else if (st.isFile()) {
-          const buf = await fs.promises.readFile(resolved.absPath);
-          zip.file(path.basename(resolved.absPath), buf);
-          validCount++;
+        if (st.isDirectory() || st.isFile()) {
+          validEntries.push({
+            absPath: resolved.absPath,
+            isDir: st.isDirectory(),
+            name: path.basename(resolved.absPath)
+          });
         }
       }
 
-      if (validCount === 0) {
+      if (validEntries.length === 0) {
         (req as any).session.toast = { type: 'error', message: 'Pilih minimal satu item valid untuk diunduh!' };
         return res.redirect(buildFilesRedirect(currentFolder));
       }
 
       const dateStr = new Date().toISOString().slice(0, 10);
       const tenantSlug = getCurrentTenantSlug(req);
-      const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', `attachment; filename="simpeg-${tenantSlug}-terpilih-${dateStr}.zip"`);
-      return res.send(buffer);
+      res.setHeader('X-Accel-Buffering', 'no');
+
+      const archive = archiver('zip', { store: true });
+      archive.on('error', (err) => {
+        console.error('[FileManager] Selected archive stream error:', err);
+        if (!res.headersSent) res.status(500).send('Gagal mengunduh berkas terpilih.');
+        else res.end();
+      });
+      res.on('close', () => {
+        if (!res.writableEnded) archive.abort();
+      });
+
+      archive.pipe(res);
+      for (const entry of validEntries) {
+        if (entry.isDir) {
+          archive.directory(entry.absPath, entry.name);
+        } else {
+          archive.file(entry.absPath, { name: entry.name });
+        }
+      }
+      await archive.finalize();
+      return;
     } catch (error) {
       console.error('[FileManager] Download selected error:', error);
       return res.status(500).send('Gagal mengunduh berkas terpilih.');
