@@ -57,9 +57,14 @@ export function createApp(): Express {
     })
   );
 
-  // Dedicated static route for /uploads/ to guarantee 0% 404 error on Vercel
-  app.get('/uploads/:filename', (req: Request, res: Response) => {
-    const filename = path.basename(req.params.filename);
+  // Dedicated static route for /uploads/* (supports subfolders)
+  app.get('/uploads/*', (req: Request, res: Response) => {
+    const rawRel = decodeURIComponent((req.params as any)[0] || '').replace(/^\/+/, '');
+    if (!rawRel || rawRel.includes('..')) {
+      return res.status(404).send('Dokumen tidak ditemukan.');
+    }
+    const relParts = rawRel.split('/').filter(Boolean);
+    const filename = relParts[relParts.length - 1] || 'file';
     const searchDirs = [
       path.join(cwd, 'public', 'uploads'),
       path.join(__dirname, '..', 'public', 'uploads'),
@@ -67,10 +72,12 @@ export function createApp(): Express {
     ];
 
     for (const dir of searchDirs) {
-      const filePath = path.join(dir, filename);
-      if (fs.existsSync(filePath)) {
-        res.setHeader('Content-Type', filename.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
-        res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+      const filePath = path.join(dir, ...relParts);
+      if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+        if (filename.toLowerCase().endsWith('.pdf')) {
+          res.setHeader('Content-Type', 'application/pdf');
+          res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+        }
         return res.sendFile(filePath);
       }
     }

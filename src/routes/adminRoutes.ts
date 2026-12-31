@@ -208,10 +208,12 @@ router.post('/unit-kerja/:id/delete', requireMenuAccess('unit_kerja'), unitKerja
 
 // Manajemen Berkas Upload
 router.get('/files', requireMenuAccess('files'), fileManagerController.show);
+router.post('/files/mkdir', requireMenuAccess('files'), fileManagerController.createFolder);
 router.post('/files/upload', requireMenuAccess('files'), diskUpload.array('files', 50), fileManagerController.uploadFile);
 router.post('/files/rename', requireMenuAccess('files'), fileManagerController.renameFile);
 router.post('/files/delete', requireMenuAccess('files'), fileManagerController.deleteFile);
 router.post('/files/bulk-delete', requireMenuAccess('files'), fileManagerController.bulkDeleteFiles);
+router.get('/files/download-folder', requireMenuAccess('files'), fileManagerController.downloadFolder);
 router.get('/files/download-all', requireMenuAccess('files'), fileManagerController.downloadAll);
 router.get('/files/download-month', requireMenuAccess('files'), fileManagerController.downloadByMonth);
 router.post('/files/download-selected', requireMenuAccess('files'), fileManagerController.downloadSelected);
