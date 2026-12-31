@@ -4,7 +4,7 @@ import path from 'path';
 import { spawn } from 'child_process';
 import JSZip from 'jszip';
 import { prisma } from '../../lib/prisma';
-function getTenantUploadsDir(subDir?: string): string {
+function getTenantUploadsDir(subDir?: string, _req?: Request): string {
   const base = path.resolve(process.cwd(), 'public', 'uploads');
   const dir = subDir ? path.join(base, subDir) : base;
   if (!fs.existsSync(dir)) {
@@ -21,20 +21,22 @@ function getKecamatanName(_req?: Request): string {
   return 'Cibitung';
 }
 
-function ensureTenantStandardFolders(_req?: Request): void {
+function ensureTenantStandardFolders(_req?: Request): string {
+  const root = getTenantUploadsDir();
   for (const sub of ['cuti', 'sikawan', 'klarifikasi-absen', 'ncr', 'surat', 'live-chat', 'smartsheet']) {
     getTenantUploadsDir(sub);
   }
+  return root;
 }
 
-function resolveSafeTenantPath(relPath: string, _req?: Request): { root: string; fullPath: string; relPath: string } | null {
+function resolveSafeTenantPath(relPath: string, _req?: Request): { absPath: string; relPath: string } | null {
   const root = getTenantUploadsDir();
   const cleanRel = (relPath || '').replace(/^\/+/, '').replace(/\\/g, '/');
-  const fullPath = path.resolve(root, cleanRel);
-  if (fullPath !== root && !fullPath.startsWith(root + path.sep)) {
+  const absPath = path.resolve(root, cleanRel);
+  if (absPath !== root && !absPath.startsWith(root + path.sep)) {
     return null;
   }
-  return { root, fullPath, relPath: cleanRel };
+  return { absPath, relPath: cleanRel };
 }
 
 export interface FileItem {
