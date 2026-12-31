@@ -3,7 +3,8 @@ import fs from 'fs';
 import path from 'path';
 import { spawn } from 'child_process';
 import JSZip from 'jszip';
-import archiver from 'archiver';
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const archiver = require('archiver');
 import { prisma } from '../../lib/prisma';
 function getTenantUploadsDir(subDir?: string, _req?: Request): string {
   const base = path.resolve(process.cwd(), 'public', 'uploads');
@@ -928,7 +929,7 @@ export const fileManagerController = {
       res.setHeader('X-Accel-Buffering', 'no');
 
       const archive = archiver('zip', { store: true });
-      archive.on('error', (err) => {
+      archive.on('error', (err: any) => {
         console.error('[FileManager] Archive stream error:', err);
         if (!res.headersSent) res.status(500).send('Gagal membuat arsip ZIP folder.');
         else res.end();
@@ -1048,7 +1049,7 @@ export const fileManagerController = {
       res.setHeader('X-Accel-Buffering', 'no');
 
       const archive = archiver('zip', { store: true });
-      archive.on('error', (err) => {
+      archive.on('error', (err: any) => {
         console.error('[FileManager] Selected archive stream error:', err);
         if (!res.headersSent) res.status(500).send('Gagal mengunduh berkas terpilih.');
         else res.end();
