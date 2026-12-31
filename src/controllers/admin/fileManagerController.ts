@@ -4,7 +4,8 @@ import path from 'path';
 import { spawn } from 'child_process';
 import JSZip from 'jszip';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const archiver = require('archiver');
+const archiverMod = require('archiver');
+const createArchiver = typeof archiverMod === 'function' ? archiverMod : archiverMod.default;
 import { prisma } from '../../lib/prisma';
 function getTenantUploadsDir(subDir?: string, _req?: Request): string {
   const base = path.resolve(process.cwd(), 'public', 'uploads');
@@ -928,7 +929,7 @@ export const fileManagerController = {
       res.setHeader('Content-Disposition', `attachment; filename="${zipName}"`);
       res.setHeader('X-Accel-Buffering', 'no');
 
-      const archive = archiver('zip', { store: true });
+      const archive = createArchiver('zip', { store: true });
       archive.on('error', (err: any) => {
         console.error('[FileManager] Archive stream error:', err);
         if (!res.headersSent) res.status(500).send('Gagal membuat arsip ZIP folder.');
@@ -1048,7 +1049,7 @@ export const fileManagerController = {
       res.setHeader('Content-Disposition', `attachment; filename="simpeg-${tenantSlug}-terpilih-${dateStr}.zip"`);
       res.setHeader('X-Accel-Buffering', 'no');
 
-      const archive = archiver('zip', { store: true });
+      const archive = createArchiver('zip', { store: true });
       archive.on('error', (err: any) => {
         console.error('[FileManager] Selected archive stream error:', err);
         if (!res.headersSent) res.status(500).send('Gagal mengunduh berkas terpilih.');
